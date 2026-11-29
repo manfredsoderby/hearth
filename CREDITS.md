@@ -17,5 +17,7 @@ Kyutai's model. The name "Vera" is Kyutai's name for this speaker's preset.
 The audio this app produces is synthetic speech. It is not a recording of a real person speaking, and must not
 be presented as one or used to impersonate anyone.
 
+**Purifier protocol:** the Philips purifier app uses the protocol client from [philips-airctrl](https://github.com/tinkerologie/philips-airctrl) (Apache 2.0, by Ruaan Deysel, building on work by betaboon), installed at build time.
+
 **Other software installed at build time:** [Wyoming](https://github.com/OHF-Voice/wyoming) (MIT),
-[num2words](https://github.com/savoirfairelinux/num2words) (LGPL-2.1), [PyTorch](https://pytorch.org) (BSD-3-Clause).
+[num2words](https://github.com/savoirfairelinux/num2words) (LGPL-2.1), [PyTorch](https://pytorch.org) (BSD-3-Clause), [aiocoap](https://github.com/chrysn/aiocoap) (MIT), [pycryptodomex](https://www.pycryptodome.org) (BSD/public domain), [aiomqtt](https://github.com/empicano/aiomqtt) (BSD-3-Clause), [paho-mqtt](https://github.com/eclipse-paho/paho.mqtt.python) (EPL-2.0/EDL-1.0).
