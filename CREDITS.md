@@ -2,9 +2,15 @@
 
 **Text-to-speech engine:** [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai. Code under the MIT licence; model weights under CC BY 4.0. The weights are downloaded when the app is built and are not stored in this repository.
 
-**Voice:** `vera/voices/vera.safetensors` is derived from recordings of speaker p229 in the
-[CSTR VCTK Corpus 0.92](https://datashare.ed.ac.uk/handle/10283/3443) (Centre for Speech Technology Research,
-University of Edinburgh), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+**Voice:** `vera/voices/vera.safetensors` is derived from recordings of speaker p229 in the CSTR VCTK Corpus:
+
+> Yamagishi, Junichi; Veaux, Christophe; MacDonald, Kirsten (2019). *CSTR VCTK Corpus: English Multi-speaker Corpus
+> for CSTR Voice Cloning Toolkit (version 0.92)*. University of Edinburgh, The Centre for Speech Technology Research
+> (CSTR). https://doi.org/10.7488/ds/2645
+
+Copyright © The University of Edinburgh. Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+the full licence text is in [`vera/voices/LICENSE-CC-BY-4.0.md`](vera/voices/LICENSE-CC-BY-4.0.md).
+The recordings and this derived voice are provided as-is, without warranties of any kind; see section 5 of the licence.
 Clips were selected, trimmed, de-clicked and level-matched, then turned into a Pocket TTS voice state with
 Kyutai's model. The name "Vera" is Kyutai's name for this speaker's preset.
 
