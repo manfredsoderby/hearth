@@ -1,1 +1,15 @@
-# hearth
+# Hearth
+
+Home Assistant apps for one home.
+
+Published so the hub can install and update them.
+
+| App | What it does |
+|---|---|
+| [Vera](vera/) | A local text-to-speech voice for Home Assistant's Assist, over the Wyoming protocol. Pocket TTS with a voice made from the VCTK corpus. Streams speech as it is generated and turns numbers, times, money and units into words. |
+
+## Install
+In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.
+
+## Credits and licences
+See [CREDITS.md](CREDITS.md). Our own code is under the MIT licence ([LICENSE](LICENSE)).
