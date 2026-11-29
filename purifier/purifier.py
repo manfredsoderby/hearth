@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+import socket
 import time
 
 import aiomqtt
@@ -183,7 +184,13 @@ def main():
     host = os.environ.get("PURIFIER_HOST", "").strip()
     if not host:
         raise SystemExit("Set the purifier's IP address on the Configuration tab.")
-    mqtt_cfg = {"hostname": os.environ.get("MQTT_HOST", "core-mosquitto"),
+    mqtt_host = os.environ.get("MQTT_HOST") or "core-mosquitto"
+    try:
+        socket.getaddrinfo(mqtt_host, None)
+    except socket.gaierror:
+        log.info("MQTT host %s not resolvable on the host network; using 127.0.0.1", mqtt_host)
+        mqtt_host = "127.0.0.1"
+    mqtt_cfg = {"hostname": mqtt_host,
                 "port": int(os.environ.get("MQTT_PORT") or 1883),
                 "username": os.environ.get("MQTT_USER") or None,
                 "password": os.environ.get("MQTT_PASSWORD") or None,
