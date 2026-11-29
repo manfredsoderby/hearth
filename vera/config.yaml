@@ -1,0 +1,30 @@
+name: Vera
+version: "1.2.0"
+slug: vera
+description: Allegra's voice. Pocket TTS with the Vera voice, as a local Wyoming speech service.
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: services
+boot: auto
+discovery:
+  - wyoming
+hassio_api: true
+ports:
+  10210/tcp: null
+watchdog: tcp://[HOST]:[PORT:10210]
+options:
+  voice: new
+  level: true
+  int8: true
+  temperature: 0.7
+  calm_temperature: 0.5
+  log_level: info
+schema:
+  voice: list(new|original)
+  level: bool
+  int8: bool
+  temperature: float(0.3,1.0)
+  calm_temperature: float(0.3,1.0)
+  log_level: list(debug|info|warning)
