@@ -73,6 +73,14 @@ async def request(uri: str, pcm: bytes) -> tuple[str, float]:
                 return Transcript.from_event(ev).text, time.monotonic() - t0
 
 
+published = []
+
+
+def set_delay(x):
+    global EMBED_DELAY
+    EMBED_DELAY = x
+
+
 async def main():
     tmp = Path(tempfile.mkdtemp())
     stt = AsyncServer.from_uri("tcp://127.0.0.1:10391")
@@ -81,7 +89,7 @@ async def main():
 
     state = v.State(upstream="tcp://127.0.0.1:10391", voices_dir=tmp / "voices", log_dir=tmp,
                     threshold=0.9, mode="record", record_speaker="manfred", record_samples=6,
-                    embed=fake_embed)
+                    embed=fake_embed, publish=published.append)
     proxy = AsyncServer.from_uri("tcp://127.0.0.1:10392")
     proxy_task = asyncio.create_task(proxy.run(partial(v.Handler, state, v.make_info())))
     await asyncio.sleep(0.2)
@@ -105,12 +113,40 @@ async def main():
     text, secs = await request(uri, pcm)
     check("listen: words from speech-to-text pass through", text == f"heard {len(pcm)} bytes")
     check("listen: all audio forwarded", FakeSTT.received[-1] == len(pcm))
-    check(f"listen: reply not delayed by identification ({secs:.2f} s < {STT_DELAY + 0.5} s)",
-          secs < STT_DELAY + 0.5)
+    check(f"listen: slow match delays the words at most ID_WAIT ({secs:.2f} s < {STT_DELAY + v.ID_WAIT + 0.3:.1f} s)",
+          secs < STT_DELAY + v.ID_WAIT + 0.3)
+    check("listen: match runs beside speech-to-text, so it is ready with the words", published and published[0]["speaker"] == "manfred")
 
     await asyncio.sleep(EMBED_DELAY + 0.5)
     log_lines = [json.loads(l) for f in tmp.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
     check("listen: known voice logged as manfred", log_lines and log_lines[-1]["speaker"] == "manfred")
+    check("listen: late match still updates the sensor", published[-1]["speaker"] == "manfred")
+
+    # Fast match (like the real model on a short request): the sensor is set before the words arrive.
+    set_delay(0.1)
+    order = []
+    state.publish = lambda r: order.append(("sensor", r["speaker"]))
+    text, _ = await request(uri, voice(1000))
+    order.append(("words", text))
+    check("listen: fast match -> sensor set before the words", [o[0] for o in order] == ["sensor", "words"] and order[0][1] == "manfred")
+    # Very slow match: words wait ID_WAIT, then go with the sensor set to unknown; the real result follows.
+    set_delay(2.5)
+    order.clear()
+    text, secs = await request(uri, voice(1000))
+    order.append(("words", text))
+    check(f"listen: very slow match -> words after at most ID_WAIT ({secs:.2f} s)", secs < STT_DELAY + v.ID_WAIT + 0.3)
+    check("listen: very slow match -> sensor unknown before the words", order[:2] == [("sensor", "unknown"), ("words", text)])
+    await asyncio.sleep(2.5)
+    check("listen: very slow match -> real result follows", order[-1] == ("sensor", "manfred"))
+    set_delay(1.0)
+
+    # Restart in record mode with enough samples already saved: listen, nothing recorded.
+    st2 = v.State(upstream="x", voices_dir=tmp / "voices", log_dir=tmp, threshold=0.9, mode="record",
+                  record_speaker="manfred", record_samples=6, embed=None)
+    check("restart: samples already there -> listen mode", st2.mode == "listen")
+    st3 = v.State(upstream="x", voices_dir=tmp / "voices", log_dir=tmp, threshold=0.9, mode="record",
+                  record_speaker="manfred", record_samples=8, embed=None)
+    check("restart: records only the missing samples", st3.mode == "record" and st3.recorded == 6)
     check("listen: log has no words or audio", log_lines and set(log_lines[-1]) == {"time", "speaker", "scores", "seconds", "ms"})
 
     await request(uri, voice(2500))  # a different 'voice'

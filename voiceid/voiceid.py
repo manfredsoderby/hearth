@@ -4,13 +4,18 @@ Sits between Home Assistant and the real speech-to-text app (Whisper/Parakeet).
 
 Modes:
 - listen: every request's audio goes to the real speech-to-text unchanged and
-  as it arrives, so the words and their timing do not change. After the reply
-  is sent, the audio is compared with the voiceprints and the result is written
-  to ids-YYYY-MM-DD.jsonl (time, best match, all scores, seconds; no words, no
-  audio). Nothing is blocked: unknown voices are handled as before.
+  as it arrives, so the words do not change. At the end of the audio, the
+  speaker match runs at the same time as the speech-to-text. When the words
+  come back, Voice ID waits at most ID_WAIT for the match, puts the result in
+  Home Assistant as sensor.voice_id_speaker (so Allegra knows who asked), and
+  then sends the words. The result is also written to ids-YYYY-MM-DD.jsonl
+  (time, best match, all scores, seconds; no words, no audio). Nobody is
+  blocked: unknown voices are handled as before.
 - record: each request's audio is saved as a WAV for one person's voiceprint,
   and an empty transcript is returned (Allegra does nothing). After the set
-  number of samples it switches to listen by itself.
+  number of samples it switches to listen by itself. Samples already in the
+  person's folder count, so a restart does not record again: delete the folder
+  (or raise record_samples) to record more.
 
 Voiceprints: at start, and after recording, every folder voices/<name>/ with
 at least MIN_SAMPLES WAVs becomes a voiceprint (mean of normalised embeddings).
@@ -39,6 +44,26 @@ log = logging.getLogger("voiceid")
 
 MIN_SAMPLES = 5
 UPSTREAM_TIMEOUT = 60.0  # seconds to wait for the real speech-to-text's words
+ID_WAIT = 0.5  # seconds the words may wait for the speaker match after they arrive
+SENSOR = "sensor.voice_id_speaker"
+
+
+def ha_publisher() -> Optional[Callable[[dict], None]]:
+    """Writes the speaker to Home Assistant's state machine through the Supervisor proxy."""
+    import urllib.request
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+
+    def publish(record: dict) -> None:
+        body = json.dumps({"state": record["speaker"], "attributes": {
+            "friendly_name": "Voice ID speaker", "icon": "mdi:account-voice",
+            "scores": record["scores"], "seconds": record["seconds"], "identified": record["time"]}}).encode()
+        req = urllib.request.Request(f"http://supervisor/core/api/states/{SENSOR}", data=body, method="POST",
+                                     headers={"Authorization": f"Bearer {token}",
+                                              "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=2).read()
+    return publish
 
 
 # ---------- embeddings ----------
@@ -135,7 +160,8 @@ def identify(emb: np.ndarray, prints: dict[str, np.ndarray], threshold: float) -
 class State:
     def __init__(self, *, upstream: str, voices_dir: Path, log_dir: Path, threshold: float,
                  mode: str, record_speaker: str, record_samples: int,
-                 embed: Optional[Callable[[bytes, int], np.ndarray]]):
+                 embed: Optional[Callable[[bytes, int], np.ndarray]],
+                 publish: Optional[Callable[[dict], None]] = None):
         self.upstream = upstream
         self.voices_dir = voices_dir
         self.log_dir = log_dir
@@ -143,8 +169,13 @@ class State:
         self.mode = mode
         self.record_speaker = record_speaker
         self.record_samples = record_samples
-        self.recorded = 0
         self.embed = embed
+        self.publish = publish
+        folder = voices_dir / record_speaker
+        self.recorded = len(list(folder.glob("*.wav"))) if folder.is_dir() else 0
+        if self.mode == "record" and self.recorded >= self.record_samples:
+            log.info("%s already has %d samples; listen mode", record_speaker, self.recorded)
+            self.mode = "listen"
         self.prints: dict[str, np.ndarray] = {}
         self.lock = asyncio.Lock()  # one embedding at a time
 
@@ -221,6 +252,9 @@ class Handler(AsyncEventHandler):
 
     async def _finish_listen(self, audio_stop: Event) -> None:
         text = ""
+        id_task = None
+        if self.state.embed and self.state.prints and self.buffer:
+            id_task = asyncio.create_task(self._identify(bytes(self.buffer), self.rate))
         if self.client is None:
             await self.write_event(Transcript(text="").event())
             return
@@ -238,9 +272,24 @@ class Handler(AsyncEventHandler):
         finally:
             await self.client.disconnect()
             self.client = None
-        await self.write_event(Transcript(text=text).event())  # words first, unchanged
-        if self.state.embed and self.state.prints and self.buffer:
-            asyncio.create_task(self._identify(bytes(self.buffer), self.rate))
+        if id_task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(id_task), timeout=ID_WAIT)
+            except asyncio.TimeoutError:
+                log.info("Speaker match not ready in time; words sent without it")
+                await self._publish({"speaker": "unknown", "scores": {}, "seconds": 0,
+                                     "time": dt.datetime.now().astimezone().isoformat(timespec="seconds")})
+            except Exception:
+                pass
+        await self.write_event(Transcript(text=text).event())  # words unchanged
+
+    async def _publish(self, record: dict) -> None:
+        if self.state.publish is None:
+            return
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, self.state.publish, record)
+        except Exception as e:
+            log.warning("Could not update %s (%s)", SENSOR, type(e).__name__)
 
     async def _identify(self, pcm: bytes, rate: int) -> None:
         async with self.state.lock:
@@ -254,8 +303,10 @@ class Handler(AsyncEventHandler):
             ms = round((loop.time() - t0) * 1000)
         who, scores = identify(emb, self.state.prints, self.state.threshold)
         seconds = round(len(pcm) / 2 / rate, 2)
-        self.state.write_id({"time": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                             "speaker": who, "scores": scores, "seconds": seconds, "ms": ms})
+        record = {"time": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                  "speaker": who, "scores": scores, "seconds": seconds, "ms": ms}
+        await self._publish(record)
+        self.state.write_id(record)
         log.info("Speaker: %s %s (%.1f s audio, %d ms)", who, scores, seconds, ms)
 
     async def _finish_recording(self) -> None:
@@ -283,9 +334,9 @@ def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.1.0",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.0",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.1.0", languages=["en"])])])
+                         description="passes audio through", version="0.2.0", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:
@@ -310,6 +361,7 @@ def main() -> None:
         record_speaker=os.environ.get("RECORD_SPEAKER", "manfred").strip().lower(),
         record_samples=int(os.environ.get("RECORD_SAMPLES", "30")),
         embed=SpeechBrainEmbedder("/data/models"),
+        publish=ha_publisher(),
     )
     state.prints = build_voiceprints(state.voices_dir, state.embed)
     asyncio.run(serve(state, "tcp://0.0.0.0:10350"))

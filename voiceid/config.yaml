@@ -1,7 +1,7 @@
 name: Voice ID
-version: "0.1.0"
+version: "0.2.0"
 slug: voiceid
-description: "Tells who is speaking. A speech-to-text proxy in front of Whisper/Parakeet: words pass through unchanged; the speaker match is logged. Record mode collects voiceprint samples. Voices and logs stay in the apartment."
+description: "Tells who is speaking. A speech-to-text proxy in front of Whisper/Parakeet: words pass through unchanged; the speaker match is logged and shown as sensor.voice_id_speaker. Record mode collects voiceprint samples. Voices and logs stay in the apartment."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
@@ -10,6 +10,8 @@ startup: services
 boot: auto
 ports:
   10350/tcp: null
+# Writes one state (sensor.voice_id_speaker) so Allegra knows who asked.
+homeassistant_api: true
 map:
   - share:rw
 options:

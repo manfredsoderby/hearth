@@ -25,3 +25,9 @@ reachable, `/share/voiceid-hub` is used.
 
 Model: ECAPA-TDNN (SpeechBrain, VoxCeleb), CPU. About 0.2-0.7 s per request,
 after the words are sent.
+
+## Speaker for Allegra (0.2.0)
+
+In listen mode the match runs at the same time as the speech-to-text. The words wait at most 0.5 s for it. The result goes to `sensor.voice_id_speaker` (state: the name or `unknown`; attributes: scores, seconds, identified) before the words are sent, so Allegra's prompt can read who asked. If the match is late, the sensor says `unknown` for that request and the real result follows.
+
+Recording is safe across restarts: samples already in `voices/<name>/` count. To record a person again, delete their folder or raise `record_samples`.
