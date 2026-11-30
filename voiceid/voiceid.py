@@ -147,12 +147,18 @@ def build_voiceprints(voices_dir: Path, embed: Callable[[bytes, int], np.ndarray
     return prints
 
 
+MARGIN = 0.15  # the best match must beat the next one by this much
+
+
 def identify(emb: np.ndarray, prints: dict[str, np.ndarray], threshold: float) -> tuple[str, dict[str, float]]:
     scores = {name: round(float(np.dot(emb, p)), 4) for name, p in prints.items()}
     if not scores:
         return "unknown", scores
+    ranked = sorted(scores.values(), reverse=True)
     best = max(scores, key=scores.get)
-    return (best if scores[best] >= threshold else "unknown"), scores
+    second = ranked[1] if len(ranked) > 1 else -1.0
+    ok = scores[best] >= threshold and scores[best] - second >= MARGIN
+    return (best if ok else "unknown"), scores
 
 
 # ---------- shared state ----------
@@ -334,9 +340,9 @@ def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.0",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.1",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.2.0", languages=["en"])])])
+                         description="passes audio through", version="0.2.1", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:

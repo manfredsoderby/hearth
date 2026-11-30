@@ -166,6 +166,8 @@ async def main():
     # identify() unit checks
     who, scores = v.identify(np.array([1.0, 0.0]), {"a": np.array([1.0, 0.0]), "b": np.array([0.0, 1.0])}, 0.3)
     check("identify: best above threshold wins", who == "a" and scores == {"a": 1.0, "b": 0.0})
+    who, _ = v.identify(v.normalise(np.array([1.0, 0.9])), {"a": np.array([1.0, 0.0]), "b": np.array([0.0, 1.0])}, 0.3)
+    check("identify: two close matches -> unknown (margin)", who == "unknown")
     who, _ = v.identify(np.array([1.0, 0.0]), {}, 0.3)
     check("identify: no voiceprints -> unknown", who == "unknown")
 
