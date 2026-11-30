@@ -36,11 +36,12 @@ function sizeSky(w, h, d){
   skyD = d;
 }
 let skyD = 1;
-function drawSky(ts){
+function drawSky(ts, nebOnly){
   const W = skyC.width, H = skyC.height, d = skyD;
   sx.fillStyle = '#020104'; sx.fillRect(0, 0, W, H);
   for (const [x,y,rx,c] of [[.22,.30,.42,'rgba(92,40,78,.30)'],[.80,.70,.36,'rgba(88,52,30,.25)'],[.60,.20,.5,'rgba(40,30,70,.22)']]){
     const g = sx.createRadialGradient(x*W, y*H, 0, x*W, y*H, rx*W); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = g; sx.fillRect(0, 0, W, H); }
+  if (nebOnly) return;
   for (const s of stars){ sx.fillStyle = `rgba(${s.c},${(.4 + .25*Math.sin(s.p + ts*.001*s.w)).toFixed(3)})`; sx.beginPath(); sx.arc(s.x, s.y, s.s, 0, 6.283); sx.fill(); }
   const sxc = .835*W, syc = .80*H, rr = .024*H;
   for (let i = 0; i < 7; i++){ const a = i/7*6.283 + .4, x = sxc + Math.cos(a)*rr*1.25, y = syc + Math.sin(a)*rr*.55 - Math.cos(a)*rr*.18;
@@ -128,7 +129,8 @@ function setupLight(){
   P.bake = compile(BAKE_FS); P.oct = compile(OCT_FS); P.polar = compile(POLAR_FS); P.blur = compile(BLUR_FS);
   P.emisU = compile(EMIS_FS, ['TINT_U']); P.compU = compile(COMP_FS, ['TINT_U']); P.emisF = compile(EMIS_FS); P.compF = compile(COMP_FS);
   P.sky = compile(SKYONLY_FS);
-  P.cache = compile(CACHE_FS, ['TINT_U']); P.main = compile(MAIN_FS); P.disc = compile(DISC_FS, ['TINT_U'], RECT_VS);
+  buildStars();
+  P.cache = compile(CACHE_FS, ['TINT_U']); P.cache3 = compile(CACHE3_FS, ['TINT_U']); P.main3 = compile(MAIN3_FS); P.main = compile(MAIN_FS); P.disc = compile(DISC_FS, ['TINT_U'], RECT_VS);
   bA = tex(1600, 900, gl.RGBA16F, gl.LINEAR); bB = tex(1600, 900, gl.RGBA16F, gl.LINEAR); bC = tex(1600, 900, gl.RGBA16F, gl.LINEAR);
   const bakeF = fbo(bA, bB, bC);
   gl.useProgram(P.bake); bindTex(1, mapTex); bindTex(2, mapPTex);
@@ -143,7 +145,7 @@ function allocCache(div){ const w = Math.ceil(W / div), h = Math.ceil(H / div);
   const bg = tex(w, h, gl.RGBA8, gl.LINEAR), gw = tex(w, h, gl.RGBA8, gl.LINEAR); return {bg, gw, f: fbo(bg, gw), w, h, valid: false}; }
 function allocSize(){
   for (const c of [cacheFull, cacheHalf]) if (c){ gl.deleteTexture(c.bg); gl.deleteTexture(c.gw); }
-  cacheFull = allocCache(1); cacheHalf = allocCache(2);
+  cacheFull = allocCache(1); cacheHalf = allocCache(2); if (typeof allocSize3 === 'function' && P.cache3) allocSize3();
   for (const t of [emisT, blurT1, blurT2]) if (t) gl.deleteTexture(t);
   const ew = Math.ceil(W / DOWN), eh = Math.ceil(H / DOWN);
   emisT = tex(ew, eh, gl.RGBA16F, gl.LINEAR); emisF = fbo(emisT);
@@ -276,7 +278,16 @@ function v2Frame(ts, turn, skyChanged){
       renderCache(cacheFull, i*h, Math.min(cacheFull.h, (i+1)*h)); stripsLeft--; if (stripsLeft === 0) cacheFull.valid = true; }
     cache = cacheFull.valid ? cacheFull : cacheHalf;
   }
-  // the moving disc's inputs
+  const glowMix = discInputs(turn);
+  // the frame: stored layers with breathing, then the disc added in its rectangle
+  gl.useProgram(P.main); bindTex(11, cache.bg); bindTex(12, cache.gw);
+  gl.uniform1i(P.main.u('cBg'), 11); gl.uniform1i(P.main.u('cGlow'), 12); gl.uniform2f(P.main.u('res'), W, H);
+  gl.uniform1f(P.main.u('t'), ts/1000); gl.uniform1f(P.main.u('breath'), V.breath);
+  draw(null);
+  drawDisc(glowMix);
+}
+function discInputs(turn){
+  const lit = V.light > 0.001;
   let glowMix = 0;
   if (lit){
     if (!F.nopolar){
@@ -289,7 +300,7 @@ function v2Frame(ts, turn, skyChanged){
     }
     bindTex(3, bA); bindTex(4, bB); bindTex(5, bC); bindTex(6, polarT);
     const br = V.blur * .045 * H;
-    if (br > .5){
+    if (br > .5 && !F.noglow){
       gl.useProgram(P.emisU); setLook(P.emisU); gl.uniform1f(P.emisU.u('down'), DOWN); draw(emisF);
       const k = gaussian(br * .42 / DOWN);
       gl.useProgram(P.blur); gl.uniform1i(P.blur.u('src'), 9); gl.uniform1fv(P.blur.u('w'), k.w); gl.uniform1fv(P.blur.u('off'), k.off);
@@ -299,11 +310,10 @@ function v2Frame(ts, turn, skyChanged){
       glowMix = Math.min(1, br / 2);
     }
   }
-  // the frame: stored layers with breathing, then the disc added in its rectangle
-  gl.useProgram(P.main); bindTex(11, cache.bg); bindTex(12, cache.gw);
-  gl.uniform1i(P.main.u('cBg'), 11); gl.uniform1i(P.main.u('cGlow'), 12); gl.uniform2f(P.main.u('res'), W, H);
-  gl.uniform1f(P.main.u('t'), ts/1000); gl.uniform1f(P.main.u('breath'), V.breath);
-  draw(null);
+  return glowMix;
+}
+function drawDisc(glowMix){
+  const lit = V.light > 0.001;
   if (lit){
     const hy = .5 * H / (5.196152 / 22 / .148), hx = hy * 1600 / 900, pad = V.blur * .045 * H + 4;
     const cx = .5 * W, cy = .62 * H;
@@ -313,6 +323,70 @@ function v2Frame(ts, turn, skyChanged){
     gl.uniform4f(P.disc.u('rect'), x0, y0, x1, y1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); draw(null); gl.disable(gl.BLEND);
   }
+}
+
+
+
+// ---------- v3: stars as their own textures, twinkle worked out on the GPU each frame ----------
+let V3 = Q.get('v') !== '2' && Q.get('v') !== '1';
+let starCT, starPT, nebT, cache3Full, cache3Half, still3Key = '';
+function starList(){   // the same stars as the tuning page (same seed), plus the signature, as {x, y, r, col, p, w, base, amp}
+  const W = skyC.width, H = skyC.height, d = skyD, out = [];
+  const rgb = c => c.split(',').map(Number);
+  for (const t of stars) out.push({x: t.x, y: t.y, r: t.s, col: rgb(t.c), p: t.p, w: t.w, base: .4, amp: .25});
+  const sxc = .835*W, syc = .80*H, rr = .024*H;
+  for (let i = 0; i < 7; i++){ const a = i/7*6.283 + .4;
+    out.push({x: sxc + Math.cos(a)*rr*1.25, y: syc + Math.sin(a)*rr*.55 - Math.cos(a)*rr*.18, r: (i % 3 ? .55 : .75)*d, col: [255,248,236], p: i*1.7, w: .4, base: .42, amp: .18}); }
+  out.push({x: sxc + rr*1.9, y: syc - rr*1.1, r: .9*d, col: [255,214,170], p: 0, w: .3, base: .6, amp: .15});
+  return out;
+}
+function buildStars(){
+  const W = skyC.width, H = skyC.height, C = new Uint8Array(W*H*4), Pm = new Uint8Array(W*H*4);
+  for (let i = 3; i < C.length; i += 4) C[i] = 255;
+  for (const st of starList()){
+    const R = st.r + 1, x0 = Math.max(0, Math.floor(st.x - R)), x1 = Math.min(W - 1, Math.ceil(st.x + R)), y0 = Math.max(0, Math.floor(st.y - R)), y1 = Math.min(H - 1, Math.ceil(st.y + R));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){
+      const cov = Math.max(0, Math.min(1, st.r - Math.hypot(x + .5 - st.x, y + .5 - st.y) + .5));
+      if (cov <= 0) continue;
+      const k = ((H - 1 - y) * W + x) * 4;               // GL rows run bottom-up
+      for (let j = 0; j < 3; j++) C[k+j] = Math.min(255, C[k+j] + st.col[j] * cov);
+      if (cov >= .3 || Pm[k+2] === 0){ Pm[k] = ((st.p / 6.2831853) % 1) * 255; Pm[k+1] = st.w * 255; Pm[k+2] = st.base * 255; Pm[k+3] = st.amp * 255; }
+    }
+  }
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  starCT = tex(W, H, null, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, C);
+  starPT = tex(W, H, null, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, Pm);
+  drawSky(0, true);                                      // the nebula, once
+  nebT = tex(W, H, null, gl.LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, skyC);
+}
+function allocCache3(div){ const w = Math.ceil(W / div), h = Math.ceil(H / div);
+  const bg = tex(w, h, gl.RGBA8, gl.LINEAR), gw = tex(w, h, gl.RGBA8, gl.LINEAR), uv = tex(w, h, gl.RGBA16F, gl.LINEAR);
+  return {bg, gw, uv, f: fbo(bg, gw, uv), w, h, valid: false}; }
+function allocSize3(){ for (const c of [cache3Full, cache3Half]) if (c){ gl.deleteTexture(c.bg); gl.deleteTexture(c.gw); gl.deleteTexture(c.uv); }
+  cache3Full = allocCache3(1); cache3Half = allocCache3(2); }
+function renderCache3(c){
+  gl.useProgram(P.cache3); bindTex(0, nebT); bindTex(3, bA); bindTex(4, bB); bindTex(5, bC); bindTex(6, polarT);
+  setCacheUniforms(P.cache3);
+  gl.uniform2f(P.cache3.u('res'), c.w, c.h); gl.uniform1f(P.cache3.u('footScale'), 1080 / c.h);
+  draw(c.f);
+}
+let fullPending = 0;
+function v3Frame(ts, turn){
+  const key = STILL.map(k => V[k].toFixed(3)).join(',');
+  let cache;
+  if (key !== still3Key){ renderCache3(cache3Half); still3Key = key; cache3Full.valid = false; fullPending = 2; cache = cache3Half; }
+  else if (!cache3Full.valid){
+    if (--fullPending <= 0){ renderCache3(cache3Full); cache3Full.valid = true; }   // once, a moment after the glide ends
+    cache = cache3Full.valid ? cache3Full : cache3Half;
+  } else cache = cache3Full;
+  const glowMix = discInputs(turn);
+  gl.useProgram(P.main3); const u = P.main3.u;
+  bindTex(11, cache.bg); bindTex(12, cache.gw); bindTex(13, cache.uv); bindTex(14, starCT); bindTex(15, starPT);
+  gl.uniform1i(u('cBg'), 11); gl.uniform1i(u('cGlow'), 12); gl.uniform1i(u('cUV'), 13); gl.uniform1i(u('starC'), 14); gl.uniform1i(u('starP'), 15);
+  gl.uniform2f(u('res'), W, H); gl.uniform1f(u('t'), ts/1000); gl.uniform1f(u('breath'), V.breath);
+  draw(null);
+  drawDisc(glowMix);
 }
 
 // ---------- modes and glides ----------
@@ -354,21 +428,21 @@ function frame(ts){
   stepGlide(performance.now());
   turn += V.spin * dt * 6.2831853 / 7.5;
   let skyChanged = false;
-  if (!F.nosky && ts - lastSky > 200){ uploadSky(ts); lastSky = ts; skyChanged = true; }      // the stars twinkle over 8-30 s: 5 updates a second is plenty
-  REF ? refFrame(ts, turn) : (V2() && !F.blank && !F.skyonly ? v2Frame(ts, turn, skyChanged) : lightFrame(ts, turn));
+  if (!F.nosky && !(V3 && V2()) && ts - lastSky > 200){ uploadSky(ts); lastSky = ts; skyChanged = true; }      // the stars twinkle over 8-30 s: 5 updates a second is plenty
+  REF ? refFrame(ts, turn) : (V3 && V2() && !F.blank && !F.skyonly ? v3Frame(ts, turn) : (V2() && !F.blank && !F.skyonly ? v2Frame(ts, turn, skyChanged) : lightFrame(ts, turn)));
   if (performance.now() - statT0 > 30000){ report(); statT0 = performance.now(); }
 }
 
 // ---------- diagnosis: try one change at a time, 8 s each, and log the frame rate of each ----------
 const DIAG_STEPS = [
-  ['v1 thinking (soak version)', 'thinking', 1, {v1: true}],
-  ['v2 idle', 'idle', 1, {}],
-  ['v2 listening (spin)', 'listenSpin', 1, {}],
-  ['v2 thinking', 'thinking', 1, {}],
-  ['v2 responding', 'responding', 1, {}],
-  ['v2 thinking, no filament pass', 'thinking', 1, {nopolar: true}],
-  ['v2 thinking, scale 0.75', 'thinking', .75, {}],
-  ['v2 glide loop (worst case)', 'glide', 1, {}],
+  ['v2 thinking (last soak)', 'thinking', 1, {v2: true}],
+  ['v3 idle', 'idle', 1, {}],
+  ['v3 listening (spin)', 'listenSpin', 1, {}],
+  ['v3 thinking', 'thinking', 1, {}],
+  ['v3 responding', 'responding', 1, {}],
+  ['v3 thinking, no filament pass', 'thinking', 1, {nopolar: true}],
+  ['v3 thinking, no glow pass', 'thinking', 1, {noglow: true}],
+  ['v3 glide loop (worst case)', 'glide', 1, {}],
 ];
 async function runDiag(){
   const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -377,7 +451,7 @@ async function runDiag(){
   for (const [name, m, sc, flags] of DIAG_STEPS){
     Object.assign(F, {tintU: true, nosky: false, noglow: false, nopolar: false, skyonly: false, blank: false}, flags);
     if (sc !== SCALE){ SCALE = sc; sizeCanvas(); allocSize(); }
-    V2d = !flags.v1;
+    V2d = !flags.v1; V3 = !flags.v1 && !flags.v2; still3Key = '';
     if (m === 'glide'){ V = Object.assign({}, PRESETS.listenSpin); glideLoop = true; } else { V = Object.assign({}, PRESETS[m]); glideLoop = false; }
     mode = 'diag'; glide = null; linesFil = V.lines; stillKey = '';
     uploadSky(performance.now());
@@ -402,6 +476,7 @@ async function runDiag(){
       const ts = FREEZE * 1000, turn = V.spin * FREEZE * 6.2831853 / 7.5;
       linesFil = V.lines; uploadSky(ts);
       if (REF) refFrame(ts, turn);
+      else if (V3 && V2()){ still3Key = STILL.map(k => V[k].toFixed(3)).join(','); cache3Full.valid = false; fullPending = 0; v3Frame(ts, turn); }
       else if (V2()){ stillKey = STILL.map(k => V[k].toFixed(3)).join(','); stripsLeft = 1; stripTotal = 1; v2Frame(ts, turn, false); }
       else lightFrame(ts, turn);
       gl.finish();

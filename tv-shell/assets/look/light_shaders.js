@@ -277,6 +277,77 @@ void main(){
   oBg = vec4(bg, 1.); oGlow = vec4(G, 1.);
 }`;
 
+// ---- v3: as CACHE_FS, but the sky is the nebula only; stars are added each frame through the stored sky position ----
+const CACHE3_FS = `#version 300 es
+precision highp float;
+uniform sampler2D sky, glow;
+uniform float t, bright, soft, haze, breath, lens, glass, refr, blur, lanes, opac, outer;
+uniform float zoom, waveR, waveA, fill, fill2, outlineA, coreA, glowMix;
+layout(location = 0) out vec4 oBg; layout(location = 1) out vec4 oGlow; layout(location = 2) out vec4 oUV;
+${L_COMMON}
+${L_READ}
+vec2 skyUV(vec2 p){ return (p*.5*res.y + CEN()) / res; }
+vec3 skyAt(vec2 p){ return texture(sky, skyUV(p)).rgb; }
+void main(){
+  vec2 px = gl_FragCoord.xy;
+  if (waveA > 0.){
+    vec2 q = (px - CEN()) / (.5*res.y); float rq = length(q), w = .06 + .05*waveR;
+    float ring = exp(-pow((rq - waveR)/w, 2.)) * sin((rq - waveR)/w * 3.14159);
+    px += q / max(rq, 1e-3) * ring * waveA * .5*res.y;
+  }
+  vec2 p = (px - CEN()) / (.5*res.y); float r = length(p);
+  // far from her: nothing but the sky (her pull and glow have faded to nothing there)
+  vec2 uv0 = mapUV(px);
+  bool inMapR = all(greaterThan(uv0, vec2(-.01))) && all(lessThan(uv0, vec2(1.01)));
+  if (!inMapR && r > RS*7.2 && zoom <= 1.){ oBg = vec4(skyAt(p), 1.); oGlow = vec4(0., 0., 0., 1.); oUV = vec4(skyUV(p), 0., 1.); return; }
+  D d = readD(px, true);
+  float thE = lens * RS * .8, taper = 1. - smoothstep(RS*3., RS*7., r);
+  vec2 s = p - thE*thE * p / max(r*r, 1e-4) * taper;
+  s += d.grad * refr * .01;
+  vec3 c = skyAt(s);
+  vec2 suv = skyUV(s);
+  float gl2 = 0., laneGlint = 0.;
+  if (d.hit > 0.){ float rd = d.rd, x = clamp((rd - R_IN)/(R_OUT - R_IN), 0., 1.), st = d.pol.g;
+    float fade = exp(-pow(x / max(size, .02), 2.) * 1.5);
+    float laneW = lanes * mix(1., 1. - fade, outer);
+    float body = mix(fade, 1., outer) * (1. - smoothstep(.45, .95, x)) * (1. - smoothstep(.6, .95, max(abs(d.uv.x - .5), abs(d.uv.y - .5)) * 2.));
+    gl2 = body * mix(1., .35 + 1.1*st, laneW) * d.hit;
+    laneGlint = body * pow(st, 5.) * laneW * d.hit; }
+  float gm = d.mask * gl2;
+  float ga = clamp(gm * glass, 0., 1.);
+  c = mix(c, c*.7 + vec3(.03,.03,.035), ga);
+  float starF = 1. - .3*ga;
+  vec3 outlineC = pal(.9, warm) * clamp(length(d.grad)*.7, 0., 1.) * outlineA;
+  c += vec3(.75,.78,.86) * laneGlint * glass * .05;
+  bool overVoid = r < RS * zoom;
+  if (overVoid){ c *= 1. - coreA; starF *= 1. - coreA; }
+  float dd = max(r - RS*zoom, 0.);
+  float ring = exp(-dd / (RS*zoom*soft));
+  float far2 = exp(-dd / (RS*2.2)) * haze * smoothstep(RS*4.75, RS*2.25, r);
+  float fillR2 = mix(RS, RS*7., fill2), fillG = fill2 >= 1. ? 1. : smoothstep(fillR2 + RS*1.2, fillR2 - RS*1.2, r);
+  vec3 G = overVoid ? vec3(0.) : (pal(clamp(ring, 0., 1.), warm) * ring * bright + pal(.2, warm) * far2) * fillG;
+  float cover = 0.; vec3 smoke = vec3(0.);
+  if (d.hit > 0.){ cover = clamp(opac * gl2, 0., 1.); smoke = pal(.15, warm) * .035 + vec3(.75,.78,.86) * laneGlint * glass * .06; }
+  vec3 bg = c * (1. - cover) + smoke * cover + outlineC;
+  G *= 1. - cover;
+  float keep = d.sw > .5 ? 1. - coreA : 1.;
+  bg *= keep; G *= keep; starF *= (1. - cover) * keep;
+  if (zoom > 1.){ float edgeW = RS*.04, z = smoothstep(RS*zoom - edgeW, RS*zoom + edgeW, r); bg *= z; G *= z; bg += pal(.95, warm) * exp(-pow((r - RS*zoom*1.02)/(RS*(.05 + .02*zoom)), 2.)) * .7 * smoothstep(1., 1.3, zoom); }
+  oBg = vec4(bg, starF); oGlow = vec4(G, 1.); oUV = vec4(suv, 0., 1.);
+}`;
+
+// ---- v3, each frame: stored layers + twinkling stars + breathing ----
+const MAIN3_FS = `#version 300 es
+precision highp float;
+uniform sampler2D cBg, cGlow, cUV, starC, starP; uniform vec2 res; uniform float t, breath;
+out vec4 o;
+void main(){ vec2 uv = gl_FragCoord.xy / res; float b = 1. + breath * sin(6.2831853 * t / 8.);
+  vec4 bg = texture(cBg, uv); vec2 suv = texture(cUV, uv).rg;
+  vec4 prm = texture(starP, suv);                 // phase, speed, base, depth of each star's twinkle
+  vec3 star = texture(starC, suv).rgb * (prm.b + prm.a * sin(prm.r * 6.2831853 + t * prm.g));
+  o = vec4(bg.rgb + star * bg.a + texture(cGlow, uv).rgb * b, 1.); }`;
+
+
 // ---- v2, each frame, full size: stored still layers + breathing ----
 const MAIN_FS = `#version 300 es
 precision highp float;
