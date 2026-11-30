@@ -1,8 +1,16 @@
 # Hearth TV shell
 
 A thin Android TV app for the Chromecast with Google TV: one full-screen WebView.
-v0.0.1 opens a bundled graphics test (assets/gltest.html) and writes its result to logcat (tag HearthTV, line HEARTH_RESULT).
-Later versions show the home page served by the hub.
+v0.0.2 opens Allegra's light look (assets/look/), looping idle, listening, thinking and responding, and logs frame times (HEARTH_PERF).
+The graphics test is still there: `--es url file:///android_asset/gltest.html`.
+
+Light look: the tuning page's shader with the heavy parts baked (maps to float textures once, filament noise per copy,
+glow at half size with a separable blur); about 6 texture reads per pixel. `?ref=1` runs the tuning page's original shader
+for comparison; compare.py renders both at 1920x1080 and reports PSNR (30 Nov: 48-57 dB for all four modes).
+
+Fail-safe (agreed 27 Nov, before anything ships): Android thermal status MODERATE -> low power (30 fps);
+SEVERE -> the page stops and the app closes. `--ei minutes N` closes after N minutes. Back, Home or TV off closes it.
+Test it with `adb shell cmd thermalservice override-status 2|3`, then `reset`.
 
 Build (no Gradle): `ANDROID_HOME=<sdk> ./build.sh` (needs build-tools 35.0.0 and platform android-35).
 A local debug keystore is made on first build; it is not in the repo.
