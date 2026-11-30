@@ -21,3 +21,5 @@ be presented as one or used to impersonate anyone.
 
 **Other software installed at build time:** [Wyoming](https://github.com/OHF-Voice/wyoming) (MIT),
 [num2words](https://github.com/savoirfairelinux/num2words) (LGPL-2.1), [PyTorch](https://pytorch.org) (BSD-3-Clause), [aiocoap](https://github.com/chrysn/aiocoap) (MIT), [pycryptodomex](https://www.pycryptodome.org) (BSD/public domain), [aiomqtt](https://github.com/empicano/aiomqtt) (BSD-3-Clause), [paho-mqtt](https://github.com/eclipse-paho/paho.mqtt.python) (EPL-2.0/EDL-1.0).
+
+**Reminder chime:** `sounds/sounds/reminder-chime.mp3` is cut from "Grandfather clock, hour 1" (ID 1569) by Joseph SARDIN, [BigSoundBank.com](https://bigsoundbank.com) (royalty free; sharing and distribution allowed, attribution optional). Trimmed to three strikes with the clock's own ring after the last strike.

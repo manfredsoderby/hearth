@@ -1,0 +1,14 @@
+name: Sounds
+version: "0.1.0"
+slug: sounds
+description: "Puts Allegra's sounds (reminder chime, later the alarm and timer backups) into Home Assistant's media folder, under allegra/. Copies them at each start, then stops."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: once
+boot: auto
+map:
+  - media:rw
+options: {}
+schema: {}
