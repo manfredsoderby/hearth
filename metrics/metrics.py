@@ -180,17 +180,25 @@ class Hub:
         if self.ws is None or self.ws.closed:
             await self.connect()
         self.msg_id += 1
-        await self.ws.send_json({"id": self.msg_id, "type": ctype, **fields})
-        while True:
-            msg = await self.ws.receive_json(timeout=20)
-            if msg.get("id") == self.msg_id and msg.get("type") == "result":
-                if not msg.get("success"):
-                    raise RuntimeError(f"{ctype}: {(msg.get('error') or {}).get('message')}")
-                return msg.get("result")
+        try:
+            await self.ws.send_json({"id": self.msg_id, "type": ctype, **fields})
+            while True:
+                msg = await self.ws.receive_json(timeout=20)
+                if msg.get("id") == self.msg_id and msg.get("type") == "result":
+                    if not msg.get("success"):
+                        raise RuntimeError(f"{ctype}: {(msg.get('error') or {}).get('message')}")
+                    return msg.get("result")
+        except (aiohttp.ClientError, ConnectionError, asyncio.TimeoutError, TypeError):
+            await self.close()   # a dropped connection is reopened on the next command
+            raise
 
     async def close(self):
-        if self.ws is not None and not self.ws.closed:
-            await self.ws.close()
+        ws, self.ws = self.ws, None
+        if ws is not None and not ws.closed:
+            try:
+                await ws.close()
+            except Exception:
+                pass
 
 
 class Reporter:
@@ -293,6 +301,19 @@ class Reporter:
             out[key] = data
         return out
 
+    def check_folder(self, share_root: Path):
+        """Warns once if the report folder sits on the hub's own disk rather than a mounted network folder."""
+        try:
+            top = share_root / self.out_dir.relative_to(share_root).parts[0]
+        except (ValueError, IndexError):
+            return
+        if top.exists() and not os.path.ismount(top):
+            log.warning("%s is not a mounted network folder, so the report stays on the hub. Add it under "
+                        "Settings > System > Storage (usage: Share) or change the folder option.", top)
+        elif not top.exists():
+            log.warning("%s doesn't exist: no network folder with that name is mounted. Add it under "
+                        "Settings > System > Storage (usage: Share) or change the folder option.", top)
+
     def write(self, name: str, text: str):
         """Writes to the app's own folder, then to the shared folder if it's reachable (the Mac may be off)."""
         (self.data_dir / name).write_text(text)
@@ -319,8 +340,7 @@ class Reporter:
             except Exception as e:
                 log.warning("Couldn't read %s: %s", name, e)
                 report[name] = {"_unavailable": str(e)}
-                if isinstance(e, (aiohttp.ClientError, ConnectionError, asyncio.TimeoutError)):
-                    await self.hub.close()
+        await self.hub.close()   # one short connection per cycle; nothing held open between reads
         new_runs = report.pop("new_runs")
         self.prune(now)
         runs = self.all_runs()
@@ -356,7 +376,9 @@ async def amain():
                   os.environ.get("HA_WS", "ws://supervisor/core/websocket"),
                   os.environ.get("SUPERVISOR_URL", "http://supervisor"))
         log.info("Writing metrics to %s every %d s (read-only)", out_dir, interval)
-        await run(Reporter(hub, out_dir, data_dir, keep_days), interval)
+        reporter = Reporter(hub, out_dir, data_dir, keep_days)
+        reporter.check_folder(Path(os.environ.get("SHARE_ROOT", "/share")))
+        await run(reporter, interval)
 
 
 def main():
