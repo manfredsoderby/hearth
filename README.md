@@ -10,6 +10,7 @@ Published so the hub can install and update them.
 | [Philips purifier](purifier/) | A local bridge for a Philips air purifier: reads PM2.5, allergen index and filter life, and controls power and presets, over the purifier's own encrypted protocol and MQTT. No cloud. |
 | [Metrics](metrics/) | Read-only metrics for the home, every minute: how long each Assist request took and where the time went (no words copied), warnings and errors, devices grouped with their health, the hub's own processor, memory, temperature and disk (from the kernel's counters, no integrations), and app versions, written to a shared folder. Changes nothing. |
 | [Phrasebook](phrasebook/) | Records every request the hub passed to Claude (words, actions Claude ran, reply) into daily files kept in the apartment for 90 days, to improve local handling. |
+| [Voice ID](voiceid/) | Tells who is speaking: a speech-to-text proxy in front of Whisper/Parakeet that logs the speaker match; record mode collects voiceprint samples. Words pass through unchanged. |
 | [Breaker](breaker/) | Safety stop for Claude's cost: two money budgets (calls a person started, calls nobody started) estimated from token counts; when one runs dry it switches voice to Home Assistant's local agent and disables the Anthropic integration. Local commands keep working. Restart the app to switch Claude back on. |
 
 ## Install

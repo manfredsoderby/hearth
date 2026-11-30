@@ -1,0 +1,141 @@
+"""Voice ID tests: words pass through unchanged and are not delayed by identification; record mode
+saves WAVs, returns no words and switches back to listen; voiceprints and the threshold work.
+The fake speech-to-text is slow on purpose (like the real one). Run: python tests/test_voiceid.py"""
+import asyncio
+import json
+import sys
+import tempfile
+import time
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "voiceid"))
+import voiceid as v  # noqa: E402
+from wyoming.asr import Transcribe, Transcript  # noqa: E402
+from wyoming.audio import AudioChunk, AudioStart, AudioStop  # noqa: E402
+from wyoming.client import AsyncClient  # noqa: E402
+from wyoming.server import AsyncEventHandler, AsyncServer  # noqa: E402
+
+fails = 0
+STT_DELAY = 0.8  # seconds, like Parakeet on a long request
+EMBED_DELAY = 1.0  # seconds, slower than the real model on purpose
+
+
+def check(name, ok):
+    global fails
+    print(("ok  " if ok else "FAIL"), name)
+    fails += not ok
+
+
+class FakeSTT(AsyncEventHandler):
+    """Collects audio; after AudioStop waits STT_DELAY and answers with the byte count."""
+    received = []
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.n = 0
+
+    async def handle_event(self, event):
+        if AudioChunk.is_type(event.type):
+            self.n += len(AudioChunk.from_event(event).audio)
+        if AudioStop.is_type(event.type):
+            FakeSTT.received.append(self.n)
+            await asyncio.sleep(STT_DELAY)
+            await self.write_event(Transcript(text=f"heard {self.n} bytes").event())
+            return False
+        return True
+
+
+def voice(level: int, seconds: float = 2.0) -> bytes:
+    """A fake 'voice': constant level, so the fake embedder can tell people apart."""
+    return np.full(int(16000 * seconds), level, dtype=np.int16).tobytes()
+
+
+def fake_embed(pcm: bytes, rate: int) -> np.ndarray:
+    time.sleep(EMBED_DELAY)
+    level = float(np.frombuffer(pcm, dtype=np.int16).mean())
+    return v.normalise(np.array([np.cos(level / 1000), np.sin(level / 1000)]))
+
+
+async def request(uri: str, pcm: bytes) -> tuple[str, float]:
+    t0 = time.monotonic()
+    async with AsyncClient.from_uri(uri) as c:
+        await c.write_event(Transcribe(language="en").event())
+        await c.write_event(AudioStart(rate=16000, width=2, channels=1).event())
+        for i in range(0, len(pcm), 2048):
+            await c.write_event(AudioChunk(rate=16000, width=2, channels=1, audio=pcm[i:i + 2048]).event())
+        await c.write_event(AudioStop().event())
+        while True:
+            ev = await c.read_event()
+            if Transcript.is_type(ev.type):
+                return Transcript.from_event(ev).text, time.monotonic() - t0
+
+
+async def main():
+    tmp = Path(tempfile.mkdtemp())
+    stt = AsyncServer.from_uri("tcp://127.0.0.1:10391")
+    stt_task = asyncio.create_task(stt.run(FakeSTT))
+    await asyncio.sleep(0.2)
+
+    state = v.State(upstream="tcp://127.0.0.1:10391", voices_dir=tmp / "voices", log_dir=tmp,
+                    threshold=0.9, mode="record", record_speaker="manfred", record_samples=6,
+                    embed=fake_embed)
+    proxy = AsyncServer.from_uri("tcp://127.0.0.1:10392")
+    proxy_task = asyncio.create_task(proxy.run(partial(v.Handler, state, v.make_info())))
+    await asyncio.sleep(0.2)
+    uri = "tcp://127.0.0.1:10392"
+
+    # Record mode: 6 samples, no words, nothing sent to speech-to-text.
+    texts = [(await request(uri, voice(1000)))[0] for _ in range(6)]
+    wavs = sorted((tmp / "voices" / "manfred").glob("*.wav"))
+    check("record: 6 WAVs saved", len(wavs) == 6)
+    check("record: no words returned", texts == [""] * 6)
+    check("record: nothing sent to speech-to-text", FakeSTT.received == [])
+    pcm, rate = v.read_wav(wavs[0])
+    check("record: WAV holds the audio unchanged", pcm == voice(1000) and rate == 16000)
+    check("record: switches back to listen after the set number", state.mode == "listen")
+
+    await asyncio.sleep(6 * EMBED_DELAY + 1)  # voiceprint build after recording
+    check("voiceprint built from the samples", list(state.prints) == ["manfred"])
+
+    # Listen mode: words unchanged, all audio forwarded, timing not delayed by identification.
+    pcm = voice(1000)
+    text, secs = await request(uri, pcm)
+    check("listen: words from speech-to-text pass through", text == f"heard {len(pcm)} bytes")
+    check("listen: all audio forwarded", FakeSTT.received[-1] == len(pcm))
+    check(f"listen: reply not delayed by identification ({secs:.2f} s < {STT_DELAY + 0.5} s)",
+          secs < STT_DELAY + 0.5)
+
+    await asyncio.sleep(EMBED_DELAY + 0.5)
+    log_lines = [json.loads(l) for f in tmp.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
+    check("listen: known voice logged as manfred", log_lines and log_lines[-1]["speaker"] == "manfred")
+    check("listen: log has no words or audio", log_lines and set(log_lines[-1]) == {"time", "speaker", "scores", "seconds", "ms"})
+
+    await request(uri, voice(2500))  # a different 'voice'
+    await asyncio.sleep(EMBED_DELAY + 0.5)
+    log_lines = [json.loads(l) for f in tmp.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
+    check("listen: other voice logged as unknown, and still answered", log_lines[-1]["speaker"] == "unknown")
+
+    # Speech-to-text down: empty words, no crash, next request still works after it returns.
+    stt_task.cancel()
+    await asyncio.sleep(0.2)
+    try:
+        text, _ = await asyncio.wait_for(request(uri, voice(1000)), timeout=10)
+        check("speech-to-text down: empty words, no hang", text == "")
+    except Exception as e:
+        check(f"speech-to-text down: empty words, no hang ({type(e).__name__})", False)
+
+    # identify() unit checks
+    who, scores = v.identify(np.array([1.0, 0.0]), {"a": np.array([1.0, 0.0]), "b": np.array([0.0, 1.0])}, 0.3)
+    check("identify: best above threshold wins", who == "a" and scores == {"a": 1.0, "b": 0.0})
+    who, _ = v.identify(np.array([1.0, 0.0]), {}, 0.3)
+    check("identify: no voiceprints -> unknown", who == "unknown")
+
+    proxy_task.cancel()
+
+
+asyncio.run(main())
+print(f"\n{'all passed' if not fails else f'{fails} failed'}")
+sys.exit(1 if fails else 0)

@@ -1,0 +1,30 @@
+name: Voice ID
+version: "0.1.0"
+slug: voiceid
+description: "Tells who is speaking. A speech-to-text proxy in front of Whisper/Parakeet: words pass through unchanged; the speaker match is logged. Record mode collects voiceprint samples. Voices and logs stay in the apartment."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: services
+boot: auto
+ports:
+  10350/tcp: null
+map:
+  - share:rw
+options:
+  mode: listen
+  record_speaker: manfred
+  record_samples: 30
+  threshold: 0.3
+  upstream: tcp://core-whisper:10300
+  folder: macshare/voiceid
+  log_level: info
+schema:
+  mode: list(listen|record)
+  record_speaker: match(^[a-z][a-z0-9_-]{0,30}$)
+  record_samples: int(1,200)
+  threshold: float(0,1)
+  upstream: str
+  folder: str
+  log_level: list(debug|info|warning)
