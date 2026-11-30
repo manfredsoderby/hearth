@@ -446,7 +446,7 @@ class Reporter:
     async def system(self) -> dict:
         sup = self.hub.supervisor_url
         out = {}
-        for key, path in (("core", "/core/info"), ("os", "/os/info"), ("apps", "/addons"), ("hub_load", "/core/stats")):
+        for key, path in (("core", "/core/info"), ("os", "/os/info")):   # app list and stats need a higher role
             try:
                 res = await self.hub.get(f"{sup}{path}")
             except Exception as e:  # one unreachable endpoint shouldn't sink the report

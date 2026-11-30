@@ -160,9 +160,9 @@ async def main():
         check("errors: only warnings and above", [e["level"] for e in rep_json["errors"]] == ["ERROR"])
         check("devices: unavailable listed, people left out",
               rep_json["devices"]["unavailable"] == ["light.corridor"] and all(e["entity"] != "person.someone" for e in rep_json["devices"]["entities"]))
-        check("system: versions and apps read, refused stats noted",
-              rep_json["system"]["core"]["version"] == "2026.11.3" and rep_json["system"]["apps"][0]["slug"] == "2cc80adb_vera"
-              and "_unavailable" in rep_json["system"]["hub_load"])
+        check("system: versions read; no requests the low role can't make",
+              rep_json["system"]["core"]["version"] == "2026.11.3" and "apps" not in rep_json["system"]
+              and ("GET", "/addons") not in calls["http"] and ("GET", "/core/stats") not in calls["http"])
         check("only GET requests were made", all(m == "GET" for m, _ in calls["http"]))
         check("only read commands were sent", set(calls["ws"]) <= report.READ_COMMANDS)
         check("a write command is refused before sending", refused and "light/turn_off" not in calls["ws"])
