@@ -301,16 +301,23 @@ function discInputs(turn){
     bindTex(3, bA); bindTex(4, bB); bindTex(5, bC); bindTex(6, polarT);
     const br = V.blur * .045 * H;
     if (br > .5 && !F.noglow){
-      gl.useProgram(P.emisU); setLook(P.emisU); gl.uniform1f(P.emisU.u('down'), DOWN); draw(emisF);
+      // only the rectangle around her (in the half-size pixels): the lit disc is zero everywhere else
+      const R = discRect(), ex0 = Math.max(0, Math.floor(R.px0 / DOWN)), ey0 = Math.max(0, Math.floor(R.py0 / DOWN));
+      const ew = Math.min(emisT.w, Math.ceil(R.px1 / DOWN)) - ex0, eh = Math.min(emisT.h, Math.ceil(R.py1 / DOWN)) - ey0;
+      gl.useProgram(P.emisU); setLook(P.emisU); gl.uniform1f(P.emisU.u('down'), DOWN); draw(emisF, ex0, ey0, ew, eh);
       const k = gaussian(br * .42 / DOWN);
       gl.useProgram(P.blur); gl.uniform1i(P.blur.u('src'), 9); gl.uniform1fv(P.blur.u('w'), k.w); gl.uniform1fv(P.blur.u('off'), k.off);
       gl.uniform2f(P.blur.u('srcSize'), emisT.w, emisT.h);
-      bindTex(9, emisT); gl.uniform2f(P.blur.u('dir'), 1, 0); draw(blurF1);
-      bindTex(9, blurT1); gl.uniform2f(P.blur.u('dir'), 0, 1); draw(blurF2);
+      bindTex(9, emisT); gl.uniform2f(P.blur.u('dir'), 1, 0); draw(blurF1, ex0, ey0, ew, eh);
+      bindTex(9, blurT1); gl.uniform2f(P.blur.u('dir'), 0, 1); draw(blurF2, ex0, ey0, ew, eh);
       glowMix = Math.min(1, br / 2);
     }
   }
   return glowMix;
+}
+function discRect(){   // her rectangle in screen pixels, with room for the glow
+  const hy = .5 * H / (5.196152 / 22 / .148), hx = hy * 1600 / 900, pad = V.blur * .045 * H * 2.5 + 6, cx = .5 * W, cy = .62 * H;
+  return {px0: cx - hx - pad, px1: cx + hx + pad, py0: cy - hy - pad, py1: cy + hy + pad};
 }
 function drawDisc(glowMix){
   const lit = V.light > 0.001;
@@ -366,7 +373,7 @@ function allocCache3(div){ const w = Math.ceil(W / div), h = Math.ceil(H / div);
   const bg = tex(w, h, gl.RGBA8, gl.LINEAR), gw = tex(w, h, gl.RGBA8, gl.LINEAR), uv = tex(w, h, gl.RGBA16F, gl.LINEAR);
   return {bg, gw, uv, f: fbo(bg, gw, uv), w, h, valid: false}; }
 function allocSize3(){ for (const c of [cache3Full, cache3Half]) if (c){ gl.deleteTexture(c.bg); gl.deleteTexture(c.gw); gl.deleteTexture(c.uv); }
-  cache3Full = allocCache3(1); cache3Half = allocCache3(2); }
+  cache3Full = allocCache3(1); cache3Half = allocCache3(+(Q.get('glidediv') || 3)); }
 function renderCache3(c){
   gl.useProgram(P.cache3); bindTex(0, nebT); bindTex(3, bA); bindTex(4, bB); bindTex(5, bC); bindTex(6, polarT);
   setCacheUniforms(P.cache3);
