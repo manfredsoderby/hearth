@@ -1,0 +1,28 @@
+name: Metrics
+version: "0.1.0"
+slug: metrics
+description: Read-only metrics for the home: Assist timings, errors, devices, apps and versions, written to a shared folder. Changes nothing.
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Read access to Home Assistant (states, Assist debug runs, the log) with the app's own token.
+homeassistant_api: true
+# Supervisor info calls only (versions, apps); the default role cannot change anything.
+hassio_api: true
+hassio_role: default
+# The report is written under /share, where a network folder (e.g. on the Mac) can be mounted.
+map:
+  - share:rw
+options:
+  folder: metrics
+  interval_seconds: 60
+  keep_days: 30
+  log_level: info
+schema:
+  folder: str
+  interval_seconds: int(30,3600)
+  keep_days: int(1,365)
+  log_level: list(debug|info|warning)
