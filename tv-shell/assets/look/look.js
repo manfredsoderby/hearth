@@ -346,7 +346,9 @@ function buildStars(){
   for (const st of starList()){
     const R = st.r + 1, x0 = Math.max(0, Math.floor(st.x - R)), x1 = Math.min(W - 1, Math.ceil(st.x + R)), y0 = Math.max(0, Math.floor(st.y - R)), y1 = Math.min(H - 1, Math.ceil(st.y + R));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){
-      const cov = Math.max(0, Math.min(1, st.r - Math.hypot(x + .5 - st.x, y + .5 - st.y) + .5));
+      let n = 0;                                          // area coverage, 4x4 samples per pixel, as the browser's own anti-aliasing
+      for (let sy = 0; sy < 4; sy++) for (let sx2 = 0; sx2 < 4; sx2++){ const dx = x + (sx2 + .5)/4 - st.x, dy = y + (sy + .5)/4 - st.y; if (dx*dx + dy*dy <= st.r*st.r) n++; }
+      const cov = n / 16;
       if (cov <= 0) continue;
       const k = ((H - 1 - y) * W + x) * 4;               // GL rows run bottom-up
       for (let j = 0; j < 3; j++) C[k+j] = Math.min(255, C[k+j] + st.col[j] * cov);

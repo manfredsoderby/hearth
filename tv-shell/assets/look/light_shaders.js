@@ -299,7 +299,7 @@ void main(){
   // far from her: nothing but the sky (her pull and glow have faded to nothing there)
   vec2 uv0 = mapUV(px);
   bool inMapR = all(greaterThan(uv0, vec2(-.01))) && all(lessThan(uv0, vec2(1.01)));
-  if (!inMapR && r > RS*7.2 && zoom <= 1.){ oBg = vec4(skyAt(p), 1.); oGlow = vec4(0., 0., 0., 1.); oUV = vec4(skyUV(p), 0., 1.); return; }
+  if (!inMapR && r > RS*7.2 && zoom <= 1.){ oBg = vec4(skyAt(p), 1.); oGlow = vec4(0., 0., 0., 1.); oUV = vec4(0., 0., 0., 1.); return; }
   D d = readD(px, true);
   float thE = lens * RS * .8, taper = 1. - smoothstep(RS*3., RS*7., r);
   vec2 s = p - thE*thE * p / max(r*r, 1e-4) * taper;
@@ -333,7 +333,7 @@ void main(){
   float keep = d.sw > .5 ? 1. - coreA : 1.;
   bg *= keep; G *= keep; starF *= (1. - cover) * keep;
   if (zoom > 1.){ float edgeW = RS*.04, z = smoothstep(RS*zoom - edgeW, RS*zoom + edgeW, r); bg *= z; G *= z; bg += pal(.95, warm) * exp(-pow((r - RS*zoom*1.02)/(RS*(.05 + .02*zoom)), 2.)) * .7 * smoothstep(1., 1.3, zoom); }
-  oBg = vec4(bg, starF); oGlow = vec4(G, 1.); oUV = vec4(suv, 0., 1.);
+  oBg = vec4(bg, starF); oGlow = vec4(G, 1.); oUV = vec4(suv - gl_FragCoord.xy / res, 0., 1.);   // stored as an offset: half floats keep small offsets exact
 }`;
 
 // ---- v3, each frame: stored layers + twinkling stars + breathing ----
@@ -342,7 +342,7 @@ precision highp float;
 uniform sampler2D cBg, cGlow, cUV, starC, starP; uniform vec2 res; uniform float t, breath;
 out vec4 o;
 void main(){ vec2 uv = gl_FragCoord.xy / res; float b = 1. + breath * sin(6.2831853 * t / 8.);
-  vec4 bg = texture(cBg, uv); vec2 suv = texture(cUV, uv).rg;
+  vec4 bg = texture(cBg, uv); vec2 suv = uv + texture(cUV, uv).rg;
   vec4 prm = texture(starP, suv);                 // phase, speed, base, depth of each star's twinkle
   vec3 star = texture(starC, suv).rgb * (prm.b + prm.a * sin(prm.r * 6.2831853 + t * prm.g));
   o = vec4(bg.rgb + star * bg.a + texture(cGlow, uv).rgb * b, 1.); }`;
