@@ -210,6 +210,8 @@ class Phrasebook:
                 if folder != self.out_dir:
                     log.warning("%s unreachable (Mac asleep?); wrote to %s on the hub instead", self.out_dir, folder)
                 self.written += 1
+                log.info("Recorded a request (%d actions) in %s; %d since start",
+                         len(line.get("actions") or []), folder, self.written)
                 self.prune(folder, when)
                 return
             except OSError as e:
