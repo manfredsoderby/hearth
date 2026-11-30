@@ -12,6 +12,7 @@ Published so the hub can install and update them.
 | [Phrasebook](phrasebook/) | Records every request the hub passed to Claude (words, actions Claude ran, reply) into daily files kept in the apartment for 90 days, to improve local handling. |
 | [Voice ID](voiceid/) | Tells who is speaking: a speech-to-text proxy in front of Whisper/Parakeet that logs the speaker match; record mode collects voiceprint samples. Words pass through unchanged. |
 | [Sounds](sounds/) | Puts Allegra's sounds (reminder chime; later alarm and timer backups) into Home Assistant's media folder, so announcements work without the Mac. |
+| [TV shell](tv-shell/) | Android TV app for the Chromecast with Google TV: one full-screen WebView. v0.0.1 is a graphics test. Not a Home Assistant app. |
 | [Breaker](breaker/) | Safety stop for Claude's cost: two money budgets (calls a person started, calls nobody started) estimated from token counts; when one runs dry it switches voice to Home Assistant's local agent and disables the Anthropic integration. Local commands keep working. Restart the app to switch Claude back on. |
 
 ## Install

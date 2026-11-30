@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth TV graphics test</title>
+<style>
+  html, body { margin: 0; background: #000; color: #e8c896; font: 22px/1.35 sans-serif; overflow: hidden; }
+  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  #log { position: fixed; left: 4vw; top: 4vh; right: 4vw; white-space: pre-wrap; z-index: 2;
+         text-shadow: 0 0 4px #000, 0 0 4px #000; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="log">Hearth TV graphics test. Starting…</div>
+<script>
+"use strict";
+const out = [];
+const result = { tests: [] };
+function log(s) { out.push(s); document.getElementById("log").textContent = out.join("\n"); console.log(s); }
+
+const canvas = document.getElementById("c");
+const dpr = window.devicePixelRatio || 1;
+result.css = [innerWidth, innerHeight];
+result.dpr = dpr;
+result.screen = [screen.width, screen.height];
+result.ua = navigator.userAgent;
+log("Screen " + screen.width + "x" + screen.height + ", page " + innerWidth + "x" + innerHeight + ", dpr " + dpr);
+
+// A context that refuses to start on a slow software path tells us if the GPU is blocklisted.
+const probe = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+result.webgl2_hw = !!probe;
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false,
+                                         powerPreference: "high-performance", preserveDrawingBuffer: false });
+if (!gl) {
+  result.webgl2 = false;
+  log("WebGL2: NOT AVAILABLE");
+  console.log("HEARTH_RESULT " + JSON.stringify(result));
+  throw new Error("no webgl2");
+}
+result.webgl2 = true;
+const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+result.renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+result.vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+result.version = gl.getParameter(gl.VERSION);
+result.max_texture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+result.frag_highp_bits = hp ? hp.precision : 0;
+result.float_tex_render = !!gl.getExtension("EXT_color_buffer_float");
+log("WebGL2 yes, hardware path: " + (result.webgl2_hw ? "yes" : "NO (software or blocklisted)"));
+log("Renderer: " + result.renderer + " / " + result.vendor);
+log("Max texture " + result.max_texture + ", fragment highp " + result.frag_highp_bits + " bits");
+
+// ---- shaders ----
+const VS = `#version 300 es
+in vec2 p; out vec2 uv;
+void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
+
+function fsReads(k) {
+  // k texture reads in a ring, like the glow blur (k = 25 is today's tuning page).
+  return `#version 300 es
+precision highp float;
+uniform sampler2D map; uniform float t; in vec2 uv; out vec4 o;
+void main() {
+  vec4 acc = vec4(0.0);
+  float n = float(${k});
+  for (int i = 0; i < ${k}; i++) {
+    float a = float(i) * 2.399 + t;
+    float r = 0.004 * sqrt(float(i) + 0.5);
+    acc += texture(map, uv + r * vec2(cos(a), sin(a)));
+  }
+  o = vec4(acc.rgb / n, 1.0);
+}`;
+}
+
+const FS_STARS = `#version 300 es
+precision highp float;
+uniform sampler2D map; uniform float t; uniform vec2 res; in vec2 uv; out vec4 o;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  // One map read plus procedural stars with lensing-like offset: a likely cost of the light look.
+  vec2 c = uv - vec2(0.5, 0.62);
+  float r = length(c * vec2(res.x / res.y, 1.0));
+  vec2 q = uv + c * 0.02 / max(r, 0.05);
+  vec2 g = floor(q * res / 3.0);
+  float s = step(0.995, h(g)) * (0.6 + 0.4 * sin(t * 2.0 + h(g + 1.0) * 6.28));
+  vec4 m = texture(map, q);
+  o = vec4(m.rgb * 0.8 + s, 1.0);
+}`;
+
+function program(fs) {
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return { p, t: gl.getUniformLocation(p, "t"), res: gl.getUniformLocation(p, "res"), map: gl.getUniformLocation(p, "map") };
+}
+
+// full-screen triangle pair
+const vb = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// a 1600x900 map like disc_r.png, filled with noise
+const MW = 1600, MH = 900;
+const mapData = new Uint8Array(MW * MH * 4);
+for (let i = 0; i < mapData.length; i++) mapData[i] = (Math.random() * 255) | 0;
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, MW, MH, 0, gl.RGBA, gl.UNSIGNED_BYTE, mapData);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+// a 2D canvas the size of the screen, for the "upload the sky every frame" test
+const sky = document.createElement("canvas");
+const sctx = sky.getContext("2d");
+
+function setScale(scale) {
+  canvas.width = Math.round(innerWidth * dpr * scale);
+  canvas.height = Math.round(innerHeight * dpr * scale);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+
+function runTest(name, prog, scale, upload, seconds) {
+  return new Promise(resolve => {
+    setScale(scale);
+    if (upload) { sky.width = canvas.width; sky.height = canvas.height; }
+    gl.useProgram(prog.p);
+    gl.uniform1i(prog.map, 0);
+    if (prog.res) gl.uniform2f(prog.res, canvas.width, canvas.height);
+    const times = [];
+    let start = 0, last = 0;
+    const warm = 1000, dur = seconds * 1000;
+    function frame(now) {
+      if (!start) { start = now; last = now; }
+      if (upload) {
+        sctx.fillStyle = "#" + ((now | 0) % 0xffffff).toString(16).padStart(6, "0");
+        sctx.fillRect(0, 0, 8, 8);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sky);
+      }
+      gl.uniform1f(prog.t, now / 1000);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (now - start > warm) times.push(now - last);
+      last = now;
+      if (now - start < warm + dur) requestAnimationFrame(frame);
+      else {
+        times.sort((a, b) => a - b);
+        const mean = times.reduce((a, b) => a + b, 0) / times.length;
+        const p95 = times[Math.floor(times.length * 0.95)];
+        const r = { name, w: canvas.width, h: canvas.height, fps: +(1000 / mean).toFixed(1),
+                    mean_ms: +mean.toFixed(1), p95_ms: +p95.toFixed(1), frames: times.length };
+        result.tests.push(r);
+        log(name + " @" + canvas.width + "x" + canvas.height + ": " + r.fps + " fps (p95 " + r.p95_ms + " ms)");
+        if (upload) {  // restore the map texture
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, MW, MH, 0, gl.RGBA, gl.UNSIGNED_BYTE, mapData);
+        }
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+(async () => {
+  try {
+    const p1 = program(fsReads(1)), p4 = program(fsReads(4)), p25 = program(fsReads(25)), ps = program(FS_STARS);
+    const S = 3;
+    log("Running tests, about 40 s. Leave the remote alone.");
+    await runTest("1 read (baked look)", p1, 1.0, false, S);
+    await runTest("1 read (baked look)", p1, 0.6, false, S);
+    await runTest("stars + lensing + 1 read", ps, 1.0, false, S);
+    await runTest("stars + lensing + 1 read", ps, 0.6, false, S);
+    await runTest("4 reads", p4, 1.0, false, S);
+    await runTest("4 reads", p4, 0.6, false, S);
+    await runTest("25 reads (today's glow)", p25, 1.0, false, S);
+    await runTest("25 reads (today's glow)", p25, 0.6, false, S);
+    await runTest("sky upload every frame (today)", p1, 1.0, true, S);
+    await runTest("sky upload every frame (today)", p1, 0.6, true, S);
+    log("Done.");
+  } catch (e) {
+    result.error = String(e);
+    log("ERROR: " + e);
+  }
+  console.log("HEARTH_RESULT " + JSON.stringify(result));
+})();
+</script>
+</body>
+</html>
