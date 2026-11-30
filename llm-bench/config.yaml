@@ -1,0 +1,18 @@
+name: LLM bench (temporary)
+version: "0.1.0"
+slug: llm_bench
+description: "Temporary test: can a small local language model on the hub turn loose wording into Home Assistant commands fast enough? Runs once, logs timings and answers, then stops. Uninstall after the test."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: manual
+map:
+  - share:rw
+options:
+  models: "qwen2.5:0.5b,qwen2.5:1.5b,qwen2.5:3b,llama3.2:3b"
+  threads: 6
+schema:
+  models: str
+  threads: int(1,12)
