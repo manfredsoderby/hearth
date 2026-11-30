@@ -100,7 +100,13 @@ const L_READ = `
 uniform sampler2D bA, bB, bC, polar; uniform vec2 res, mapSize; uniform float footScale;
 uniform float light, sweep, size, warm, flow, lines, hue, sat, smooth_;
 vec2 CEN(){ return res * vec2(.5, .62); }
-vec3 pal(float x, float w){ vec3 lo = mix(vec3(.75,.2,.04), vec3(.95,.62,.25), w), hi = mix(vec3(.98,.55,.2), vec3(1.,.9,.7), w); return tint(mix(lo, hi, x), hue, sat); }
+#ifdef TINT_U
+uniform mat3 tintM;                      // the colour turn, worked out once per frame on the CPU
+vec3 tintX(vec3 c){ return max(tintM * c, 0.); }
+#else
+vec3 tintX(vec3 c){ return tint(c, hue, sat); }
+#endif
+vec3 pal(float x, float w){ vec3 lo = mix(vec3(.75,.2,.04), vec3(.95,.62,.25), w), hi = mix(vec3(.98,.55,.2), vec3(1.,.9,.7), w); return tintX(mix(lo, hi, x)); }
 vec2 mapUV(vec2 px){ vec2 pm = (px - CEN()) / (.5*res.y) * K; return .5 + .5*vec2(pm.x / (mapSize.x / mapSize.y), pm.y); }
 struct D { float hit, sw, foot, mask, rd, phi, g; vec2 grad, uv; vec2 pol; };
 D readD(vec2 px, bool wantC){
@@ -138,6 +144,12 @@ ${L_READ}
 void main(){ vec2 px = (gl_FragCoord.xy) * down; o = vec4(emisD(readD(px, false)), 1.); }`;
 
 // ---- each frame: separable blur of the lit disc ----
+// diagnosis only: the cheapest possible frames
+const SKYONLY_FS = `#version 300 es
+precision highp float;
+uniform sampler2D sky; uniform vec2 res; out vec4 o;
+void main(){ o = vec4(texture(sky, gl_FragCoord.xy / res).rgb, 1.); }`;
+
 const BLUR_FS = `#version 300 es
 precision highp float;
 uniform sampler2D src; uniform vec2 dir, srcSize; uniform float w[5], off[5];
@@ -208,4 +220,83 @@ void main(){
   if (d.sw > .5) c *= 1. - coreA;
   if (zoom > 1.){ float edgeW = RS*.04; c *= smoothstep(RS*zoom - edgeW, RS*zoom + edgeW, r); c += pal(.95, warm) * exp(-pow((r - RS*zoom*1.02)/(RS*(.05 + .02*zoom)), 2.)) * .7 * smoothstep(1., 1.3, zoom); }
   o = vec4(c, 1.);
+}`;
+
+// ---- v2: the still layers (bent sky, glass, glow without breathing), refreshed in strips ----
+const CACHE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D sky, glow;
+uniform float t, bright, soft, haze, breath, lens, glass, refr, blur, lanes, opac, outer;
+uniform float zoom, waveR, waveA, fill, fill2, outlineA, coreA, glowMix;
+layout(location = 0) out vec4 oBg; layout(location = 1) out vec4 oGlow;
+${L_COMMON}
+${L_READ}
+vec3 skyAt(vec2 p){ vec2 px = p*.5*res.y + CEN(); return texture(sky, px / res).rgb; }
+void main(){
+  vec2 px = gl_FragCoord.xy;
+  if (waveA > 0.){
+    vec2 q = (px - CEN()) / (.5*res.y); float rq = length(q), w = .06 + .05*waveR;
+    float ring = exp(-pow((rq - waveR)/w, 2.)) * sin((rq - waveR)/w * 3.14159);
+    px += q / max(rq, 1e-3) * ring * waveA * .5*res.y;
+  }
+  vec2 p = (px - CEN()) / (.5*res.y); float r = length(p);
+  // far from her: nothing but the sky (her pull and glow have faded to nothing there)
+  vec2 uv0 = mapUV(px);
+  bool inMapR = all(greaterThan(uv0, vec2(-.01))) && all(lessThan(uv0, vec2(1.01)));
+  if (!inMapR && r > RS*7.2 && zoom <= 1.){ oBg = vec4(skyAt(p), 1.); oGlow = vec4(0., 0., 0., 1.); return; }
+  D d = readD(px, true);
+  float thE = lens * RS * .8, taper = 1. - smoothstep(RS*3., RS*7., r);
+  vec2 s = p - thE*thE * p / max(r*r, 1e-4) * taper;
+  s += d.grad * refr * .01;
+  vec3 c = skyAt(s);
+  float gl2 = 0., laneGlint = 0.;
+  if (d.hit > 0.){ float rd = d.rd, x = clamp((rd - R_IN)/(R_OUT - R_IN), 0., 1.), st = d.pol.g;
+    float fade = exp(-pow(x / max(size, .02), 2.) * 1.5);
+    float laneW = lanes * mix(1., 1. - fade, outer);
+    float body = mix(fade, 1., outer) * (1. - smoothstep(.45, .95, x)) * (1. - smoothstep(.6, .95, max(abs(d.uv.x - .5), abs(d.uv.y - .5)) * 2.));
+    gl2 = body * mix(1., .35 + 1.1*st, laneW) * d.hit;
+    laneGlint = body * pow(st, 5.) * laneW * d.hit; }
+  float gm = d.mask * gl2;
+  c = mix(c, c*.7 + vec3(.03,.03,.035), clamp(gm * glass, 0., 1.));
+  vec3 outlineC = pal(.9, warm) * clamp(length(d.grad)*.7, 0., 1.) * outlineA;
+  c += vec3(.75,.78,.86) * laneGlint * glass * .05;
+  bool overVoid = r < RS * zoom;
+  if (overVoid) c *= 1. - coreA;
+  float dd = max(r - RS*zoom, 0.);
+  float ring = exp(-dd / (RS*zoom*soft));
+  float far2 = exp(-dd / (RS*2.2)) * haze * smoothstep(RS*4.75, RS*2.25, r);
+  float fillR2 = mix(RS, RS*7., fill2), fillG = fill2 >= 1. ? 1. : smoothstep(fillR2 + RS*1.2, fillR2 - RS*1.2, r);
+  vec3 G = overVoid ? vec3(0.) : (pal(clamp(ring, 0., 1.), warm) * ring * bright + pal(.2, warm) * far2) * fillG;
+  float cover = 0.; vec3 smoke = vec3(0.);
+  if (d.hit > 0.){ cover = clamp(opac * gl2, 0., 1.); smoke = pal(.15, warm) * .035 + vec3(.75,.78,.86) * laneGlint * glass * .06; }
+  vec3 bg = c * (1. - cover) + smoke * cover + outlineC;
+  G *= 1. - cover;
+  float keep = d.sw > .5 ? 1. - coreA : 1.;
+  bg *= keep; G *= keep;
+  if (zoom > 1.){ float edgeW = RS*.04, z = smoothstep(RS*zoom - edgeW, RS*zoom + edgeW, r); bg *= z; G *= z; bg += pal(.95, warm) * exp(-pow((r - RS*zoom*1.02)/(RS*(.05 + .02*zoom)), 2.)) * .7 * smoothstep(1., 1.3, zoom); }
+  oBg = vec4(bg, 1.); oGlow = vec4(G, 1.);
+}`;
+
+// ---- v2, each frame, full size: stored still layers + breathing ----
+const MAIN_FS = `#version 300 es
+precision highp float;
+uniform sampler2D cBg, cGlow; uniform vec2 res; uniform float t, breath;
+out vec4 o;
+void main(){ vec2 uv = gl_FragCoord.xy / res; float b = 1. + breath * sin(6.2831853 * t / 8.);
+  o = vec4(texture(cBg, uv).rgb + texture(cGlow, uv).rgb * b, 1.); }`;
+
+// ---- v2, each frame: the moving disc, drawn only in the rectangle around her, added on top ----
+const RECT_VS = `#version 300 es
+in vec2 v; uniform vec4 rect; void main(){ gl_Position = vec4(mix(rect.xy, rect.zw, v * .5 + .5), 0., 1.); }`;
+const DISC_FS = `#version 300 es
+precision highp float;
+uniform sampler2D glow; uniform float glowMix, coreA;
+out vec4 o;
+${L_COMMON}
+${L_READ}
+void main(){
+  D d = readD(gl_FragCoord.xy, false);
+  vec3 sharp = emisD(d);
+  vec3 soft2 = mix(sharp, texture(glow, gl_FragCoord.xy / res).rgb, glowMix);
+  o = vec4(soft2 * light * (d.sw > .5 ? 1. - coreA : 1.), 1.);
 }`;
