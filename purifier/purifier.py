@@ -19,6 +19,7 @@ log = logging.getLogger("purifier")
 
 PRESETS = {"auto": 0, "sleep": 17, "turbo": 18}
 OFFLINE_AFTER = 120   # seconds the stream may stay down before the purifier is shown offline
+FIRST_STATUS_TIMEOUT = 20   # seconds to wait for the first status of a new stream
 PRESET_NAMES = {v: k for k, v in PRESETS.items()}
 
 
@@ -143,7 +144,17 @@ class Bridge:
         while True:
             try:
                 self.client = await asyncio.wait_for(Client.create(host=self.host), timeout=15)
-                async for raw in self.client.observe_status():
+                stream = aiter(self.client.observe_status())
+                # The first status has no time limit inside the library; a purifier that misses that request
+                # would leave the bridge waiting forever, so give it FIRST_STATUS_TIMEOUT seconds, then retry.
+                first_raw = await asyncio.wait_for(anext(stream), timeout=FIRST_STATUS_TIMEOUT)
+
+                async def statuses():
+                    yield first_raw
+                    async for later in stream:
+                        yield later
+
+                async for raw in statuses():
                     state = readable(raw)
                     self.last_seen = time.time()
                     if down_since is not None:

@@ -30,6 +30,14 @@ class Flaky:
     async def set_control_values(self, data, **kw): return True
     async def shutdown(self): pass
 
+
+class Silent(Flaky):
+    """The purifier never answers the first status request."""
+    async def observe_status(self, **kw):
+        Flaky.streams += 1
+        await asyncio.sleep(3600)
+        yield dict(STATUS)
+
 purifier.Client = Flaky
 
 async def main():
@@ -63,6 +71,15 @@ async def main():
         Flaky.refuse = False  # purifier back
         await collect(8)
         checks["online again when it comes back"] = seen[-1:] == ["online"]
+        bridge.cancel()
+
+        # a purifier that never answers the first request: the bridge must give up and retry, not hang
+        purifier.FIRST_STATUS_TIMEOUT = 0.5
+        purifier.Client = Silent
+        before = Flaky.streams
+        bridge = asyncio.create_task(purifier.Bridge("192.0.2.1", "reconnect_room", cfg).run())
+        await collect(4)
+        checks["unanswered first request is retried, not hung"] = Flaky.streams - before >= 2
         bridge.cancel()
         await obs.publish(topic, b"", retain=True)
     for k, v in checks.items():
