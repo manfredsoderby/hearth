@@ -4,7 +4,9 @@ Every minute it reads, and never changes:
   - each Assist run's timings (how long speech-to-text, thinking and the voice took), without any words said;
   - warnings and errors from Home Assistant's log;
   - the state of devices and sensors;
-  - the hub's apps and versions.
+  - the hub's apps and versions;
+  - the hub's own hardware (processor, memory, load, temperature, disk) from the kernel's counters,
+    and Metrics' own cost; one line a minute into hardware-YYYY-MM-DD.csv.
 It writes report.json (the latest snapshot plus 24-hour figures) and runs.jsonl (one line per Assist run).
 
 Read-only by construction: HTTP calls are GET only, and only the websocket commands in READ_COMMANDS are sent.
@@ -28,6 +30,9 @@ READ_COMMANDS = {
     "assist_pipeline/pipeline_debug/list",
     "assist_pipeline/pipeline_debug/get",
     "system_log/list",
+    "config/device_registry/list",
+    "config/entity_registry/list",
+    "config/area_registry/list",
 }
 DOMAINS = {"sensor", "binary_sensor", "light", "switch", "fan", "media_player", "assist_satellite",
            "update", "climate", "cover", "lock"}
@@ -145,6 +150,137 @@ def day_figures(runs: list, now: datetime) -> dict:
     return fig
 
 
+class HubHardware:
+    """The hub's own hardware, read straight from the kernel's counters (no Home Assistant integration).
+    Reading a few small files once a minute costs next to nothing; nothing is stored in Home Assistant."""
+
+    def __init__(self, proc="/proc", sys_root="/sys", disk_path="/data"):
+        self.proc, self.sys, self.disk_path = Path(proc), Path(sys_root), disk_path
+        self.prev_cpu = None
+        self.prev_self = None
+
+    def _cpu_times(self):
+        parts = (self.proc / "stat").read_text().splitlines()[0].split()[1:]
+        vals = [int(x) for x in parts]
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)        # idle + iowait
+        return sum(vals[:8]), idle
+
+    def _self_ticks(self):
+        f = (self.proc / "self" / "stat").read_text()
+        fields = f[f.rindex(")") + 2:].split()
+        return int(fields[11]) + int(fields[12])                 # utime + stime
+
+    def temperatures(self):
+        temps = {}
+        for zone in sorted((self.sys / "class" / "thermal").glob("thermal_zone*")):
+            try:
+                kind = (zone / "type").read_text().strip()
+                temps[kind] = round(int((zone / "temp").read_text()) / 1000, 1)
+            except (OSError, ValueError):
+                continue
+        for mon in sorted((self.sys / "class" / "hwmon").glob("hwmon*")):
+            try:
+                name = (mon / "name").read_text().strip()
+            except OSError:
+                continue
+            for t in sorted(mon.glob("temp*_input")):
+                try:
+                    label_file = t.with_name(t.name.replace("_input", "_label"))
+                    label = label_file.read_text().strip() if label_file.exists() else t.name.split("_")[0]
+                    temps[f"{name} {label}"] = round(int(t.read_text()) / 1000, 1)
+                except (OSError, ValueError):
+                    continue
+        return temps
+
+    def read(self, now_mono=None):
+        now_mono = time.monotonic() if now_mono is None else now_mono
+        out = {}
+        try:
+            total, idle = self._cpu_times()
+            if self.prev_cpu:
+                dt, di = total - self.prev_cpu[0], idle - self.prev_cpu[1]
+                out["cpu_pct"] = round(100 * (dt - di) / dt, 1) if dt > 0 else None
+            else:
+                out["cpu_pct"] = None                                 # needs two readings
+            self.prev_cpu = (total, idle)
+            out["cores"] = sum(1 for line in (self.proc / "stat").read_text().splitlines()
+                               if line.startswith("cpu") and line[3:4].isdigit())
+        except (OSError, ValueError, IndexError) as e:
+            out["cpu_error"] = str(e)
+        try:
+            mem = {}
+            for line in (self.proc / "meminfo").read_text().splitlines():
+                k, v = line.split(":", 1)
+                mem[k] = int(v.split()[0])                            # kB
+            total_kb, avail_kb = mem["MemTotal"], mem.get("MemAvailable", mem.get("MemFree", 0))
+            out["memory_used_pct"] = round(100 * (total_kb - avail_kb) / total_kb, 1)
+            out["memory_used_mb"] = round((total_kb - avail_kb) / 1024)
+            out["memory_total_mb"] = round(total_kb / 1024)
+            out["swap_used_mb"] = round((mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)) / 1024)
+        except (OSError, ValueError, KeyError) as e:
+            out["memory_error"] = str(e)
+        try:
+            load = (self.proc / "loadavg").read_text().split()
+            out["load_1m"], out["load_5m"], out["load_15m"] = float(load[0]), float(load[1]), float(load[2])
+        except (OSError, ValueError, IndexError):
+            pass
+        try:
+            out["uptime_h"] = round(float((self.proc / "uptime").read_text().split()[0]) / 3600, 1)
+        except (OSError, ValueError, IndexError):
+            pass
+        try:
+            st = os.statvfs(self.disk_path)
+            total_b, free_b = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
+            out["disk_used_pct"] = round(100 * (total_b - free_b) / total_b, 1) if total_b else None
+            out["disk_free_gb"] = round(free_b / 1e9, 1)
+        except OSError:
+            pass
+        temps = self.temperatures()
+        if temps:
+            out["temperatures_c"] = temps
+            out["temp_max_c"] = max(temps.values())
+        # Metrics' own cost, so it can be seen not to weigh on the hub
+        try:
+            ticks, hz = self._self_ticks(), os.sysconf("SC_CLK_TCK")
+            if self.prev_self:
+                dticks, dtime = ticks - self.prev_self[0], now_mono - self.prev_self[1]
+                out["metrics_app_cpu_pct"] = round(100 * dticks / hz / dtime, 2) if dtime > 0 else None
+            self.prev_self = (ticks, now_mono)
+            for line in (self.proc / "self" / "status").read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    out["metrics_app_memory_mb"] = round(int(line.split()[1]) / 1024, 1)
+        except (OSError, ValueError, IndexError):
+            pass
+        return out
+
+
+def hub_words(hw: dict) -> str:
+    if not isinstance(hw, dict) or "_unavailable" in hw:
+        return "Hub hardware not readable."
+    bits = []
+    if hw.get("cpu_pct") is not None:
+        bits.append(f"processor {hw['cpu_pct']:g}%")
+    if hw.get("memory_used_pct") is not None:
+        bits.append(f"memory {hw['memory_used_pct']:g}% ({hw['memory_used_mb'] / 1024:.1f} of {hw['memory_total_mb'] / 1024:.1f} GB)")
+    if hw.get("temp_max_c") is not None:
+        bits.append(f"hottest sensor {hw['temp_max_c']:g} °C")
+    if hw.get("disk_used_pct") is not None:
+        bits.append(f"disk {hw['disk_used_pct']:g}% used")
+    text = "Hub: " + ", ".join(bits) + "." if bits else "Hub: no readings yet."
+    if hw.get("metrics_app_cpu_pct") is not None:
+        text += f" Metrics itself: {hw['metrics_app_cpu_pct']:g}% processor, {hw.get('metrics_app_memory_mb', '?')} MB."
+    return text
+
+
+CSV_FIELDS = ["time", "cpu_pct", "memory_used_pct", "memory_used_mb", "swap_used_mb", "load_1m", "temp_max_c",
+              "disk_used_pct", "metrics_app_cpu_pct", "metrics_app_memory_mb"]
+
+
+def csv_line(when: datetime, hw: dict) -> str:
+    vals = [when.strftime("%Y-%m-%dT%H:%M:%SZ")] + ["" if hw.get(f) is None else str(hw.get(f)) for f in CSV_FIELDS[1:]]
+    return ",".join(vals) + "\n"
+
+
 class Hub:
     """Read-only access to Home Assistant and the Supervisor with the app's own token."""
 
@@ -211,6 +347,8 @@ class Reporter:
         except (OSError, ValueError):
             self.seen = []
         self.out_warned = False
+        self.hardware = HubHardware(os.environ.get("PROC_ROOT", "/proc"), os.environ.get("SYS_ROOT", "/sys"),
+                                    str(data_dir))
 
     async def collect_runs(self) -> list:
         new = []
@@ -279,6 +417,32 @@ class Reporter:
                 unavailable.append(s["entity_id"])
         return {"count": len(items), "unavailable": unavailable, "entities": items}
 
+    async def by_device(self, states_view: dict) -> list:
+        """Every physical device with its health in one place: online or not, signal, and its readings."""
+        devices = await self.hub.command("config/device_registry/list")
+        entities = await self.hub.command("config/entity_registry/list")
+        areas = {a["area_id"]: a.get("name") for a in (await self.hub.command("config/area_registry/list") or [])}
+        state_of = {e["entity"]: e for e in states_view.get("entities", [])}
+        by_dev = {}
+        for ent in entities or []:
+            if ent.get("device_id") and ent["entity_id"] in state_of:
+                by_dev.setdefault(ent["device_id"], []).append(state_of[ent["entity_id"]])
+        out = []
+        for d in devices or []:
+            if d.get("entry_type") == "service" or d["id"] not in by_dev:
+                continue
+            items = by_dev[d["id"]]
+            readings = [i for i in items if i["entity"].split(".")[0] != "update"]
+            if not readings:
+                continue
+            signal = next((i["state"] for i in readings if "signal" in i["entity"] or "rssi" in i["entity"]), None)
+            offline = all(i["state"] in ("unavailable", "unknown") for i in readings)
+            out.append({"device": d.get("name_by_user") or d.get("name"), "maker": d.get("manufacturer"),
+                        "model": d.get("model"), "area": areas.get(d.get("area_id")),
+                        "online": not offline, "signal": signal,
+                        "readings": {i["entity"]: (i["state"], i.get("unit")) for i in readings}})
+        return sorted(out, key=lambda x: (x["online"], str(x["area"]), str(x["device"])))
+
     async def system(self) -> dict:
         sup = self.hub.supervisor_url
         out = {}
@@ -314,6 +478,26 @@ class Reporter:
             log.warning("%s doesn't exist: no network folder with that name is mounted. Add it under "
                         "Settings > System > Storage (usage: Share) or change the folder option.", top)
 
+    def log_hardware(self, now: datetime, hw: dict):
+        """One line a minute in a file per day (hardware-YYYY-MM-DD.csv); files older than keep_days are removed."""
+        if not isinstance(hw, dict) or "_unavailable" in hw:
+            return
+        name = f"hardware-{now:%Y-%m-%d}.csv"
+        day = self.data_dir / name
+        if not day.exists():
+            day.write_text(",".join(CSV_FIELDS) + "\n")
+        with day.open("a") as f:
+            f.write(csv_line(now, hw))
+        self.write(name, day.read_text())
+        cutoff = f"hardware-{now - timedelta(days=self.keep_days):%Y-%m-%d}.csv"
+        for folder in (self.data_dir, self.out_dir):
+            try:
+                for old in folder.glob("hardware-*.csv"):
+                    if old.name < cutoff:
+                        old.unlink()
+            except OSError:
+                pass
+
     def write(self, name: str, text: str):
         """Writes to the app's own folder, then to the shared folder if it's reachable (the Mac may be off)."""
         (self.data_dir / name).write_text(text)
@@ -340,7 +524,19 @@ class Reporter:
             except Exception as e:
                 log.warning("Couldn't read %s: %s", name, e)
                 report[name] = {"_unavailable": str(e)}
+        try:
+            report["hub_hardware"] = self.hardware.read()
+        except Exception as e:
+            report["hub_hardware"] = {"_unavailable": str(e)}
+        if isinstance(report.get("devices"), dict) and "entities" in report["devices"]:
+            try:
+                report["by_device"] = await self.by_device(report["devices"])
+            except Exception as e:
+                log.warning("Couldn't group devices: %s", e)
+                report["by_device"] = {"_unavailable": str(e)}
         await self.hub.close()   # one short connection per cycle; nothing held open between reads
+        self.log_hardware(now, report["hub_hardware"])
+        report["hub_in_words"] = hub_words(report["hub_hardware"])
         new_runs = report.pop("new_runs")
         self.prune(now)
         runs = self.all_runs()

@@ -103,6 +103,12 @@ async def ws_handler(req):
             res = [{"name": "custom_components.x", "message": ["Timeout talking to device"], "level": "ERROR",
                     "timestamp": T0.timestamp(), "count": 3},
                    {"name": "homeassistant.core", "message": ["just info"], "level": "INFO", "timestamp": T0.timestamp(), "count": 1}]
+        if m["type"] == "config/device_registry/list":
+            res = [{"id": "d1", "name": "Air purifier", "manufacturer": "Philips", "area_id": "living"}]
+        elif m["type"] == "config/entity_registry/list":
+            res = [{"entity_id": "sensor.air_purifier_pm2_5", "device_id": "d1"}]
+        elif m["type"] == "config/area_registry/list":
+            res = [{"area_id": "living", "name": "Living Room"}]
         await ws.send_json({"id": m["id"], "type": "result", "success": True, "result": res})
     return ws
 
@@ -161,6 +167,10 @@ async def main():
         check("only read commands were sent", set(calls["ws"]) <= report.READ_COMMANDS)
         check("a write command is refused before sending", refused and "light/turn_off" not in calls["ws"])
         check("a copy is kept in the app's own folder", (data / "report.json").exists())
+        check("hub hardware read from the real counters", isinstance(rep_json["hub_hardware"].get("memory_used_pct"), float))
+        check("hardware CSV written to the shared folder", any(out.glob("hardware-*.csv")))
+        check("devices grouped", rep_json["by_device"][0]["device"] == "Air purifier" and rep_json["by_device"][0]["area"] == "Living Room")
+        check("hub in plain words", rep_json["hub_in_words"].startswith("Hub: "))
 
     # shared folder missing: still writes locally, no crash
     with tempfile.TemporaryDirectory() as tmp:

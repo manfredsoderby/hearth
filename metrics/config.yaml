@@ -1,5 +1,5 @@
 name: Metrics
-version: "0.1.2"
+version: "0.2.0"
 slug: metrics
 description: "Read-only metrics for the home: Assist timings, errors, devices, apps and versions, written to a shared folder. Changes nothing."
 url: https://github.com/manfredsoderby/hearth
