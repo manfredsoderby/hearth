@@ -1,5 +1,5 @@
 name: Philips purifier
-version: "0.1.1"
+version: "0.1.2"
 slug: purifier
 description: Local bridge for a Philips air purifier (encrypted CoAP) to Home Assistant over MQTT. No cloud.
 url: https://github.com/manfredsoderby/hearth

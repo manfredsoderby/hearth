@@ -18,6 +18,7 @@ from philips_airctrl.coap.client import Client
 log = logging.getLogger("purifier")
 
 PRESETS = {"auto": 0, "sleep": 17, "turbo": 18}
+OFFLINE_AFTER = 120   # seconds the stream may stay down before the purifier is shown offline
 PRESET_NAMES = {v: k for k, v in PRESETS.items()}
 
 
@@ -109,6 +110,7 @@ class Bridge:
         self.client: Client | None = None
         self.announced = False
         self.last_seen = 0.0
+        self.online = None   # unknown until the first status or failure
 
     async def run(self):
         while True:   # MQTT connection loop
@@ -123,16 +125,32 @@ class Bridge:
                 log.warning("MQTT connection lost (%s); retrying in 10 s", e)
                 await asyncio.sleep(10)
 
+    async def set_online(self, mqtt, online: bool):
+        """Publish availability only when it changes."""
+        if online != self.online:
+            self.online = online
+            await mqtt.publish(f"{self.base}/availability", "online" if online else "offline", retain=True)
+            if not online:
+                log.warning("Purifier marked offline")
+
     async def device_loop(self, mqtt):
-        backoff = 5
+        """Keeps the status stream open. A dropped stream (usually a renewal the purifier didn't answer in time)
+        is reopened quietly; the purifier is only shown offline if reopening fails, or if the stream has been
+        down for OFFLINE_AFTER seconds. (Silence alone isn't a fault: the library skips renewals whose status is
+        unchanged, so a quiet purifier sends nothing for minutes.)"""
+        backoff = 1
+        down_since = None
         while True:
             try:
                 self.client = await asyncio.wait_for(Client.create(host=self.host), timeout=15)
-                log.info("Connected to the purifier at %s", self.host)
-                backoff = 5
                 async for raw in self.client.observe_status():
                     state = readable(raw)
                     self.last_seen = time.time()
+                    if down_since is not None:
+                        log.info("Purifier stream back after %.0f s", time.time() - down_since)
+                    elif not self.announced:
+                        log.info("Connected to the purifier at %s", self.host)
+                    down_since, backoff = None, 1
                     if not self.announced:
                         for topic, cfg in discovery(self.base, self.room, state):
                             await mqtt.publish(topic, json.dumps(cfg), retain=True)
@@ -140,16 +158,26 @@ class Bridge:
                         log.info("Announced %s (%s, firmware %s) to Home Assistant",
                                  state["name"], state["model"], state["firmware"])
                     await mqtt.publish(f"{self.base}/state", json.dumps(state), retain=True)
-                    await mqtt.publish(f"{self.base}/availability", "online", retain=True)
+                    await self.set_online(mqtt, True)
                 raise ConnectionError("status stream ended")
             except aiomqtt.MqttError:
                 raise
-            except Exception as e:  # device unreachable, timeouts, protocol hiccups
-                log.warning("Purifier connection problem (%s); retrying in %d s", e, backoff)
-                await mqtt.publish(f"{self.base}/availability", "offline", retain=True)
+            except Exception as e:  # renewal timeouts, unreachable device, protocol hiccups
+                kind = type(e).__name__
+                first = down_since is None
+                down_since = down_since or time.time()
+                down_for = time.time() - down_since
                 await self._close()
+                if first and self.online:
+                    log.info("Purifier stream dropped (%s%s); reconnecting quietly", kind, f": {e}" if str(e) else "")
+                else:
+                    log.warning("Purifier reconnect failed (%s%s), down %.0f s; retrying in %d s",
+                                kind, f": {e}" if str(e) else "", down_for, backoff)
+                    await self.set_online(mqtt, False)
+                if down_for >= OFFLINE_AFTER:
+                    await self.set_online(mqtt, False)
                 await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 120)
+                backoff = min(backoff * 2 if backoff > 1 else 5, 120)
 
     async def command_loop(self, mqtt):
         async for msg in mqtt.messages:
