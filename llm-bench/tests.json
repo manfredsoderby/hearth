@@ -1,0 +1,365 @@
+[
+{
+"text": "lights on in the kitchen",
+"expected": [
+"turn on the lights in the kitchen"
+]
+},
+{
+"text": "kitchen lights on please",
+"expected": [
+"turn on the lights in the kitchen"
+]
+},
+{
+"text": "switch off the bedroom lights",
+"expected": [
+"turn off the lights in the bedroom"
+]
+},
+{
+"text": "kill the lights in the living room",
+"expected": [
+"turn off the lights in the living room"
+]
+},
+{
+"text": "could you turn the corridor light on",
+"expected": [
+"turn on the lights in the corridor"
+]
+},
+{
+"text": "turn the bedroom lights off thanks",
+"expected": [
+"turn off the lights in the bedroom"
+]
+},
+{
+"text": "set the bedroom lights to 15 percent",
+"expected": [
+"set bedroom brightness to 15 percent"
+]
+},
+{
+"text": "bedroom lights at forty percent",
+"expected": [
+"set bedroom brightness to 40 percent"
+]
+},
+{
+"text": "put the living room at half brightness",
+"expected": [
+"set living room brightness to 50 percent"
+]
+},
+{
+"text": "make the kitchen really bright",
+"expected": [
+"set kitchen brightness to 100 percent"
+]
+},
+{
+"text": "full brightness in the corridor",
+"expected": [
+"set corridor brightness to 100 percent"
+]
+},
+{
+"text": "dim the bedroom lights",
+"expected": [
+"set bedroom brightness to 30 percent"
+]
+},
+{
+"text": "set the living room lights to warm white",
+"expected": [
+"set the living room color temperature to 2700 kelvin"
+]
+},
+{
+"text": "make the kitchen light as warm as possible",
+"expected": [
+"set the kitchen color temperature to 2700 kelvin"
+]
+},
+{
+"text": "coldest light in the corridor",
+"expected": [
+"set the corridor color temperature to 6500 kelvin"
+]
+},
+{
+"text": "bedroom lights to 4000 kelvin",
+"expected": [
+"set the bedroom color temperature to 4000 kelvin"
+]
+},
+{
+"text": "timer for ten minutes",
+"expected": [
+"set a timer for 10 minutes"
+]
+},
+{
+"text": "can you start a twenty minute timer",
+"expected": [
+"set a timer for 20 minutes"
+]
+},
+{
+"text": "set a timer for an hour",
+"expected": [
+"set a timer for 60 minutes"
+]
+},
+{
+"text": "what's the time",
+"expected": [
+"what time is it"
+]
+},
+{
+"text": "Can you set uh turn on the lights in the bedroom, but please do it at the lowest possible temperature at fifteen percent brightness. Thank you.",
+"expected": [
+"turn on the lights in the bedroom",
+"set bedroom brightness to 15 percent",
+"set the bedroom color temperature to 2700 kelvin"
+]
+},
+{
+"text": "um turn on the uh kitchen lights",
+"expected": [
+"turn on the lights in the kitchen"
+]
+},
+{
+"text": "turn off the kitchen no the bedroom lights",
+"expected": [
+"turn off the lights in the bedroom"
+]
+},
+{
+"text": "set a timer for five no six minutes",
+"expected": [
+"set a timer for 6 minutes"
+]
+},
+{
+"text": "can you turn on the lights in the bedroom please thank you",
+"expected": [
+"turn on the lights in the bedroom"
+]
+},
+{
+"text": "hey could you maybe switch the living room lights off",
+"expected": [
+"turn off the lights in the living room"
+]
+},
+{
+"text": "turn on the lights in the bedroom at fifteen percent brightness",
+"expected": [
+"turn on the lights in the bedroom",
+"set bedroom brightness to 15 percent"
+]
+},
+{
+"text": "turn the corridor light on at full",
+"expected": [
+"turn on the lights in the corridor",
+"set corridor brightness to 100 percent"
+]
+},
+{
+"text": "turn on the bedroom lights and the kitchen light",
+"expected": [
+"turn on the lights in the bedroom",
+"turn on the lights in the kitchen"
+]
+},
+{
+"text": "set a timer for ten minutes and turn off the kitchen light",
+"expected": [
+"set a timer for 10 minutes",
+"turn off the lights in the kitchen"
+]
+},
+{
+"text": "turn off the living room and turn on the bedroom",
+"expected": [
+"turn off the lights in the living room",
+"turn on the lights in the bedroom"
+]
+},
+{
+"text": "kitchen lights on, then set a timer for 12 minutes",
+"expected": [
+"turn on the lights in the kitchen",
+"set a timer for 12 minutes"
+]
+},
+{
+"text": "turn on the kitchen and living room lights",
+"expected": [
+"turn on the lights in the kitchen",
+"turn on the lights in the living room"
+]
+},
+{
+"text": "all lights off in the bedroom and corridor",
+"expected": [
+"turn off the lights in the bedroom",
+"turn off the lights in the corridor"
+]
+},
+{
+"text": "bedroom to 20 percent and warm white",
+"expected": [
+"set bedroom brightness to 20 percent",
+"set the bedroom color temperature to 2700 kelvin"
+]
+},
+{
+"text": "turn on the corridor light and set it to 30 percent",
+"expected": [
+"turn on the lights in the corridor",
+"set corridor brightness to 30 percent"
+]
+},
+{
+"text": "turn off the kitchen light, dim the living room and set a timer for 5 minutes",
+"expected": [
+"turn off the lights in the kitchen",
+"set living room brightness to 30 percent",
+"set a timer for 5 minutes"
+]
+},
+{
+"text": "living room lights on and make them warm",
+"expected": [
+"turn on the lights in the living room",
+"set the living room color temperature to 2700 kelvin"
+]
+},
+{
+"text": "what's the capital of France",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "tell me a joke",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "turn on the kitchen light and tell me a joke",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "what's the weather like tomorrow",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "I think you got that one.",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "thanks Allegra",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "how long is left on the timer",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "cancel the timer",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "remind me to call mum at five",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "turn on the TV",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "play some jazz",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "is the kitchen light on",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "Can you turn on the lights in the bedroom, please? My wife and I couldn't help noticing that there were a large number of buildings that appeared to be empty and unusual, so specifically at the old castle.",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "why is the bedroom light so dim",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "what's two plus two",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "the lights in the kitchen are nice",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "turn on the lights in the garage",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "set the bedroom to 150 percent",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "open the window",
+"expected": [
+"NONE"
+]
+},
+{
+"text": "set an alarm for seven",
+"expected": [
+"NONE"
+]
+}
+]
