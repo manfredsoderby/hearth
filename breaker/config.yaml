@@ -1,0 +1,26 @@
+name: Breaker
+version: "0.1.0"
+slug: breaker
+description: "Stops all Claude calls if their cost runs away (two money budgets: calls a person started, and calls nobody started); local voice commands keep working. Restart the app to switch Claude back on."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Watches Claude's replies in the chat logs and, on a trip, switches pipelines and the Anthropic integration (admin websocket calls).
+homeassistant_api: true
+options:
+  started_jar_usd: 0.05
+  started_refill_usd_per_hour: 0.20
+  unstarted_jar_usd: 0.01
+  unstarted_refill_usd_per_hour: 0.01
+  prompt_tokens: 6251
+  log_level: info
+schema:
+  started_jar_usd: float(0.001,100)
+  started_refill_usd_per_hour: float(0,100)
+  unstarted_jar_usd: float(0.001,100)
+  unstarted_refill_usd_per_hour: float(0,100)
+  prompt_tokens: int(100,200000)
+  log_level: list(debug|info|warning)

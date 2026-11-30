@@ -9,6 +9,7 @@ Published so the hub can install and update them.
 | [Vera](vera/) | A local text-to-speech voice for Home Assistant's Assist, over the Wyoming protocol. Pocket TTS with a voice made from the VCTK corpus. Streams speech as it is generated and turns numbers, times, money and units into words. |
 | [Philips purifier](purifier/) | A local bridge for a Philips air purifier: reads PM2.5, allergen index and filter life, and controls power and presets, over the purifier's own encrypted protocol and MQTT. No cloud. |
 | [Metrics](metrics/) | Read-only metrics for the home, every minute: how long each Assist request took and where the time went (no words copied), warnings and errors, devices grouped with their health, the hub's own processor, memory, temperature and disk (from the kernel's counters, no integrations), and app versions, written to a shared folder. Changes nothing. |
+| [Breaker](breaker/) | Safety stop for Claude's cost: two money budgets (calls a person started, calls nobody started) estimated from token counts; when one runs dry it switches voice to Home Assistant's local agent and disables the Anthropic integration. Local commands keep working. Restart the app to switch Claude back on. |
 
 ## Install
 In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.
