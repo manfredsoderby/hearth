@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -282,7 +283,7 @@ async def amain():
     token = os.environ.get("SUPERVISOR_TOKEN", "")
     satellite = os.environ.get("SATELLITE") or "assist_satellite.home_assistant_voice_0ad65f_assist_satellite"
     mute = os.environ.get("MUTE") or "switch.home_assistant_voice_0ad65f_mute"
-    lights = [x for x in (os.environ.get("LIGHTS") or "").split(",") if x]
+    lights = [x for x in re.split(r"[\s,\[\]\"]+", os.environ.get("LIGHTS") or "") if x]
     img_dir = os.environ.get("IMG_DIR") or "/share/frontpage/img"
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
