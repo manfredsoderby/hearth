@@ -56,12 +56,15 @@
   #fpLast { margin-top:1.4cqh; font-size:2.1cqh; min-height:3cqh; display:flex; gap:1.2cqh; align-items:baseline; flex-wrap:wrap; transition:opacity .6s; }
   .badge { font-size:1.7cqh; font-weight:600; letter-spacing:.04em; padding:.3cqh 1.1cqh; border-radius:1cqh; text-transform:uppercase; }
   .badge.local { background:#cfe6d4; color:#2f4a38; } .badge.claude { background:#f1c24b; color:#4a3a08; } .badge.unk { background:#ddd; color:#444; }
+  #fpState { position:absolute; right:1.5cqh; bottom:1.5cqh; z-index:5; font-size:1.9cqh; opacity:.75; }
+  #fpState button { font:inherit; font-size:1.6cqh; margin-left:1cqh; padding:.4cqh 1.2cqh; border-radius:1.2cqh; border:1px solid #d9d2c1; background:var(--card); color:inherit; cursor:pointer; }
   #fpStatus { position:absolute; right:1.5cqh; top:1.2cqh; font-size:1.6cqh; opacity:.6; z-index:5; }
 </style>
 </head>
 <body>
 <div id="stage">
 <div id="fpStatus">connecting ...</div>
+<div id="fpState"><span id="fpStateWord">idle</span> <button id="fpAnim" title="Animation is off to save power">animation: off</button></div>
 <div id="fp">
   <div id="fpTiles"></div>
   <input id="fpBox" type="text" autocomplete="off" placeholder="Type to Allegra, or to search" enterkeyhint="send">
@@ -118,6 +121,8 @@
 </div>
 
 <script>
+const ANIM = (()=>{ try{ return new URLSearchParams(location.search).get('anim')==='1' || localStorage.getItem('allegraAnim')==='1'; }catch(e){ return false; } })();
+
 'use strict';
 /* ============ 1. STATE FEED CONTRACT ============
    The page has ONE input: allegra.set({state, level, timer, content, layout}).
@@ -316,7 +321,7 @@ function frame(now){
     if (rem<=0) allegra.set({state:'idle', timer:null});
   }
 }
-requestAnimationFrame(frame);
+if (ANIM) requestAnimationFrame(frame);
 
 /* ============ 5. DEMO FEED + PANEL ============ */
 const btns = document.getElementById('btns');
@@ -423,6 +428,9 @@ FP.run = r => {
   const t=document.createElement('span'); t.textContent = who+(r.ms!=null?' · '+(r.ms/1000).toFixed(1)+' s':'')+' · "'+(r.text||'')+'"'+(r.reply?' → '+r.reply:''); e.appendChild(t);
   FP.fade=setTimeout(()=>{ e.style.opacity=0; }, 45000);
 };
+FP.label = st => { document.getElementById('fpStateWord').textContent = ({thinking:'thinking',speaking:'speaking',listening:'listening',interrupted:'interrupted',sleep:'asleep',idle:'idle',signature:'idle'})[st] || st; };
+if (!ANIM) { allegra.set = o => { if (o && o.state) FP.label(o.state); }; }
+{ const b=document.getElementById('fpAnim'); b.textContent = 'animation: ' + (ANIM?'on':'off'); b.onclick = ()=>{ try{ localStorage.setItem('allegraAnim', ANIM?'0':'1'); }catch(e){} location.reload(); }; }
 document.getElementById('fpBox').addEventListener('input', FP.filter);
 document.getElementById('fpBox').addEventListener('keydown', async ev=>{
   if (ev.key!=='Enter') return; const box=ev.target, text=box.value.trim(); if(!text) return;
