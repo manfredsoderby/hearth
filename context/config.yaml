@@ -1,0 +1,24 @@
+name: Context
+version: "0.1.0"
+slug: context
+description: "Knows what Allegra really said when she was interrupted: estimates the spoken part of a cut-off answer and publishes it as one sensor for her next turn. Stays on the hub."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Reads the chat logs and the Voice PE's state changes; sets one sensor state (sensor.allegra_context). Nothing else.
+homeassistant_api: true
+options:
+  satellite: assist_satellite.home_assistant_voice_0ad65f_assist_satellite
+  margin_seconds: 1.0
+  interrupt_window_seconds: 1.0
+  clear_after_seconds: 180
+  log_level: info
+schema:
+  satellite: str
+  margin_seconds: float(0,5)
+  interrupt_window_seconds: float(0.1,5)
+  clear_after_seconds: int(10,3600)
+  log_level: list(debug|info|warning)
