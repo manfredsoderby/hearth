@@ -11,6 +11,7 @@ Published so the hub can install and update them.
 | [Metrics](metrics/) | Read-only metrics for the home, every minute: how long each Assist request took and where the time went (no words copied), warnings and errors, devices grouped with their health, the hub's own processor, memory, temperature and disk (from the kernel's counters, no integrations), and app versions, written to a shared folder. Changes nothing. |
 | [Phrasebook](phrasebook/) | Records every request the hub passed to Claude (words, actions Claude ran, reply) into daily files kept in the apartment for 90 days, to improve local handling. |
 | [Context](context/) | Estimates what Allegra really said when an answer is cut off by the person speaking, and publishes it as one sensor for her next turn. Stays on the hub. |
+| [Front page](frontpage/) | Allegra's page inside Home Assistant: her state, a box to type to her, light tiles, and a badge that shows whether each request was handled locally or by Claude. |
 | [Voice ID](voiceid/) | Tells who is speaking: a speech-to-text proxy in front of Whisper/Parakeet that logs the speaker match; record mode collects voiceprint samples. Words pass through unchanged. |
 | [Sounds](sounds/) | Puts Allegra's sounds (reminder chime; later alarm and timer backups) into Home Assistant's media folder, so announcements work without the Mac. |
 | [TV shell](tv-shell/) | Android TV app for the Chromecast with Google TV: one full-screen WebView. v0.0.1 is a graphics test. Not a Home Assistant app. |

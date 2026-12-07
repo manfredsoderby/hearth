@@ -1,0 +1,311 @@
+"""Front page: Allegra's page, served inside Home Assistant (ingress, so every visitor is logged in to Home Assistant).
+
+The page never gets a Home Assistant token. This app talks to Home Assistant and gives the page a small, fixed set of things:
+  GET  api/state    the satellite, the mute switch, the lights, the alarm flag
+  GET  api/events   a live stream of changes to those entities and of finished requests (voice or typed)
+  POST api/say      send text to the same pipeline as the voice (same agent, same prefer-local rule)
+  POST api/light    on, off or toggle one of the listed lights
+Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
+Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
+"""
+import asyncio
+import json
+import logging
+import os
+import time
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web
+
+log = logging.getLogger("frontpage")
+WWW = Path(__file__).with_name("www")
+
+
+def shape_run(events, source):
+    """One finished request from a pipeline run's events: words, who handled it, the reply, how long the intent took."""
+    out = {"source": source, "text": "", "local": None, "reply": "", "ms": None, "at": None, "conversation_id": None}
+    t_start = None
+    for e in events:
+        data, typ = e.get("data") or {}, e.get("type")
+        if typ == "stt-end":
+            out["text"] = ((data.get("stt_output") or {}).get("text") or out["text"]).strip()
+        elif typ == "intent-start":
+            out["text"] = out["text"] or str(data.get("intent_input") or "").strip()
+            t_start = e.get("timestamp")
+        elif typ == "intent-end":
+            out["local"] = bool(data.get("processed_locally"))
+            resp = (data.get("intent_output") or {}).get("response") or {}
+            out["reply"] = (((resp.get("speech") or {}).get("plain") or {}).get("speech") or "").strip()
+            out["conversation_id"] = (data.get("intent_output") or {}).get("conversation_id")
+            out["at"] = e.get("timestamp")
+            if t_start and e.get("timestamp"):
+                out["ms"] = max(0, round((_ts(e["timestamp"]) - _ts(t_start)) * 1000))
+    return out if out["local"] is not None else None
+
+
+def _ts(s):
+    from datetime import datetime
+    return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+
+
+class Hub:
+    """One websocket to Home Assistant: commands and subscriptions."""
+
+    def __init__(self, session, token, ws_url):
+        self.session, self.token, self.ws_url = session, token, ws_url
+        self.ws, self.msg_id, self.pending, self.handlers, self.reader = None, 0, {}, {}, None
+
+    async def connect(self):
+        self.ws = await self.session.ws_connect(self.ws_url, heartbeat=30)
+        if (await self.ws.receive_json(timeout=10)).get("type") != "auth_required":
+            raise ConnectionError("unexpected greeting")
+        await self.ws.send_json({"type": "auth", "access_token": self.token})
+        if (await self.ws.receive_json(timeout=10)).get("type") != "auth_ok":
+            raise ConnectionError("Home Assistant refused the app's token")
+        self.pending, self.handlers = {}, {}
+        self.reader = asyncio.create_task(self._read())
+
+    async def _read(self):
+        try:
+            async for msg in self.ws:
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    continue
+                data = json.loads(msg.data)
+                for item in data if isinstance(data, list) else [data]:
+                    mid = item.get("id")
+                    if item.get("type") == "result" and mid in self.pending:
+                        self.pending.pop(mid).set_result(item)
+                    elif item.get("type") == "event" and mid in self.handlers:
+                        asyncio.create_task(self._handle(self.handlers[mid], item.get("event") or {}))
+        finally:
+            for fut in self.pending.values():
+                if not fut.done():
+                    fut.set_exception(ConnectionError("connection closed"))
+            self.pending = {}
+
+    @staticmethod
+    async def _handle(handler, event):
+        try:
+            await handler(event)
+        except Exception as e:
+            log.warning("Event handling failed: %s", e)
+
+    async def command(self, ctype, handler=None, timeout=30, **fields):
+        self.msg_id += 1
+        mid = self.msg_id
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[mid] = fut
+        if handler:
+            self.handlers[mid] = handler
+        await self.ws.send_json({"id": mid, "type": ctype, **fields})
+        res = await asyncio.wait_for(fut, timeout)
+        if not res.get("success"):
+            self.handlers.pop(mid, None)
+            raise RuntimeError(f"{ctype}: {(res.get('error') or {}).get('message')}")
+        return res.get("result")
+
+    async def wait_closed(self):
+        if self.reader:
+            await self.reader
+
+    async def close(self):
+        if self.ws is not None and not self.ws.closed:
+            await self.ws.close()
+
+
+class Front:
+    def __init__(self, hub, satellite, lights, mute, extra, img_dir):
+        self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
+        self.watch = {satellite, mute, *self.lights, *extra}
+        self.states = {}
+        self.listeners = set()
+        self.last_run_id = None
+        self.pipeline = (None, 0.0)
+        self.typed_conversation = (None, 0.0)
+
+    def push(self, kind, data):
+        for q in list(self.listeners):
+            q.put_nowait((kind, data))
+
+    def snapshot(self):
+        return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "satellite": self.satellite, "mute": self.mute}
+
+    # -- Home Assistant side --------------------------------------------------
+    async def on_event(self, event):
+        d = event.get("data") or {}
+        eid, new = d.get("entity_id"), d.get("new_state")
+        if eid not in self.watch or not new:
+            return
+        old = self.states.get(eid, {}).get("state")
+        self.states[eid] = {"state": new["state"], "name": (new.get("attributes") or {}).get("friendly_name", eid)}
+        self.push("state", {"entity": eid, **self.states[eid]})
+        if eid == self.satellite and new["state"] == "responding" and old != "responding":
+            asyncio.create_task(self.voice_run())
+
+    async def preferred_pipeline(self):
+        pid, at = self.pipeline
+        if pid and time.time() - at < 60:
+            return pid
+        res = await self.hub.command("assist_pipeline/pipeline/list")
+        self.pipeline = (res["preferred_pipeline"], time.time())
+        return self.pipeline[0]
+
+    async def voice_run(self):
+        """The satellite started speaking: its pipeline run has its intent result already."""
+        await asyncio.sleep(0.4)
+        try:
+            pid = await self.preferred_pipeline()
+            runs = (await self.hub.command("assist_pipeline/pipeline_debug/list", pipeline_id=pid)).get("pipeline_runs") or []
+            if not runs:
+                return
+            rid = runs[-1]["pipeline_run_id"]
+            if rid == self.last_run_id:
+                return
+            ev = (await self.hub.command("assist_pipeline/pipeline_debug/get", pipeline_id=pid, pipeline_run_id=rid)).get("events") or []
+            shaped = shape_run(ev, "voice")
+            if shaped:
+                self.last_run_id = rid
+                self.push("run", shaped)
+        except Exception as e:
+            log.warning("Could not read the voice run: %s", e)
+
+    async def say(self, text):
+        pid = await self.preferred_pipeline()
+        cid, at = self.typed_conversation
+        fields = {"start_stage": "intent", "end_stage": "intent", "input": {"text": text}, "pipeline": pid}
+        if cid and time.time() - at < 300:
+            fields["conversation_id"] = cid
+        events, done = [], asyncio.Event()
+
+        async def handler(event):
+            events.append(event)
+            if event.get("type") in ("run-end", "error"):
+                done.set()
+
+        await self.hub.command("assist_pipeline/run", handler=handler, **fields)
+        await asyncio.wait_for(done.wait(), 60)
+        shaped = shape_run(events, "typed") or {"source": "typed", "text": text, "local": None, "reply": "", "ms": None, "at": None}
+        if shaped.get("conversation_id"):
+            self.typed_conversation = (shaped["conversation_id"], time.time())
+        self.push("run", shaped)
+        return shaped
+
+    async def light(self, entity, action):
+        if entity not in self.lights:
+            raise web.HTTPForbidden(text="not a listed light")
+        service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
+        await self.hub.command("call_service", domain="light", service=service, service_data={"entity_id": entity})
+
+    async def session(self):
+        await self.hub.connect()
+        res = await self.hub.command("get_states")
+        self.states = {s["entity_id"]: {"state": s["state"], "name": (s.get("attributes") or {}).get("friendly_name", s["entity_id"])}
+                       for s in res if s["entity_id"] in self.watch}
+        await self.hub.command("subscribe_events", handler=self.on_event, event_type="state_changed")
+        log.info("Connected; %d entities watched", len(self.states))
+        self.push("hello", self.snapshot())
+        await self.hub.wait_closed()
+
+
+def make_app(front):
+    routes = web.RouteTableDef()
+    no_cache = {"Cache-Control": "no-store"}
+
+    @routes.get("/")
+    async def index(_):
+        return web.FileResponse(WWW / "index.html", headers=no_cache)
+
+    @routes.get("/img/{name}")
+    async def img(request):
+        name = request.match_info["name"]
+        path = (front.img_dir / name).resolve()
+        if front.img_dir.resolve() not in path.parents or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "max-age=3600"})
+
+    @routes.get("/api/state")
+    async def state(_):
+        return web.json_response(front.snapshot(), headers=no_cache)
+
+    @routes.get("/api/art")
+    async def art(_):
+        names = sorted(p.name for p in front.img_dir.glob("*.webp")) if front.img_dir.is_dir() else []
+        return web.json_response({"folder": str(front.img_dir), "files": names}, headers=no_cache)
+
+    @routes.get("/api/events")
+    async def events(request):
+        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        await resp.prepare(request)
+        q = asyncio.Queue()
+        front.listeners.add(q)
+        try:
+            await resp.write(f"event: hello\ndata: {json.dumps(front.snapshot())}\n\n".encode())
+            while True:
+                try:
+                    kind, data = await asyncio.wait_for(q.get(), 20)
+                    await resp.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+                except asyncio.TimeoutError:
+                    await resp.write(b": keep-alive\n\n")
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
+        finally:
+            front.listeners.discard(q)
+        return resp
+
+    @routes.post("/api/say")
+    async def say(request):
+        body = await request.json()
+        text = str(body.get("text") or "").strip()[:500]
+        if not text:
+            raise web.HTTPBadRequest(text="empty")
+        try:
+            return web.json_response(await front.say(text))
+        except Exception as e:
+            log.warning("say failed: %s", e)
+            raise web.HTTPBadGateway(text=str(e))
+
+    @routes.post("/api/light")
+    async def light(request):
+        body = await request.json()
+        if body.get("action") not in ("on", "off", "toggle"):
+            raise web.HTTPBadRequest(text="action")
+        await front.light(str(body.get("entity")), body["action"])
+        return web.json_response({"ok": True})
+
+    app = web.Application()
+    app.add_routes(routes)
+    return app
+
+
+async def amain():
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    satellite = os.environ.get("SATELLITE") or "assist_satellite.home_assistant_voice_0ad65f_assist_satellite"
+    mute = os.environ.get("MUTE") or "switch.home_assistant_voice_0ad65f_mute"
+    lights = [x for x in (os.environ.get("LIGHTS") or "").split(",") if x]
+    img_dir = os.environ.get("IMG_DIR") or "/share/frontpage/img"
+    async with aiohttp.ClientSession() as session:
+        hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
+        front = Front(hub, satellite, lights, mute, ["input_boolean.alarm_ringing", "sensor.allegra_context"], img_dir)
+        runner = web.AppRunner(make_app(front))
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("PORT") or 8099)).start()
+        delay = 5
+        while True:
+            try:
+                await front.session()
+                delay = 5
+            except Exception as e:
+                log.warning("Connection lost (%s); retrying in %d s", e, delay)
+            await hub.close()
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
+def main():
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    asyncio.run(amain())
+
+
+if __name__ == "__main__":
+    main()

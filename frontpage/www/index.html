@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allegra</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --paper:#fbf8f1; --card:#fffdf8; --ink:#2b2a26; --gold:#f1c24b; --night:#1f1d2b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#e9e4d8; font-family: Inter, system-ui, sans-serif; color:var(--ink); }
+  body { display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  #stage { position:relative; width:min(100vw, 160vh); aspect-ratio:16/10; background:var(--paper); overflow:hidden; transition: background .6s; container-type:size; }
+  #stage.dark { background:var(--night); color:#f3eee4; }
+  #stage.dim .av { filter:brightness(.78) saturate(.8); }
+
+  /* content layer sits BEHIND the avatar, so it shows through the sunflower's face */
+  #content { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s; }
+  #content.on { opacity:1; }
+  #content .card { position:absolute; background:var(--card); border-radius:2.2cqh; box-shadow:0 .4cqh 2cqh rgba(0,0,0,.08); display:flex; align-items:center; justify-content:center; text-align:center; font-family: Fraunces, Georgia, serif; }
+  .dark #content .card { background:#2a2540; }
+  #disc { position:absolute; left:268px; top:428px; width:198px; height:198px; border-radius:50%; overflow:hidden; background:radial-gradient(circle at 40% 35%, #cfe6d4, #7e9a6b); display:flex; align-items:center; justify-content:center; font-family: Fraunces, Georgia, serif; color:#2b2a26; opacity:0; transition:opacity .5s; }
+  #disc.on { opacity:1; }
+  #disc b { font-size:64px; font-weight:600; } #disc small { display:block; font-size:20px; font-family:Inter,sans-serif; }
+
+  /* avatar: 1100x1300 design units, scaled to stage height */
+  .av { position:absolute; width:1100px; height:1300px; transform-origin:0 100%; left:0; bottom:0; transition: left .8s ease, transform .8s ease, opacity .5s; will-change: transform; }
+  .sway { position:absolute; inset:0; transform-origin: 550px 1200px; will-change: transform; }
+  .layer { position:absolute; left:0; top:0; width:1100px; height:1300px; opacity:0; transition: opacity var(--fade, .55s) ease; pointer-events:none; user-select:none; }
+  .layer.on { opacity:1; }
+  #glow { position:absolute; left:0; top:0; width:1100px; height:1300px; mix-blend-mode:screen; opacity:0; pointer-events:none; }
+  #fx { position:absolute; left:0; top:0; width:1100px; height:1300px; pointer-events:none; }
+  .fixed { position:absolute; bottom:0; right:0; height:100%; width:auto; aspect-ratio:896/1200; opacity:0; transition: opacity .6s, transform .8s; pointer-events:none; }
+  .fixed.on { opacity:1; }
+  #bow { height:82%; }
+
+  #timerlabel { text-shadow:0 0 .8cqh var(--paper),0 0 1.6cqh var(--paper),0 0 2.4cqh var(--paper); position:absolute; font-family: Fraunces, Georgia, serif; font-size:9cqh; font-weight:600; opacity:0; transition:opacity .5s; text-align:center; width:30%; }
+  #timerlabel.on { opacity:1; }
+
+  /* control panel (demo only) */
+  #panel { position:fixed; right:12px; top:12px; width:250px; background:rgba(255,253,248,.96); border:1px solid #d9d2c1; border-radius:12px; padding:10px; font-size:12px; z-index:9; max-height:calc(100vh - 24px); overflow:auto; color:#2b2a26; }
+  #panel h4 { margin:8px 0 4px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#7a7566; }
+  #panel button { margin:2px 2px 2px 0; padding:4px 8px; border:1px solid #cfc7b2; background:#fff; border-radius:7px; cursor:pointer; font-size:12px; }
+  #panel button.cur { background:#f1c24b; border-color:#d9a92d; }
+  #panel label { display:block; margin:4px 0; }
+  #hud { font-family:ui-monospace,monospace; font-size:11px; color:#6b665a; margin-top:6px; white-space:pre; }
+
+  /* front page bar (hub version) */
+  #fp { position:absolute; left:3cqh; bottom:3cqh; width:min(34cqw, 92%); z-index:5; font-family:Inter,system-ui,sans-serif; color:var(--ink); }
+  .dark #fp { color:#f3eee4; }
+  #fpTiles { display:flex; flex-wrap:wrap; gap:1.2cqh; margin-bottom:1.6cqh; }
+  #fpTiles button { font:inherit; font-size:2.1cqh; padding:1.1cqh 1.9cqh; border-radius:2cqh; border:1px solid #d9d2c1; background:var(--card); color:inherit; cursor:pointer; }
+  #fpTiles button.on { background:var(--gold); border-color:#d9a92d; }
+  #fpTiles button.off { display:none; }
+  #fpBox { width:100%; font:inherit; font-size:2.6cqh; padding:1.6cqh 2.2cqh; border-radius:2.6cqh; border:1px solid #d9d2c1; background:var(--card); color:inherit; outline:none; }
+  #fpBox:focus { border-color:#d9a92d; box-shadow:0 0 0 .5cqh rgba(241,194,75,.35); }
+  #fpLast { margin-top:1.4cqh; font-size:2.1cqh; min-height:3cqh; display:flex; gap:1.2cqh; align-items:baseline; flex-wrap:wrap; transition:opacity .6s; }
+  .badge { font-size:1.7cqh; font-weight:600; letter-spacing:.04em; padding:.3cqh 1.1cqh; border-radius:1cqh; text-transform:uppercase; }
+  .badge.local { background:#cfe6d4; color:#2f4a38; } .badge.claude { background:#f1c24b; color:#4a3a08; } .badge.unk { background:#ddd; color:#444; }
+  #fpStatus { position:absolute; right:1.5cqh; top:1.2cqh; font-size:1.6cqh; opacity:.6; z-index:5; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="fpStatus">connecting ...</div>
+<div id="fp">
+  <div id="fpTiles"></div>
+  <input id="fpBox" type="text" autocomplete="off" placeholder="Type to Allegra, or to search" enterkeyhint="send">
+  <div id="fpLast"></div>
+</div>
+
+  <div id="content"></div>
+
+  <div id="avatar" class="av">
+    <div class="sway" id="sway">
+      <div id="disc"></div>
+      <img class="layer" data-k="idle" src="img/idle.webp" alt="">
+      <img class="layer" data-k="signature" src="img/signature.webp" alt="">
+      <img class="layer" data-k="listening" src="img/listening.webp" alt="">
+      <img class="layer" data-k="thinking" src="img/thinking.webp" alt="">
+      <img class="layer" data-k="merging" src="img/merging.webp" alt="">
+      <img class="layer" data-k="speak_plate" src="img/speak_plate.webp" alt="">
+      <img class="layer" data-k="speak_pollen" src="img/speak_pollen.webp" alt="">
+      <img class="layer" data-k="interrupted" src="img/interrupted.webp" alt="">
+      <img class="layer" data-k="sleep" src="img/sleep.webp" alt="">
+      <img class="layer" data-k="music" src="img/music.webp" alt="">
+      <img class="layer" data-k="forgetting" src="img/forgetting.webp" alt="">
+      <img class="layer" data-k="bare" src="img/bare.webp" alt="">
+      <img class="layer" data-k="timer" src="img/timer.webp" alt="">
+      <img class="layer" data-k="visual" src="img/visual.webp" alt="">
+      <img class="layer" data-k="pinwheel" src="img/pinwheel.webp" alt="">
+      <canvas id="glow" width="1100" height="1300"></canvas>
+      <canvas id="fx" width="1100" height="1300"></canvas>
+    </div>
+  </div>
+  <img id="parting" class="fixed" src="img/parting.webp" alt="">
+  <img id="bow" class="fixed" src="img/bow.webp" alt="">
+  <div id="timerlabel"></div>
+</div>
+
+<div id="panel">
+  <b>Allegra state page v0.1</b>
+  <h4>State (what the feed says)</h4><div id="btns"></div>
+  <h4>Scripted feed (fake HA)</h4>
+  <button id="runConv">Conversation</button><button id="runInt">Interrupt</button><button id="runTimer">Timer 20 s</button><button id="runPresent">Present</button>
+  <h4>Presenting layout</h4><div id="lay"></div>
+  <h4>Voice level</h4>
+  <label><input type="checkbox" id="auto" checked> fake speech envelope</label>
+  <label>manual <input type="range" id="lvl" min="0" max="100" value="60" style="width:130px"></label>
+  <h4>Home Assistant feed</h4>
+  <label>host <input id="haHost" style="width:150px" placeholder="192.168.1.54"></label>
+  <label>token <input id="haTok" type="password" style="width:150px" placeholder="long-lived token"></label>
+  <button id="haGo">Connect</button><button id="haOff">Disconnect</button>
+  <div id="haMsg" style="margin-top:4px;color:#6b665a">not connected</div>
+  <h4>Look</h4>
+  <label><input type="checkbox" id="dark"> dark</label>
+  <label><input type="checkbox" id="lite"> lite (no particles/glow)</label>
+  <div id="hud"></div>
+</div>
+
+<script>
+'use strict';
+/* ============ 1. STATE FEED CONTRACT ============
+   The page has ONE input: allegra.set({state, level, timer, content, layout}).
+   Everything that drives it (demo buttons now, Home Assistant later) only calls set().
+   state : idle | listening | thinking | speaking | interrupted | sleep | music | forgetting | timer | presenting
+   level : 0..1 voice loudness (optional; while speaking)
+   timer : {remaining, total} seconds
+   layout: for presenting: disc | side | full                                                     */
+const STATES = ['idle','listening','thinking','speaking','interrupted','sleep','music','forgetting','timer','presenting','signature'];
+
+/* Real-feed mapping, pure function, no network (HA adapter will call it).
+   assist_satellite entity states in HA: idle, listening, processing, responding.            */
+function mapSatellite(haState, prevHaState, msSincePrev, muted, night){
+  if (muted || night) return 'sleep';
+  if (haState==='listening') return 'listening';
+  if (haState==='processing') return 'thinking';
+  if (haState==='responding') return 'speaking';
+  // wake word fired while she was talking = interrupt (listening right after responding)
+  return 'idle';
+}
+function mapWithInterrupt(haState, prev, msSincePrev, muted, night){
+  if (!muted && !night && haState==='listening' && prev==='responding' && msSincePrev<4000) return 'interrupted';
+  return mapSatellite(haState, prev, msSincePrev, muted, night);
+}
+
+/* ============ 2. STAGE + SCALE ============ */
+const stage = document.getElementById('stage');
+const av = document.getElementById('avatar');
+const sway = document.getElementById('sway');
+const layers = {}; document.querySelectorAll('.layer').forEach(l=>layers[l.dataset.k]=l);
+const fx = document.getElementById('fx').getContext('2d');
+const gl = document.getElementById('glow').getContext('2d');
+const contentEl = document.getElementById('content'), disc = document.getElementById('disc');
+const partingEl = document.getElementById('parting'), bowEl = document.getElementById('bow'), tl = document.getElementById('timerlabel');
+
+let S = 1, DOCK = 'center'; // S = px per design unit
+function fit(){
+  const h = stage.clientHeight, w = stage.clientWidth;
+  S = (h*0.98)/1300;
+  place();
+}
+function place(){
+  const w = stage.clientWidth;
+  const aw = 1100*S;
+  let left = (w-aw)/2;
+  if (DOCK==='right') left = w - aw*0.82;
+  if (DOCK==='left')  left = -aw*0.18;
+  av.style.left = left+'px';
+  av.style.transform = `scale(${S})`;
+}
+addEventListener('resize', fit);
+
+/* ============ 3. STATE MACHINE + RENDER LAYERS ============
+   Each state = which render(s) show, how she sways, effects. Crossfade times per transition. */
+const SPEC = {
+  idle:       {base:['idle'],                   zoom:1.22, swayK:1.0, lift:0},
+  listening:  {base:['listening'],              zoom:1.06, swayK:1.5, lift:.012},
+  thinking:   {base:['thinking'],               zoom:1.12, swayK:.6,  lift:0},
+  speaking:   {base:['speak_plate'],            zoom:1.0, swayK:.8,  lift:.006, speak:true},
+  interrupted:{base:['interrupted'],            zoom:1.2, swayK:.5,  lift:0, jolt:true},
+  sleep:      {base:['sleep'],                  zoom:1.0, swayK:.25, lift:0, dim:true},
+  music:      {base:['music'],                  zoom:1.3, swayK:1.1, lift:0},
+  forgetting: {base:['forgetting'],             zoom:1.08, swayK:.7,  lift:0, then:['bare', 3200]},
+  timer:      {base:['timer'],                  zoom:1.0, swayK:.35, lift:0},
+  presenting: {base:['visual'],                 zoom:1.12, swayK:.5,  lift:0},
+  signature:  {base:['signature'],              zoom:1.22, swayK:1.0, lift:0, hold:2800}   // draft: pollen C on the left flower, lingers after a request, then back to idle
+};
+const FADE = { 'idle>signature':.9, 'signature>idle':1.0, 'speaking>interrupted':.12, 'interrupted>listening':.4, '*>sleep':1.2, 'sleep>*':1.0, '*':.55 };
+function fadeFor(a,b){ return FADE[a+'>'+b] ?? FADE['*>'+b] ?? FADE[a+'>*'] ?? FADE['*']; }
+
+const st = { zoom:1.22, state:'idle', prev:'idle', t0:performance.now(), level:0, levelTarget:0, timer:null, layout:'disc', content:null, jolt:0, thenTimer:null };
+const allegra = {
+  set(o){
+    if (o.layout) st.layout = o.layout;
+    if ('content' in o) st.content = o.content;
+    if ('timer' in o) st.timer = o.timer;
+    if ('level' in o) st.levelTarget = o.level;
+    if (o.state && o.state!==st.state) enter(o.state);
+    else if (o.state) applyLayout();
+    ui();
+  },
+  get state(){ return st.state; }
+};
+window.allegra = allegra;
+
+function enter(next){
+  const prev = st.state, f = fadeFor(prev,next);
+  document.documentElement.style.setProperty('--fade', f+'s');
+  const spec = SPEC[next]; clearTimeout(st.thenTimer);
+  const show = new Set(spec.base);
+  if (next==='speaking') show.add('speak_pollen');          // wash layer, opacity driven by level below
+  for (const k in layers){ layers[k].classList.toggle('on', show.has(k)); }
+  if (next==='speaking') layers.speak_pollen.style.opacity = 0; else layers.speak_pollen.style.opacity = '';
+  if (spec.then){ st.thenTimer = setTimeout(()=>{ layers[spec.base[0]].classList.remove('on'); layers[spec.then[0]].classList.add('on'); }, spec.then[1]); }
+  if (spec.hold) st.thenTimer = setTimeout(()=>allegra.set({state:'idle'}), spec.hold);
+  if (spec.jolt) st.jolt = 1;
+  stage.classList.toggle('dim', !!spec.dim);
+  st.prev = prev; st.state = next; st.t0 = performance.now();
+  applyLayout();
+}
+
+function applyLayout(){
+  const pres = st.state==='presenting', tmr = st.state==='timer';
+  const ly = st.layout;
+  // reset
+  partingEl.classList.remove('on'); bowEl.classList.remove('on'); contentEl.classList.remove('on'); disc.classList.remove('on');
+  tl.classList.toggle('on', tmr);
+  DOCK = 'center';
+  if (pres){
+    contentEl.innerHTML='';
+    if (ly==='disc'){
+      disc.innerHTML = `<div style="text-align:center"><b>7°</b><small>clear</small></div>`;
+      disc.classList.add('on');
+    } else if (ly==='side'){
+      layers.visual.classList.remove('on'); layers.speak_plate.classList.remove('on');
+      partingEl.classList.add('on'); contentEl.classList.add('on');
+      contentEl.innerHTML = `<div class="card" style="left:5%;top:9%;width:50%;height:82%;flex-direction:column;font-size:4.6cqh;line-height:1.25;padding:4cqh"><div style="font-size:2.2cqh;letter-spacing:.14em;text-transform:uppercase;font-family:Inter,sans-serif;opacity:.55">Groceries</div><div style="margin-top:2.4cqh">Oat milk<br>Eggs<br>Coffee<br>Cat food</div></div>`;
+    } else {
+      layers.visual.classList.remove('on');
+      bowEl.classList.add('on'); contentEl.classList.add('on');
+      contentEl.innerHTML = `<div class="card" style="left:4%;top:7%;width:70%;height:86%;flex-direction:column;font-size:6cqh"><div style="font-size:2.2cqh;letter-spacing:.14em;text-transform:uppercase;font-family:Inter,sans-serif;opacity:.55">Tomorrow</div><div style="margin-top:2cqh">Rain from noon, 4°</div></div>`;
+    }
+  }
+  if (!tmr) tl.textContent='';
+  place();
+}
+
+/* ============ 4. MOTION: sway + effects, one rAF loop ============ */
+let seed = 1; const rnd = ()=> (seed = (seed*16807)%2147483647)/2147483647;
+const P = []; // pollen particles
+const CORE = {x:513, y:456};
+let last = performance.now(), acc=0, frames=0, fpsT=performance.now(), fps=0;
+const lite = ()=>document.getElementById('lite').checked;
+
+function env(t){ // fake speech loudness: phrases with ~4 Hz syllables and pauses
+  const phrase = Math.max(0, Math.sin(t*0.9)*0.9 + Math.sin(t*0.37+1)*0.4 + .05);
+  const syl = 0.55 + 0.45*Math.sin(t*25 + Math.sin(t*3)*2);
+  return Math.min(1, phrase*syl*1.05);
+}
+
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now-last)/1000); last = now;
+  acc += dt; if (acc < 1/30) return; const step = acc; acc = 0;       // cap at 30 fps
+  frames++; if (now-fpsT>1000){ fps = frames; frames=0; fpsT=now; document.getElementById('hud').textContent = `fps ${fps}\nstate ${st.state}\nlevel ${st.level.toFixed(2)}\nparticles ${P.length}`; }
+  const t = now/1000, spec = SPEC[st.state];
+
+  // voice level
+  if (st.state==='speaking'){
+    st.levelTarget = document.getElementById('auto').checked ? env(t) : document.getElementById('lvl').value/100;
+  } else st.levelTarget = 0;
+  st.level += (st.levelTarget - st.level) * Math.min(1, step*14);
+
+  // sway: slow signal < 1 Hz, soft-limited (idle motion follows a real wind signal later; this is a stand-in)
+  const k = spec.swayK;
+  let rot = k*(Math.sin(t*2*Math.PI*0.21)*0.9 + Math.sin(t*2*Math.PI*0.37+1.3)*0.45);
+  rot = 1.4*Math.tanh(rot/1.4);
+  const bob = k*Math.sin(t*2*Math.PI*0.17+0.5)*3;
+  let jx = 0;
+  if (st.jolt>0.001){ jx = Math.sin((1-st.jolt)*40)*st.jolt*22; st.jolt *= Math.pow(0.0016, step); } // sudden jolt, decays in ~0.6 s
+  st.zoom += (spec.zoom - st.zoom)*Math.min(1, step*3.2);
+  const sc = st.zoom*(1 + spec.lift + (st.state==='speaking' ? st.level*0.008 : 0));
+  sway.style.transform = `translate(${jx.toFixed(1)}px,${bob.toFixed(1)}px) rotate(${rot.toFixed(3)}deg) scale(${sc.toFixed(4)})`;
+
+  // speaking: wash layer opacity follows loudness; core glow; pollen
+  gl.clearRect(0,0,1100,1300); fx.clearRect(0,0,1100,1300);
+  if (st.state==='speaking' && !lite()){
+    layers.speak_pollen.style.opacity = (0.0 + st.level*0.9).toFixed(3);
+    const g = gl.createRadialGradient(CORE.x,CORE.y,0,CORE.x,CORE.y,150);
+    const a = 0.10 + st.level*0.5;
+    g.addColorStop(0,`rgba(255,226,140,${a})`); g.addColorStop(.45,`rgba(247,196,80,${a*0.55})`); g.addColorStop(1,'rgba(247,196,80,0)');
+    gl.fillStyle=g; gl.fillRect(CORE.x-160,CORE.y-160,320,320);
+    // emit
+    const n = Math.floor(st.level*5 + rnd()*st.level*2);
+    for (let i=0;i<n && P.length<160;i++){
+      const ang = (-0.9 + rnd()*1.6) + (rnd()<.5?0:Math.PI*0.72); // streams to upper right and lower left, as in the render
+      const sp = 50 + rnd()*110, r0 = rnd()*55;
+      P.push({x:CORE.x+Math.cos(ang)*r0, y:CORE.y+Math.sin(ang)*r0 - 8, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp - 18, life:0, max:1.4+rnd()*1.8, s:1+rnd()*2.6, c:rnd()});
+    }
+  }
+  for (let i=P.length-1;i>=0;i--){
+    const p=P[i]; p.life+=step; if (p.life>p.max){P.splice(i,1);continue;}
+    p.vx += Math.sin(t*2+p.c*9)*20*step; p.vy += Math.cos(t*1.7+p.c*7)*20*step - 6*step;
+    p.x+=p.vx*step; p.y+=p.vy*step;
+    const f = 1-p.life/p.max, a = Math.min(1,p.life*4)*f*0.9;
+    fx.fillStyle = p.c<.34?`rgba(232,184,74,${a})`:p.c<.67?`rgba(241,194,75,${a})`:`rgba(201,160,74,${a})`;
+    fx.beginPath(); fx.arc(p.x,p.y,p.s,0,6.283); fx.fill();
+  }
+  if (st.state==='timer' && st.timer){
+    const rem = Math.max(0, st.timer.remaining - (now - st.timer.t0)/1000);
+    const m = Math.floor(rem/60), s = Math.floor(rem%60);
+    tl.textContent = `${m}:${String(s).padStart(2,'0')}`;
+    const rect = av.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    tl.style.left = ((rect.left-sr.left) + 550*S - tl.offsetWidth/2)+'px';
+    tl.style.top = ((rect.top-sr.top) + 655*S - tl.offsetHeight/2)+'px';
+    if (rem<=0) allegra.set({state:'idle', timer:null});
+  }
+}
+requestAnimationFrame(frame);
+
+/* ============ 5. DEMO FEED + PANEL ============ */
+const btns = document.getElementById('btns');
+STATES.forEach(s=>{ const b=document.createElement('button'); b.textContent=s; b.dataset.s=s; b.onclick=()=>{ cancelScript(); if(s==='timer') allegra.set({state:'timer', timer:{remaining:90,total:90,t0:performance.now()}}); else allegra.set({state:s}); }; btns.appendChild(b); });
+const lay = document.getElementById('lay');
+['disc','side','full'].forEach(l=>{ const b=document.createElement('button'); b.textContent=l; b.onclick=()=>{ allegra.set({layout:l, state:'presenting'}); applyLayout(); }; lay.appendChild(b); });
+function ui(){ btns.querySelectorAll('button').forEach(b=>b.classList.toggle('cur', b.dataset.s===st.state)); }
+let script=[]; function cancelScript(){ script.forEach(clearTimeout); script=[]; }
+function run(steps){ cancelScript(); let t=0; steps.forEach(([ms,o])=>{ t+=ms; script.push(setTimeout(()=>allegra.set(o(  )),t)); }); }
+const mk = o => ()=>o;
+document.getElementById('runConv').onclick = ()=>run([[0,mk({state:'idle'})],[1200,mk({state:'listening'})],[2600,mk({state:'thinking'})],[2400,mk({state:'speaking'})],[6500,mk({state:'idle'})]]);
+document.getElementById('runInt').onclick = ()=>run([[0,mk({state:'speaking'})],[3500,mk({state:'interrupted'})],[1400,mk({state:'listening'})],[2500,mk({state:'idle'})]]);
+document.getElementById('runTimer').onclick = ()=>{ cancelScript(); allegra.set({state:'timer', timer:{remaining:20,total:20,t0:performance.now()}}); };
+document.getElementById('runPresent').onclick = ()=>run([[0,mk({state:'listening'})],[1500,mk({state:'thinking'})],[1800,mk({state:'presenting',layout:'disc'})],[4000,mk({state:'presenting',layout:'side'})],[4000,mk({state:'presenting',layout:'full'})],[4000,mk({state:'idle'})]]);
+document.getElementById('dark').onchange = e=>stage.classList.toggle('dark', e.target.checked);
+
+
+/* ============ 6. HOME ASSISTANT FEED ============
+   Uses the HA WebSocket API: auth -> get_states -> subscribe_events(state_changed).
+   Token: long-lived access token, typed into the panel, kept in this browser's localStorage only. Never in a URL.
+   Evidence for the rules below (live history, VPE 0ad65f, 11:20-12:31 on 7 Dec, 86 state changes):
+     states seen: idle, listening, processing, responding (+ unavailable when it is off)
+     normal run : idle>listening>processing>responding>idle
+     NO responding>listening ever occurred. An interrupt shows as responding>idle and then listening again within ~0.1 s.
+   So: hold the speaking pose 0.9 s after responding>idle; if listening arrives in that time = interrupted.      */
+const FEED = {
+  sat:'assist_satellite.home_assistant_voice_0ad65f_assist_satellite',
+  mute:'switch.home_assistant_voice_0ad65f_mute',
+  graceMs:900, jostleMs:1100, sigChance:0.2,
+  ws:null, mid:1, tok:'', host:'', want:false, retry:0, timer:null, state:{}, last:'idle', held:null, msg(t){ const e=document.getElementById('haMsg'); if(e) e.textContent=t; }
+};
+FEED.derive = function(){
+  const sat = FEED.state[FEED.sat], mute = FEED.state[FEED.mute];
+  if (mute==='on' || sat==='unavailable' || sat===undefined) return 'sleep';
+  if (sat==='listening') return 'listening';
+  if (sat==='processing') return 'thinking';
+  if (sat==='responding') return 'speaking';
+  return 'idle';
+};
+FEED.update = function(entity, newState){
+  const prevSat = FEED.state[FEED.sat];
+  FEED.state[entity] = newState;
+  if (entity!==FEED.sat && entity!==FEED.mute) return;
+  clearTimeout(FEED.held);
+  const next = FEED.derive();
+  if (entity===FEED.sat){
+    if (prevSat==='responding' && newState==='idle'){            // end of a reply: keep the speaking pose briefly
+      FEED.held = setTimeout(()=>allegra.set({state: (FEED.derive()==='idle' && Math.random()<FEED.sigChance) ? 'signature' : 'idle'}), FEED.graceMs); FEED.heldSince = performance.now(); return;
+    }
+    if (newState==='listening' && FEED.heldSince && performance.now()-FEED.heldSince < FEED.graceMs+200){
+      FEED.heldSince = 0;
+      allegra.set({state:'interrupted'});                           // she was cut off
+      FEED.held = setTimeout(()=>{ if (FEED.derive()==='listening') allegra.set({state:'listening'}); else allegra.set({state:FEED.derive()}); }, FEED.jostleMs);
+      return;
+    }
+  }
+  FEED.heldSince = 0;
+  allegra.set({state: next});
+};
+FEED.disconnect = function(){ if (FEED.es){ FEED.es.close(); FEED.es=null; } };
+FEED.connect = function(){
+  FEED.disconnect();
+  const es = new EventSource('api/events'); FEED.es = es;
+  es.addEventListener('hello', ev => { const m=JSON.parse(ev.data); FP.hello(m); });
+  es.addEventListener('state', ev => { const m=JSON.parse(ev.data); FP.state(m); });
+  es.addEventListener('run', ev => FP.run(JSON.parse(ev.data)));
+  es.onerror = () => { FP.status('reconnecting ...'); };   // EventSource reconnects by itself
+};
+window.FEED = FEED;
+/* test hook: ?mock=host:port connects with a fixed test token */
+
+
+/* ============ 7. FRONT PAGE (hub) ============ */
+const FP = { lights:[], names:{}, on:{}, fade:null };
+FP.status = t => { const e=document.getElementById('fpStatus'); if(e) e.textContent=t; };
+FP.hello = m => {
+  FEED.state = {}; for (const [k,v] of Object.entries(m.states)) FEED.state[k]=v.state;
+  FEED.sat=m.satellite; FEED.mute=m.mute; FP.lights=m.lights;
+  for (const [k,v] of Object.entries(m.states)) FP.names[k]=v.name;
+  FP.tiles(); allegra.set({state:FEED.derive()}); FP.status('');
+  fetch('api/art').then(r=>r.json()).then(a=>{ if(!a.files.length) FP.status("Allegra's pictures are missing: copy the img folder to share/frontpage/img on the hub"); });
+};
+FP.state = m => { FP.names[m.entity]=m.name; if (FP.lights.includes(m.entity)) { FEED.state[m.entity]=m.state; FP.paint(); } else FEED.update(m.entity, m.state); };
+FP.tiles = () => {
+  const box=document.getElementById('fpTiles'); box.innerHTML='';
+  FP.lights.forEach(id=>{ const b=document.createElement('button'); b.dataset.id=id; b.onclick=()=>fetch('api/light',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entity:id,action:'toggle'})}); box.appendChild(b); });
+  FP.paint();
+};
+FP.paint = () => { document.querySelectorAll('#fpTiles button').forEach(b=>{ b.textContent=FP.names[b.dataset.id]||b.dataset.id; b.classList.toggle('on', FEED.state[b.dataset.id]==='on'); }); FP.filter(); };
+FP.filter = () => {
+  const q=document.getElementById('fpBox').value.trim().toLowerCase();
+  document.querySelectorAll('#fpTiles button').forEach(b=>{
+    const n=(b.textContent||'').toLowerCase(), words=n.split(/\s+/);
+    const hit = !q || n.startsWith(q) || words.some(w=>w.startsWith(q)) || n.includes(q);
+    b.classList.toggle('off', !hit);
+  });
+};
+FP.run = r => {
+  const e=document.getElementById('fpLast'); clearTimeout(FP.fade);
+  const kind = r.local===true ? ['local','Local'] : r.local===false ? ['claude','Claude'] : ['unk','?'];
+  const who = r.source==='voice' ? 'voice' : 'typed';
+  e.style.opacity=1; e.innerHTML='';
+  const b=document.createElement('span'); b.className='badge '+kind[0]; b.textContent=kind[1]; e.appendChild(b);
+  const t=document.createElement('span'); t.textContent = who+(r.ms!=null?' · '+(r.ms/1000).toFixed(1)+' s':'')+' · "'+(r.text||'')+'"'+(r.reply?' → '+r.reply:''); e.appendChild(t);
+  FP.fade=setTimeout(()=>{ e.style.opacity=0; }, 45000);
+};
+document.getElementById('fpBox').addEventListener('input', FP.filter);
+document.getElementById('fpBox').addEventListener('keydown', async ev=>{
+  if (ev.key!=='Enter') return; const box=ev.target, text=box.value.trim(); if(!text) return;
+  box.disabled=true; FP.status('sending ...');
+  try { const r=await fetch('api/say',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})}); if(!r.ok) throw new Error(r.status); box.value=''; FP.filter(); }
+  catch(e){ FP.status('could not send: '+e.message); setTimeout(()=>FP.status(''),4000); }
+  box.disabled=false; box.focus(); FP.status('');
+});
+FEED.connect();
+
+fit(); enter('idle'); ui();
+// URL control for checks: ?s=speaking&dark=1&layout=side
+const q = new URLSearchParams(location.search);
+if (q.get('dark')) { stage.classList.add('dark'); document.getElementById('dark').checked=true; }
+
+if (q.get('panel')!=='1') document.getElementById('panel').style.display='none';
+if (q.get('s')) { const o={state:q.get('s')}; if(q.get('layout')) o.layout=q.get('layout'); if(o.state==='timer') o.timer={remaining:+(q.get('rem')||75),total:90,t0:performance.now()}; allegra.set(o); }
+</script>
+</body>
+</html>

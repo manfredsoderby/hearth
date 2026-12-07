@@ -1,0 +1,107 @@
+"""Front page tests: a request's badge (local or Claude) from real pipeline events, the HTTP routes, art folder safety.
+Run: python tests/test_frontpage.py"""
+import asyncio
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "frontpage"))
+import frontpage as fp  # noqa: E402
+from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
+
+fails = 0
+
+
+def check(name, ok):
+    global fails
+    print(("ok  " if ok else "FAIL"), name)
+    fails += not ok
+
+
+# real events of a run on the hub, 7 Dec 2026 17:23 ("what time is it": handled locally)
+LOCAL = [
+    {"type": "run-start", "data": {"pipeline": "p"}, "timestamp": "2026-12-07T16:23:38.942456+00:00"},
+    {"type": "intent-start", "data": {"engine": "conversation.claude_conversation", "intent_input": "what time is it", "prefer_local_intents": True}, "timestamp": "2026-12-07T16:23:38.942533+00:00"},
+    {"type": "intent-end", "data": {"processed_locally": True, "intent_output": {"response": {"speech": {"plain": {"speech": "5:23 PM"}}}, "conversation_id": "C1"}}, "timestamp": "2026-12-07T16:23:38.950056+00:00"},
+    {"type": "run-end", "data": None, "timestamp": "2026-12-07T16:23:38.95+00:00"}]
+CLAUDE = [
+    {"type": "stt-end", "data": {"stt_output": {"text": "Is the living room air purifier on?"}}, "timestamp": "2026-12-07T16:30:00+00:00"},
+    {"type": "intent-start", "data": {"intent_input": "Is the living room air purifier on?"}, "timestamp": "2026-12-07T16:30:00.100+00:00"},
+    {"type": "intent-end", "data": {"processed_locally": False, "intent_output": {"response": {"speech": {"plain": {"speech": "Yes, it is on."}}}, "conversation_id": "C2"}}, "timestamp": "2026-12-07T16:30:06.600+00:00"}]
+
+a = fp.shape_run(LOCAL, "typed")
+check("local run: badge local", a and a["local"] is True)
+check("local run: reply and words", a["reply"] == "5:23 PM" and a["text"] == "what time is it")
+check("local run: ms from the timestamps", a["ms"] == 8)
+b = fp.shape_run(CLAUDE, "voice")
+check("claude run: badge claude", b and b["local"] is False)
+check("claude run: words come from speech-to-text", b["text"] == "Is the living room air purifier on?")
+check("claude run: 6.5 s", b["ms"] == 6500)
+check("capture run (no intent-end) gives nothing", fp.shape_run(CLAUDE[:2], "voice") is None)
+check("conversation id kept", b["conversation_id"] == "C2")
+
+
+class FakeHub:
+    def __init__(self):
+        self.calls = []
+
+    async def command(self, ctype, handler=None, **fields):
+        self.calls.append((ctype, fields))
+        if ctype == "assist_pipeline/pipeline/list":
+            return {"preferred_pipeline": "pp"}
+        if ctype == "assist_pipeline/run":
+            for e in LOCAL:
+                await handler(e)
+            return None
+        return None
+
+
+async def main():
+    img = Path(tempfile.mkdtemp()) / "img"
+    img.mkdir()
+    (img / "idle.webp").write_bytes(b"RIFFxxxx")
+    (Path(img).parent / "secret.txt").write_text("no")
+    hub = FakeHub()
+    front = fp.Front(hub, "assist_satellite.s", ["light.a", "light.b"], "switch.m", ["input_boolean.alarm_ringing"], img)
+    front.states = {"light.a": {"state": "off", "name": "A lamp"}}
+    async with TestClient(TestServer(fp.make_app(front))) as c:
+        r = await c.get("/")
+        check("page served", r.status == 200 and "fpBox" in await r.text())
+        r = await c.get("/img/idle.webp")
+        check("art served", r.status == 200)
+        r = await c.get("/img/..%2Fsecret.txt")
+        check("path outside the art folder refused", r.status in (403, 404))
+        r = await c.get("/img/missing.webp")
+        check("missing art is 404", r.status == 404)
+        r = await c.get("/api/state")
+        check("state lists lights", (await r.json())["lights"] == ["light.a", "light.b"])
+        r = await c.post("/api/say", json={"text": "what time is it"})
+        j = await r.json()
+        check("say returns the badge data", r.status == 200 and j["local"] is True and j["reply"] == "5:23 PM")
+        check("say used the preferred pipeline at the intent stage only", any(k == "assist_pipeline/run" and f["pipeline"] == "pp" and f["start_stage"] == "intent" and f["end_stage"] == "intent" for k, f in hub.calls))
+        r = await c.post("/api/say", json={"text": "  "})
+        check("empty text refused", r.status == 400)
+        r = await c.post("/api/light", json={"entity": "light.hidden", "action": "toggle"})
+        check("unlisted light refused", r.status == 403)
+        r = await c.post("/api/light", json={"entity": "light.a", "action": "explode"})
+        check("bad action refused", r.status == 400)
+        r = await c.post("/api/light", json={"entity": "light.a", "action": "toggle"})
+        check("listed light accepted", r.status == 200 and ("call_service", {"domain": "light", "service": "toggle", "service_data": {"entity_id": "light.a"}}) in hub.calls)
+        # a second typed request continues the conversation
+        await c.post("/api/say", json={"text": "and again"})
+        check("typed follow-up keeps the conversation id", any(f.get("conversation_id") == "C1" for k, f in hub.calls if k == "assist_pipeline/run"))
+    # state events: voice run is read when the satellite starts speaking
+    got = []
+    q = asyncio.Queue()
+    front.listeners.add(q)
+    await front.on_event({"data": {"entity_id": "light.a", "new_state": {"state": "on", "attributes": {"friendly_name": "A lamp"}}}})
+    kind, data = q.get_nowait()
+    check("light change pushed to listeners", kind == "state" and data["state"] == "on")
+    await front.on_event({"data": {"entity_id": "sensor.unrelated", "new_state": {"state": "1", "attributes": {}}}})
+    check("unlisted entity ignored", q.empty())
+
+
+asyncio.run(main())
+print(f"\n{'all frontpage tests pass' if not fails else f'{fails} failed'}")
+sys.exit(1 if fails else 0)

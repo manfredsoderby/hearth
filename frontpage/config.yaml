@@ -1,0 +1,33 @@
+name: Front page
+version: "0.1.0"
+slug: frontpage
+description: "Allegra's page inside Home Assistant: her state, a box to type to her, and a badge that shows whether a request was handled locally or by Claude. Needs the Home Assistant login."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:flower
+panel_title: Allegra
+panel_admin: true
+# Talks to Home Assistant for the page; the page itself never gets a token.
+homeassistant_api: true
+map:
+  - share:ro
+options:
+  satellite: assist_satellite.home_assistant_voice_0ad65f_assist_satellite
+  lights:
+    - light.bedroom_ceiling_lamp
+    - light.main_room_ceiling_lamps
+    - light.wiz_tunable_white_482464
+    - light.wiz_tunable_white_3c46c2
+    - light.corridor
+  log_level: info
+schema:
+  satellite: str
+  lights:
+    - str
+  log_level: list(debug|info|warning)
