@@ -261,7 +261,7 @@ function env(t){ // fake speech loudness: phrases with ~4 Hz syllables and pause
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now-last)/1000); last = now;
-  acc += dt; if (acc < 1/30) return; const step = acc; acc = 0;       // cap at 30 fps
+  acc += dt; if (acc < ((st.state==='idle'||st.state==='sleep') ? 1/12 : 1/24)) return; const step = acc; acc = 0;   // 12 fps at rest, 24 when active (M: 12-20 fps is enough)
   frames++; if (now-fpsT>1000){ fps = frames; frames=0; fpsT=now; document.getElementById('hud').textContent = `fps ${fps}\nstate ${st.state}\nlevel ${st.level.toFixed(2)}\nparticles ${P.length}`; }
   const t = now/1000, spec = SPEC[st.state];
 

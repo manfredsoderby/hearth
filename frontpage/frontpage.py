@@ -134,14 +134,18 @@ class Front:
 
     # -- Home Assistant side --------------------------------------------------
     async def on_event(self, event):
-        d = event.get("data") or {}
-        eid, new = d.get("entity_id"), d.get("new_state")
+        """A change of one watched entity (Home Assistant filters; a state trigger's event)."""
+        trig = (event.get("variables") or {}).get("trigger") or {}
+        new = trig.get("to_state")
+        eid = (new or {}).get("entity_id") or trig.get("entity_id")
         if eid not in self.watch or not new:
             return
         old = self.states.get(eid, {}).get("state")
         self.states[eid] = {"state": new["state"], "name": (new.get("attributes") or {}).get("friendly_name", eid)}
         self.push("state", {"entity": eid, **self.states[eid]})
-        if eid == self.satellite and new["state"] == "responding" and old != "responding":
+        # an answer to a request always follows "processing"; announcements (an alarm ringing) do not
+        alarm = self.states.get("input_boolean.alarm_ringing", {}).get("state") == "on"
+        if eid == self.satellite and new["state"] == "responding" and old == "processing" and not alarm:
             asyncio.create_task(self.voice_run())
 
     async def preferred_pipeline(self):
@@ -203,7 +207,7 @@ class Front:
         res = await self.hub.command("get_states")
         self.states = {s["entity_id"]: {"state": s["state"], "name": (s.get("attributes") or {}).get("friendly_name", s["entity_id"])}
                        for s in res if s["entity_id"] in self.watch}
-        await self.hub.command("subscribe_events", handler=self.on_event, event_type="state_changed")
+        await self.hub.command("subscribe_trigger", handler=self.on_event, trigger={"platform": "state", "entity_id": sorted(self.watch)})
         log.info("Connected; %d entities watched", len(self.states))
         self.push("hello", self.snapshot())
         await self.hub.wait_closed()

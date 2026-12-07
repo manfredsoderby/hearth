@@ -95,11 +95,25 @@ async def main():
     got = []
     q = asyncio.Queue()
     front.listeners.add(q)
-    await front.on_event({"data": {"entity_id": "light.a", "new_state": {"state": "on", "attributes": {"friendly_name": "A lamp"}}}})
+    await front.on_event({"variables": {"trigger": {"entity_id": "light.a", "to_state": {"entity_id": "light.a", "state": "on", "attributes": {"friendly_name": "A lamp"}}}}})
     kind, data = q.get_nowait()
     check("light change pushed to listeners", kind == "state" and data["state"] == "on")
-    await front.on_event({"data": {"entity_id": "sensor.unrelated", "new_state": {"state": "1", "attributes": {}}}})
+    await front.on_event({"variables": {"trigger": {"entity_id": "sensor.unrelated", "to_state": {"entity_id": "sensor.unrelated", "state": "1", "attributes": {}}}}})
     check("unlisted entity ignored", q.empty())
+    # voice run is read only for an answer (processing -> responding), not for announcements or while an alarm rings
+    calls = []
+    front.voice_run = lambda: calls.append(1) or asyncio.sleep(0)
+    sat = lambda st: {"variables": {"trigger": {"entity_id": "assist_satellite.s", "to_state": {"entity_id": "assist_satellite.s", "state": st, "attributes": {}}}}}
+    front.states["assist_satellite.s"] = {"state": "processing", "name": "s"}
+    await front.on_event(sat("responding")); await asyncio.sleep(0)
+    check("answer: voice run read once", len(calls) == 1)
+    front.states["assist_satellite.s"] = {"state": "idle", "name": "s"}
+    await front.on_event(sat("responding")); await asyncio.sleep(0)
+    check("announcement (idle -> responding): no read", len(calls) == 1)
+    front.states["assist_satellite.s"] = {"state": "processing", "name": "s"}
+    front.states["input_boolean.alarm_ringing"] = {"state": "on", "name": "a"}
+    await front.on_event(sat("responding")); await asyncio.sleep(0)
+    check("alarm ringing: no read", len(calls) == 1)
 
 
 asyncio.run(main())
