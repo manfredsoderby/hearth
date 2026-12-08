@@ -279,7 +279,7 @@ def resolve_folder(setting: str) -> str:
 
 
 def make_app(out_dir: Path) -> web.Application:
-    """Read-only page for Home Assistant's ingress: which days exist, and one day's lines as JSON Lines."""
+    """Page for Home Assistant's ingress (admin login): which days exist, one day's lines as JSON Lines, and DELETE of one day."""
     def days() -> list[dict]:
         rows = []
         for p in sorted(out_dir.glob("requests-*.jsonl")):
@@ -305,8 +305,19 @@ def make_app(out_dir: Path) -> web.Application:
             raise web.HTTPNotFound(text="no such day")
         return web.Response(body=path.read_bytes(), content_type="text/plain", charset="utf-8")
 
+    async def api_forget(request):
+        """Delete one day's file (M's request: a person can always remove what was recorded). Ingress is admin-only."""
+        day = request.match_info["day"]
+        path = out_dir / f"requests-{day}.jsonl"
+        if not DAY.match(day) or not path.exists():
+            raise web.HTTPNotFound(text="no such day")
+        path.unlink()
+        log.info("Deleted the file for %s on request", day)
+        return web.json_response({"deleted": day})
+
     app = web.Application()
-    app.add_routes([web.get("/", index), web.get("/api/days", api_days), web.get("/api/day/{day}", api_day)])
+    app.add_routes([web.get("/", index), web.get("/api/days", api_days), web.get("/api/day/{day}", api_day),
+                    web.delete("/api/day/{day}", api_forget)])
     return app
 
 
