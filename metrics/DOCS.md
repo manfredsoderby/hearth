@@ -20,11 +20,21 @@ A copy is always kept in the app's own folder, so nothing is lost while the shar
 ## It changes nothing
 HTTP requests are GET only, and only read commands are sent to Home Assistant (the Assist pipeline list and its debug runs, the log, and the device, entity and area lists). Anything else is refused in the code before it is sent. The Supervisor access uses the lowest role, which can only read.
 
-## Writing to a computer on the network
-1. **Settings → System → Storage → Add network storage.** Name it (e.g. `mac`), choose usage **Share**, and point it at the shared folder.
-2. Set **folder** on the Configuration tab to `<name>/metrics` (e.g. `mac/metrics`).
+## Where it is kept
+Everything stays on the hub (since 0.3.0): the app's own folder is the source, and a copy goes to `/share/metrics-hub` (reachable through the hub's Samba `share`). Nothing is written to the Mac, so a sleeping Mac cannot stall the app or leave gaps. A `folder` setting that points into the Mac share (`macshare/...`, the old default) is read as `metrics-hub`.
 
-Without a network folder, the report goes to the hub's own `/share/metrics`.
+## For other software (0.3.0)
+
+The app serves the latest data read-only on port 8099 inside the hub (no network port is opened to the home network):
+
+| Address | Content |
+|---|---|
+| `http://2cc80adb-metrics:8099/report.json` | the latest snapshot and 24-hour figures |
+| `http://2cc80adb-metrics:8099/runs.jsonl` | one line per Assist run |
+| `http://2cc80adb-metrics:8099/hardware-YYYY-MM-DD.csv` | hub hardware, one line a minute |
+| `http://2cc80adb-metrics:8099/` | list of files |
+
+The same page opens from the app's page in Home Assistant (login needed).
 
 ## Options
 | Option | Default | Meaning |

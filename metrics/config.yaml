@@ -1,23 +1,27 @@
 name: Metrics
-version: "0.2.1"
+version: "0.3.0"
 slug: metrics
-description: "Read-only metrics for the home: Assist timings, errors, devices, apps and versions, written to a shared folder. Changes nothing."
+description: "Read-only metrics for the home: Assist timings, errors, devices, apps and versions, kept on the hub and served read-only to other software. Changes nothing."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
 init: false
 startup: application
 boot: auto
+# Read-only page and API (report.json, runs.jsonl, hardware CSVs) for Home Assistant and for other apps on the hub; no network port.
+ingress: true
+ingress_port: 8099
+panel_admin: true
 # Read access to Home Assistant (states, Assist debug runs, the log) with the app's own token.
 homeassistant_api: true
 # Supervisor info calls only (versions, apps); the default role cannot change anything.
 hassio_api: true
 hassio_role: default
-# The report is written under /share, where a network folder (e.g. on the Mac) can be mounted.
+# A copy of the files is written under /share (hub disk) so they can be fetched with the hub's Samba share.
 map:
   - share:rw
 options:
-  folder: metrics
+  folder: metrics-hub
   interval_seconds: 60
   keep_days: 30
   log_level: info

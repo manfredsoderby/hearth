@@ -16,12 +16,14 @@ import asyncio
 import json
 import logging
 import os
+import re
 import statistics
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import aiohttp
+from aiohttp import web
 
 log = logging.getLogger("metrics")
 
@@ -559,11 +561,57 @@ async def run(reporter: Reporter, interval: int):
         await asyncio.sleep(max(5, interval - (time.monotonic() - started)))
 
 
+HUB_FOLDER = "metrics-hub"
+FILE_DAY = re.compile(r"^hardware-\d{4}-\d{2}-\d{2}\.csv$")
+
+
+def resolve_folder(setting: str) -> str:
+    """Folder under /share. A setting inside the Mac share (macshare/...) is the old default: use the hub folder."""
+    name = (setting or "").strip().strip("/")
+    if not name or name.split("/")[0] == "macshare":
+        return HUB_FOLDER
+    return name
+
+
+def make_app(data_dir: Path) -> web.Application:
+    """Read-only HTTP view of the latest data, for other software on the hub (http://<app host>:8099/...)
+    and for Home Assistant's ingress page: report.json, runs.jsonl, hardware-YYYY-MM-DD.csv, and a list."""
+    def read(name: str) -> web.Response:
+        path = data_dir / name
+        if not path.is_file():
+            raise web.HTTPNotFound(text="not written yet")
+        return web.Response(body=path.read_bytes(), content_type="application/json" if name.endswith(".json") else "text/plain",
+                            charset="utf-8")
+
+    async def index(request):
+        files = ["report.json", "runs.jsonl"] + sorted(p.name for p in data_dir.glob("hardware-*.csv") if FILE_DAY.match(p.name))
+        return web.Response(text="Metrics (read-only, kept on the hub)\n" + "".join(f"{n}\n" for n in files))
+
+    async def report(request):
+        return read("report.json")
+
+    async def runs(request):
+        return read("runs.jsonl")
+
+    async def hardware(request):
+        name = request.match_info["name"]
+        if not FILE_DAY.match(name):
+            raise web.HTTPNotFound(text="no such file")
+        return read(name)
+
+    app = web.Application()
+    app.add_routes([web.get("/", index), web.get("/report.json", report), web.get("/runs.jsonl", runs),
+                    web.get("/{name}", hardware)])
+    return app
+
+
 async def amain():
     token = os.environ.get("SUPERVISOR_TOKEN", "")
-    folder = (os.environ.get("REPORT_FOLDER") or "metrics").strip().strip("/")
-    out_dir = Path(os.environ.get("SHARE_ROOT", "/share")) / folder
+    out_dir = Path(os.environ.get("SHARE_ROOT", "/share")) / resolve_folder(os.environ.get("REPORT_FOLDER", HUB_FOLDER))
     data_dir = Path(os.environ.get("DATA_DIR", "/data"))
+    runner = web.AppRunner(make_app(data_dir))
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("INGRESS_PORT", "8099"))).start()
     interval = int(os.environ.get("REPORT_INTERVAL") or 60)
     keep_days = int(os.environ.get("REPORT_KEEP_DAYS") or 30)
     async with aiohttp.ClientSession() as session:
@@ -573,7 +621,6 @@ async def amain():
                   os.environ.get("SUPERVISOR_URL", "http://supervisor"))
         log.info("Writing metrics to %s every %d s (read-only)", out_dir, interval)
         reporter = Reporter(hub, out_dir, data_dir, keep_days)
-        reporter.check_folder(Path(os.environ.get("SHARE_ROOT", "/share")))
         await run(reporter, interval)
 
 
