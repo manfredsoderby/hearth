@@ -8,6 +8,7 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   POST api/fan      on, off or a preset for the listed air purifier
   GET  api/lists    the items of the listed to-do lists (shopping, reminders, notes, alarms), read when the page asks
   GET  api/forecast the daily forecast of the listed weather entity, read when the page asks (no timer)
+  GET/PUT api/buttons  the logged-in person's own buttons on the canvas (kept on the hub per Home Assistant user)
 Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
 Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
 """
@@ -129,12 +130,45 @@ def shape_state(s):
             "attrs": {k: a[k] for k in ATTR_KEEP if k in a}}
 
 
+BUTTON_RE = re.compile(r"^(light|fan|list|weather|news|ask):[A-Za-z0-9_.' ?!,-]{0,120}$")
+
+
+class Buttons:
+    """Each person's canvas buttons, keyed by the Home Assistant user id that ingress sends (X-Remote-User-Id)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        try:
+            self.data = json.loads(self.path.read_text())
+        except Exception:
+            self.data = {}
+
+    def get(self, user):
+        return list(self.data.get(user, []))
+
+    def put(self, user, items):
+        if not isinstance(items, list) or len(items) > 40:
+            raise ValueError("at most 40 buttons")
+        clean = []
+        for i in items:
+            if not isinstance(i, str) or not BUTTON_RE.match(i):
+                raise ValueError("bad button")
+            if i not in clean:
+                clean.append(i)
+        self.data[user] = clean
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data))
+        tmp.replace(self.path)
+        return clean
+
+
 class Front:
-    def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=()):
+    def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=(), buttons=None):
         self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
         self.fan, self.weather, self.sensors, self.lists = fan, weather, list(sensors), list(lists)
         self.watch = {satellite, mute, *self.lights, *extra, *self.sensors, *self.lists, *(x for x in (fan, weather) if x)}
         self.forecast_cache = (None, 0.0)
+        self.buttons = buttons or Buttons("/data/buttons.json")
         self.states = {}
         self.listeners = set()
         self.last_run_id = None
@@ -342,6 +376,22 @@ def make_app(front):
             raise web.HTTPBadRequest(text="action")
         await front.fan_action(body["action"], body.get("preset"))
         return web.json_response({"ok": True})
+
+    def user_of(request):
+        return request.headers.get("X-Remote-User-Id") or "default"
+
+    @routes.get("/api/buttons")
+    async def buttons_get(request):
+        return web.json_response({"buttons": front.buttons.get(user_of(request)),
+                                  "name": request.headers.get("X-Remote-User-Display-Name") or ""}, headers=no_cache)
+
+    @routes.put("/api/buttons")
+    async def buttons_put(request):
+        body = await request.json()
+        try:
+            return web.json_response({"buttons": front.buttons.put(user_of(request), body.get("buttons"))})
+        except ValueError as e:
+            raise web.HTTPBadRequest(text=str(e))
 
     @routes.get("/api/lists")
     async def lists(_):

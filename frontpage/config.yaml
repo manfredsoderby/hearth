@@ -1,7 +1,7 @@
 name: Front page
-version: "0.2.0"
+version: "0.3.0"
 slug: frontpage
-description: "Allegra's controller page inside Home Assistant, built for a phone first: a box to type to her, weather, news, alarms, lists, air purifier and lights, with a badge that shows whether a request was handled locally or by Claude. Needs the Home Assistant login."
+description: "Allegra's controller page inside Home Assistant: one search bar that finds every control, list and tool, and a blank canvas where each person adds their own buttons. Needs the Home Assistant login."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64

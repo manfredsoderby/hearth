@@ -6,239 +6,287 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <style>
-  /* Phone first. Text is sized in px/rem, never in units of the screen height (0.1.x was unreadable on a phone). */
+  /* 0.3: one search bar that finds everything + a blank canvas for each person's own buttons. Nothing else at rest. */
   :root { --paper:#fbf8f1; --card:#fffdf8; --line:#e4dccb; --ink:#2b2a26; --soft:#6f6a5c; --gold:#f1c24b; --gold-ink:#4a3a08;
-          --leaf:#cfe6d4; --leaf-ink:#2f4a38; --warn:#f6d9c8; --warn-ink:#6a2d12; --r:16px; }
+          --leaf:#cfe6d4; --leaf-ink:#2f4a38; --r:18px; --shadow:0 6px 24px rgba(40,30,10,.10); }
   @media (prefers-color-scheme: dark) {
-    :root { --paper:#1f1d2b; --card:#2a2540; --line:#3e3a52; --ink:#f3eee4; --soft:#b9b2c4; --leaf:#2f4a38; --leaf-ink:#cfe6d4; --warn:#5a2f1e; --warn-ink:#f6d9c8; }
+    :root { --paper:#1f1d2b; --card:#2a2540; --line:#3e3a52; --ink:#f3eee4; --soft:#b9b2c4; --leaf:#2f4a38; --leaf-ink:#cfe6d4; --shadow:0 6px 24px rgba(0,0,0,.35); }
   }
   * { box-sizing:border-box; }
   html { font-size:17px; -webkit-text-size-adjust:100%; }
-  body { margin:0; background:var(--paper); color:var(--ink); font-family:Inter, system-ui, -apple-system, "Segoe UI", sans-serif; line-height:1.4;
-         padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px); }
+  html, body { margin:0; min-height:100%; background:var(--paper); color:var(--ink); font-family:Inter, system-ui, -apple-system, "Segoe UI", sans-serif; line-height:1.4; }
   button, input { font:inherit; color:inherit; }
-  .wrap { max-width:1100px; margin:0 auto; padding:12px 14px; }
+  #bg { position:fixed; right:-6vw; bottom:0; height:62vh; opacity:.16; pointer-events:none; display:none; }
+  #bg.on { display:block; }
+  .wrap { position:relative; max-width:720px; margin:0 auto; padding: calc(env(safe-area-inset-top) + 9vh) 16px calc(env(safe-area-inset-bottom) + 24px); }
 
-  header { display:flex; align-items:center; gap:10px; }
-  header h1 { margin:0; font:600 1.45rem/1.1 Fraunces, Georgia, serif; flex:1; }
-  #state { font-size:.85rem; color:var(--soft); display:flex; align-items:center; gap:6px; }
-  #dot { width:10px; height:10px; border-radius:50%; background:#bbb; }
-  #dot.ok { background:#6aa57a; } #dot.busy { background:var(--gold); }
+  #state { position:fixed; top:calc(env(safe-area-inset-top) + 10px); right:14px; font-size:.78rem; color:var(--soft); display:flex; gap:6px; align-items:center; }
+  #dot { width:8px; height:8px; border-radius:50%; background:#bbb; } #dot.ok { background:#6aa57a; } #dot.busy { background:var(--gold); }
 
-  /* reserved room for the artwork: fixed proportions, so the art drops in later without moving anything */
-  #art { margin:12px 0; height:min(24vh, 300px); border-radius:var(--r); border:1.5px dashed var(--line); display:flex; align-items:center; justify-content:center;
-         overflow:hidden; position:relative; background:var(--card); }
-  #art img { height:100%; width:auto; object-fit:contain; display:none; }
-  #art.has img { display:block; } #art.has { border-style:solid; border-color:transparent; background:transparent; }
-  #art .ph { color:var(--soft); font-size:.85rem; text-align:center; padding:0 20px; }
-  #art.has .ph { display:none; }
+  /* the search bar */
+  #search { position:relative; z-index:3; }
+  #q { width:100%; font-size:1.1rem; padding:16px 20px; border-radius:999px; border:1.5px solid var(--line); background:var(--card); outline:none; box-shadow:var(--shadow); -webkit-appearance:none; appearance:none; }
+  #q:focus { border-color:var(--gold); }
+  #results { position:absolute; left:0; right:0; top:calc(100% + 8px); background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow);
+             max-height:62vh; overflow:auto; display:none; padding:6px; }
+  #results.on { display:block; }
+  .res { display:flex; align-items:center; gap:10px; padding:12px 12px; border-radius:12px; cursor:pointer; }
+  .res:hover, .res.sel { background:var(--paper); }
+  .res .n { flex:1; min-width:0; } .res .n small { display:block; color:var(--soft); font-size:.8rem; }
+  .res .k { font-size:.72rem; color:var(--soft); text-transform:uppercase; letter-spacing:.06em; }
+  .res.ask .n { font-weight:600; }
+  .add { flex:none; width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:transparent; font-size:1.2rem; line-height:1; }
+  .add.on { background:var(--leaf); color:var(--leaf-ink); border-color:transparent; }
 
-  /* ask Allegra */
-  #ask { display:flex; gap:8px; }
-  #fpBox { flex:1; min-width:0; font-size:1.05rem; padding:14px 16px; border-radius:var(--r); border:1.5px solid var(--line); background:var(--card); outline:none; }
-  #fpBox:focus { border-color:var(--gold); }
-  #send { padding:0 18px; border-radius:var(--r); border:0; background:var(--gold); color:var(--gold-ink); font-weight:600; min-width:64px; }
-  #send:disabled { opacity:.5; }
-  #chips { display:flex; gap:8px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
-  #chips button { flex:none; padding:9px 13px; border-radius:999px; border:1px solid var(--line); background:var(--card); font-size:.9rem; white-space:nowrap; }
-  #talk { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
-  .turn { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:10px 12px; }
-  .turn .q { color:var(--soft); font-size:.88rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .turn .a { margin-top:4px; font-size:1rem; }
-  .badge { font-size:.68rem; font-weight:700; letter-spacing:.05em; padding:2px 7px; border-radius:6px; text-transform:uppercase; }
+  /* the canvas */
+  #canvas { margin-top:28px; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
+  .btn { position:relative; min-height:78px; padding:14px; border-radius:var(--r); border:1px solid var(--line); background:var(--card); text-align:left; display:flex; flex-direction:column; justify-content:space-between; gap:6px; cursor:pointer; }
+  .btn small { color:var(--soft); font-size:.8rem; }
+  .btn.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); } .btn.on small { color:var(--gold-ink); opacity:.8; }
+  .btn.dead { opacity:.5; }
+  .btn .x { position:absolute; top:-8px; right:-8px; width:28px; height:28px; border-radius:50%; border:0; background:var(--ink); color:var(--paper); display:none; font-size:.9rem; }
+  .editing .btn .x { display:block; }
+  .editing .btn { animation:wig .25s ease-in-out infinite alternate; }
+  @keyframes wig { from { transform:rotate(-.6deg); } to { transform:rotate(.6deg); } }
+  #empty { margin-top:28px; color:var(--soft); text-align:center; font-size:.92rem; display:none; }
+  #edit { display:none; margin:22px auto 0; background:none; border:0; color:var(--soft); font-size:.85rem; text-decoration:underline; }
+
+  /* answer card: fades after 30 s unless pinned */
+  #answer { margin-top:16px; background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:12px 14px; box-shadow:var(--shadow); display:none; transition:opacity .8s; }
+  #answer.on { display:block; }
+  #answer .q { color:var(--soft); font-size:.85rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #answer .a { margin-top:4px; }
+  #answer .row { display:flex; justify-content:flex-end; gap:12px; margin-top:6px; }
+  #answer .row button { background:none; border:0; color:var(--soft); font-size:.82rem; text-decoration:underline; }
+  .badge { font-size:.66rem; font-weight:700; letter-spacing:.05em; padding:2px 7px; border-radius:6px; text-transform:uppercase; }
   .badge.local { background:var(--leaf); color:var(--leaf-ink); } .badge.claude { background:var(--gold); color:var(--gold-ink); } .badge.unk { background:var(--line); }
 
-  /* cards */
-  #cards { margin-top:14px; display:grid; grid-template-columns:1fr; gap:12px; }
-  @media (min-width:720px) { #art { height:min(36vh, 340px); } #cards { grid-template-columns:1fr 1fr; } }
-  @media (min-width:1050px) { #cards { grid-template-columns:1fr 1fr 1fr; } }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:14px; }
-  .card h2 { margin:0 0 8px; font-size:.78rem; letter-spacing:.09em; text-transform:uppercase; color:var(--soft); display:flex; justify-content:space-between; align-items:center; }
-  .card h2 small { letter-spacing:0; text-transform:none; font-weight:400; }
-  .big { font:600 2rem/1 Fraunces, Georgia, serif; }
+  /* detail sheet (a list, the weather, the news, the purifier) */
+  #shade { position:fixed; inset:0; background:rgba(0,0,0,.28); display:none; z-index:8; }
+  #sheet { position:fixed; left:0; right:0; bottom:0; max-height:80vh; overflow:auto; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px calc(env(safe-area-inset-bottom) + 22px);
+           transform:translateY(100%); transition:transform .25s; z-index:9; max-width:720px; margin:0 auto; }
+  #sheet.on { transform:none; } #shade.on { display:block; }
+  #sheet h2 { margin:0 0 12px; font:600 1.3rem/1.2 Fraunces, Georgia, serif; display:flex; justify-content:space-between; align-items:center; }
+  #sheet h2 button { background:none; border:0; font-size:1.4rem; color:var(--soft); }
+  #sheet ul { list-style:none; margin:0; padding:0; } #sheet li { padding:10px 0; border-top:1px solid var(--line); } #sheet li:first-child { border-top:0; }
+  #sheet li.done { color:var(--soft); text-decoration:line-through; }
   .muted { color:var(--soft); font-size:.9rem; }
-  .days { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:12px; text-align:center; font-size:.85rem; }
-  .days b { display:block; font-weight:600; }
-  ul.items { list-style:none; margin:0; padding:0; }
-  ul.items li { padding:8px 0; border-top:1px solid var(--line); }
-  ul.items li:first-child { border-top:0; }
-  ul.items li.done { color:var(--soft); text-decoration:line-through; }
-  .news p { margin:0 0 10px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; }
-  .tog { min-height:48px; padding:10px 16px; border-radius:12px; border:1px solid var(--line); background:var(--paper); font-weight:500; flex:1 1 auto; text-align:left; }
-  .tog.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
-  .tog:disabled { opacity:.45; }
-  details.card summary { cursor:pointer; list-style:none; }
-  details.card summary::-webkit-details-marker { display:none; }
-  details.card summary h2 { margin:0; }
-  details.card[open] summary h2 { margin-bottom:8px; }
-  #status { font-size:.85rem; color:var(--soft); min-height:1.2em; margin-top:6px; }
-  footer { margin-top:18px; color:var(--soft); font-size:.78rem; text-align:center; }
+  .big { font:600 2.2rem/1 Fraunces, Georgia, serif; }
+  .days { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:14px; text-align:center; font-size:.85rem; } .days b { display:block; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .chip { min-height:46px; padding:10px 16px; border-radius:12px; border:1px solid var(--line); background:var(--paper); }
+  .chip.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
+  #sheet p { margin:0 0 12px; }
 </style>
 </head>
 <body>
+<img id="bg" alt="">
+<div id="state"><span id="dot"></span><span id="stateWord">connecting</span></div>
 <div class="wrap">
-  <header>
-    <h1 id="hello">Allegra</h1>
-    <div id="state"><span id="dot"></span><span id="stateWord">connecting</span></div>
-  </header>
-
-  <div id="art"><img id="artImg" alt="Allegra"><div class="ph">Room for Allegra's artwork</div></div>
-
-  <form id="ask" autocomplete="off">
-    <input id="fpBox" type="text" placeholder="Ask Allegra or tell her what to do" enterkeyhint="send" aria-label="Ask Allegra">
-    <button id="send" type="submit">Send</button>
-  </form>
-  <div id="chips"></div>
-  <div id="status"></div>
-  <div id="talk"></div>
-
-  <div id="cards">
-    <section class="card" id="cWeather"><h2>Weather <small id="wSrc"></small></h2><div id="wNow" class="muted">—</div><div class="days" id="wDays"></div></section>
-    <section class="card" id="cAlarms"><h2>Alarms and timers <small id="aCount"></small></h2><ul class="items" id="aList"><li class="muted">—</li></ul></section>
-    <section class="card news" id="cNews"><h2>News <small id="nAge"></small></h2><div id="nBody" class="muted">—</div></section>
-    <section class="card" id="cAir"><h2>Air purifier <small id="airNow"></small></h2><div class="row" id="airBtns"></div><div class="muted" id="airInfo" style="margin-top:8px"></div></section>
-    <section class="card" id="cShop"><h2>Shopping list <small id="sCount"></small></h2><ul class="items" id="sList"><li class="muted">—</li></ul></section>
-    <section class="card" id="cRem"><h2>Reminders <small id="rCount"></small></h2><ul class="items" id="rList"><li class="muted">—</li></ul></section>
-    <section class="card" id="cNotes"><h2>Notes (wanted features) <small id="fCount"></small></h2><ul class="items" id="fList"><li class="muted">—</li></ul></section>
-    <details class="card" id="cLights"><summary><h2>Lights <small>tap to open</small></h2></summary><div class="row" id="lightBtns"></div></details>
+  <div id="search">
+    <input id="q" type="search" autocomplete="off" placeholder="Search, or ask Allegra" enterkeyhint="go" aria-label="Search or ask Allegra">
+    <div id="results" role="listbox"></div>
   </div>
-  <footer>Lists change by voice or by typing to Allegra ("add milk to the shopping list"). LOCAL = handled on the hub, no cost. CLAUDE = sent to Claude.</footer>
+  <div id="answer"></div>
+  <div id="canvas"></div>
+  <div id="empty">Your canvas is empty. Search for something and tap <b>+</b> to put a button here.</div>
+  <button id="edit" type="button">Edit buttons</button>
 </div>
+<div id="shade"></div>
+<div id="sheet" role="dialog"></div>
 
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const S = { states:{}, lights:[], fan:null, weather:null, lists:[], satellite:null, mute:null, talk:[] };
-const LIST_UI = { 'todo.alarms':['aList','aCount'], 'todo.reminders':['rList','rCount'], 'todo.shopping_list':['sList','sCount'], 'todo.wanted_features':['fList','fCount'] };
-const CHIPS = ["What's the weather tomorrow?", "What's the news?", "What alarms do I have?", "Are there any crisis notices?", "What time is it?", "What's on the shopping list?"];
-const COND = { 'clear-night':'clear', 'sunny':'sunny', 'partlycloudy':'partly cloudy', 'cloudy':'cloudy', 'rainy':'rain', 'pouring':'heavy rain', 'snowy':'snow', 'snowy-rainy':'sleet', 'fog':'fog', 'windy':'windy', 'lightning':'thunder', 'lightning-rainy':'thunder and rain', 'hail':'hail', 'exceptional':'unusual' };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const post = (url, body, method='POST') => fetch(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+const S = { states:{}, lights:[], fan:null, weather:null, lists:[], satellite:null, mute:null, buttons:[], editing:false, pinned:false };
 const st = id => S.states[id] || {};
-const post = (url, body) => fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
-const say = t => { $('status').textContent = t; if (t) setTimeout(()=>{ if ($('status').textContent===t) $('status').textContent=''; }, 5000); };
+const COND = { 'clear-night':'clear', sunny:'sunny', partlycloudy:'partly cloudy', cloudy:'cloudy', rainy:'rain', pouring:'heavy rain', snowy:'snow', 'snowy-rainy':'sleet', fog:'fog', windy:'windy', lightning:'thunder', 'lightning-rainy':'thunder and rain', hail:'hail', exceptional:'unusual' };
+const LIST_WORDS = { 'todo.shopping_list':'groceries shop buy food', 'todo.reminders':'remind', 'todo.wanted_features':'notes note features bugs ideas', 'todo.alarms':'alarm timer wake clock' };
+const split = key => { const i = key.indexOf(':'); return [key.slice(0,i), key.slice(i+1)]; };
 
-function greet(){ const h=new Date().getHours(); $('hello').textContent = h<5?'Good night':h<10?'Good morning':h<17?'Good afternoon':'Good evening'; }
+/* ---------- everything that can be searched: one catalogue, same names Allegra uses ---------- */
+function catalogue(){
+  const out = [];
+  for (const id of S.lights){ const l = st(id); out.push({key:'light:'+id, kind:'Light', name:l.name||id, words:'light lamp'}); }
+  if (S.fan) out.push({key:'fan:'+S.fan, kind:'Device', name:st(S.fan).name||'Air purifier', words:'air purifier fan filter pm'});
+  for (const id of S.lists) out.push({key:'list:'+id, kind:'List', name:st(id).name||id, words:'list '+(LIST_WORDS[id]||'')});
+  if (S.weather) out.push({key:'weather:'+S.weather, kind:'Info', name:'Weather', words:'forecast temperature snow rain smhi'});
+  if (st('sensor.allegra_news').state) out.push({key:'news:sensor.allegra_news', kind:'Info', name:'News', words:'sweden svt dn svd krisinformation police polisen headlines'});
+  return out.map(c => Object.assign(c, {hint:hintOf(c.key)}));
+}
+function hintOf(key){
+  const [t, id] = split(key);
+  if (t==='light' || t==='fan'){ const s = st(id).state; return !s||s==='unavailable' ? 'not reachable' : s; }
+  if (t==='list'){ const n = +st(id).state; return isFinite(n) ? (n ? n+' open' : 'empty') : ''; }
+  if (t==='weather'){ const w = st(id); return w.state ? `${w.attrs&&w.attrs.temperature!=null?Math.round(w.attrs.temperature)+'°, ':''}${COND[w.state]||w.state}` : ''; }
+  if (t==='news') return 'Swedish news, crisis notices, police';
+  if (t==='ask') return 'asks Allegra';
+  return '';
+}
+function itemFor(key){
+  const [t, rest] = split(key);
+  if (t==='ask') return {key, kind:'Ask', name:rest, hint:'asks Allegra'};
+  return catalogue().find(c => c.key===key) || null;
+}
+function match(q){
+  q = q.trim().toLowerCase(); const all = catalogue();
+  if (!q) return all;
+  const score = c => { const n = c.name.toLowerCase(), hay = n+' '+c.words, w = hay.split(/\s+/);
+    if (n.startsWith(q)) return 3; if (w.some(x=>x.startsWith(q))) return 2; if (hay.includes(q)) return 1; return 0; };
+  return all.map(c=>[score(c),c]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+}
 
-/* --- her state --- */
+/* ---------- search bar ---------- */
+let sel = -1, rows = [];
+function showResults(){
+  const q = $('q').value.trim(); rows = [];
+  if (q) rows.push({ask:true, key:'ask:'+q.slice(0,120), name:`Ask Allegra: “${q}”`});
+  rows.push(...match(q));
+  if (q) rows.push({savequery:true, key:'ask:'+q.slice(0,120), name:`Make “${q}” a button`, hint:'one tap asks Allegra this'});
+  sel = q ? 0 : -1;
+  $('results').innerHTML = rows.map((r,i) => {
+    const has = S.buttons.includes(r.key);
+    const plus = r.ask ? '' : `<button class="add ${has?'on':''}" data-i="${i}" aria-label="${has?'Remove from canvas':'Add to canvas'}">${has?'✓':'+'}</button>`;
+    return `<div class="res ${r.ask?'ask':''} ${i===sel?'sel':''}" data-i="${i}"><div class="n">${esc(r.name)}${r.hint?`<small>${esc(r.hint)}</small>`:''}</div>${r.kind?`<span class="k">${esc(r.kind)}</span>`:''}${plus}</div>`;
+  }).join('') || '<div class="res muted">Nothing found</div>';
+  $('results').classList.add('on');
+}
+function refreshIfOpen(){ if (document.activeElement===$('q') && $('results').classList.contains('on')) showResults(); }
+function hideResults(){ $('results').classList.remove('on'); sel = -1; }
+$('q').addEventListener('focus', showResults);
+$('q').addEventListener('input', showResults);
+$('q').addEventListener('keydown', ev => {
+  if (ev.key==='ArrowDown' || ev.key==='ArrowUp'){ ev.preventDefault(); sel = Math.max(0, Math.min(rows.length-1, sel + (ev.key==='ArrowDown'?1:-1)));
+    document.querySelectorAll('.res').forEach((e,i)=>e.classList.toggle('sel', i===sel)); }
+  else if (ev.key==='Enter'){ ev.preventDefault(); const r = rows[sel>=0?sel:0]; if (r) pick(r); }
+  else if (ev.key==='Escape'){ hideResults(); $('q').blur(); }
+});
+$('results').addEventListener('mousedown', ev => ev.preventDefault());   // keep focus while tapping a result
+$('results').addEventListener('click', ev => {
+  const add = ev.target.closest('.add'); const row = ev.target.closest('.res');
+  if (add){ toggleButton(rows[+add.dataset.i].key).then(refreshIfOpen); return; }
+  if (row && row.dataset.i!=null) pick(rows[+row.dataset.i]);
+});
+document.addEventListener('click', ev => { if (!ev.target.closest('#search')) hideResults(); });
+function pick(r){
+  if (r.savequery){ toggleButton(r.key).then(refreshIfOpen); return; }
+  hideResults(); $('q').blur(); $('q').value='';
+  if (r.ask) ask(split(r.key)[1]); else act(r.key);
+}
+
+/* ---------- what a button or a result does ---------- */
+function act(key){
+  const [t, id] = split(key);
+  if (t==='light') post('api/light', {entity:id, action:'toggle'});
+  else if (t==='ask') ask(id);
+  else openSheet(key);
+}
+
+/* ---------- the canvas ---------- */
+function paintCanvas(){
+  const items = S.buttons.map(itemFor).filter(Boolean);
+  $('canvas').classList.toggle('editing', S.editing);
+  $('canvas').innerHTML = items.map(c => {
+    const [t, id] = split(c.key), s = st(id).state;
+    const on = (t==='light'||t==='fan') && s==='on', dead = (t==='light'||t==='fan') && (!s || s==='unavailable');
+    return `<div class="btn ${on?'on':''} ${dead?'dead':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small><button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button></div>`;
+  }).join('');
+  $('empty').style.display = items.length ? 'none' : 'block';
+  $('edit').style.display = items.length ? 'block' : 'none';
+  $('edit').textContent = S.editing ? 'Done' : 'Edit buttons';
+}
+$('canvas').addEventListener('click', ev => {
+  const x = ev.target.closest('.x'); if (x){ toggleButton(x.dataset.k); return; }
+  const b = ev.target.closest('.btn'); if (b && !S.editing) act(b.dataset.k);
+});
+$('edit').addEventListener('click', () => { S.editing = !S.editing; paintCanvas(); });
+async function toggleButton(key){
+  const next = S.buttons.includes(key) ? S.buttons.filter(k=>k!==key) : S.buttons.concat([key]);
+  const old = S.buttons; S.buttons = next; paintCanvas();
+  try { const r = await post('api/buttons', {buttons:next}, 'PUT'); if (!r.ok) throw 0; S.buttons = (await r.json()).buttons; }
+  catch(e){ S.buttons = old; }
+  if (!S.buttons.length) S.editing = false;
+  paintCanvas();
+}
+
+/* ---------- asking Allegra; the answer fades after 30 s unless pinned ---------- */
+let fadeT = null;
+async function ask(text){
+  showAnswer({text, reply:'…', local:null, source:'typed'});
+  try { const r = await post('api/say', {text}); if (!r.ok) throw new Error(r.status); }
+  catch(e){ showAnswer({text, reply:'Could not reach Allegra ('+e.message+')', local:null, source:'typed'}); }
+}
+function showAnswer(r){
+  const k = r.local===true ? ['local','Local'] : r.local===false ? ['claude','Claude'] : ['unk','…'];
+  const meta = (r.source==='voice'?'spoken':'typed') + (r.ms!=null ? ' · '+(r.ms/1000).toFixed(1)+' s' : '');
+  const a = $('answer'); a.style.opacity = 1; a.classList.add('on');
+  a.innerHTML = `<div class="q"><span class="badge ${k[0]}">${k[1]}</span><span>${esc(meta)}</span><span>“${esc(r.text)}”</span></div><div class="a">${esc(r.reply || '(no spoken reply)')}</div><div class="row"><button id="pin">${S.pinned?'Unpin':'Pin'}</button><button id="close">Close</button></div>`;
+  $('pin').onclick = () => { S.pinned = !S.pinned; $('pin').textContent = S.pinned?'Unpin':'Pin'; armFade(); };
+  $('close').onclick = () => { S.pinned = false; a.classList.remove('on'); };
+  armFade();
+}
+function armFade(){ clearTimeout(fadeT); if (S.pinned) return; fadeT = setTimeout(() => { const a=$('answer'); a.style.opacity=0; setTimeout(()=>{ if(!S.pinned) a.classList.remove('on'); }, 800); }, 30000); }
+
+/* ---------- detail sheet ---------- */
+let sheetKey = null;
+function openSheet(key){ sheetKey = key; $('sheet').classList.add('on'); $('shade').classList.add('on'); paintSheet(); }
+function closeSheet(){ sheetKey = null; $('sheet').classList.remove('on'); $('shade').classList.remove('on'); }
+window.closeSheet = closeSheet;
+$('shade').addEventListener('click', closeSheet);
+async function paintSheet(){
+  if (!sheetKey) return; const key = sheetKey, [t, id] = split(key), it = itemFor(key);
+  const head = `<h2>${esc(it?it.name:'')}<button aria-label="Close" onclick="closeSheet()">✕</button></h2>`;
+  if (t==='fan'){
+    const f = st(id), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
+    const pm = st('sensor.living_room_air_purifier_pm2_5'), fl = st('sensor.living_room_air_purifier_filter_remaining');
+    $('sheet').innerHTML = head + `<div class="muted">${dead?'Not reachable':on?(a.preset_mode||'On'):'Off'}${pm.state?` · PM2.5 ${esc(pm.state)} µg/m³`:''}${fl.state?` · filter ${esc(fl.state)} % left`:''}</div>
+      <div class="chips"><button class="chip ${on?'on':''}" data-a="toggle" ${dead?'disabled':''}>${on?'Turn off':'Turn on'}</button>${(a.preset_modes||[]).map(m=>`<button class="chip ${on&&a.preset_mode===m?'on':''}" data-a="preset" data-p="${esc(m)}" ${dead?'disabled':''}>${esc(m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>`;
+    $('sheet').querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/fan', b.dataset.a==='preset' ? {action:'preset', preset:b.dataset.p} : {action:'toggle'}));
+  } else if (t==='list'){
+    $('sheet').innerHTML = head + '<div class="muted">Reading …</div>';
+    const j = await (await fetch('api/lists')).json(); if (sheetKey !== key) return; const items = (j[id]||{}).items;
+    const open = (items||[]).filter(i=>i.status!=='completed'), done = (items||[]).filter(i=>i.status==='completed');
+    $('sheet').innerHTML = head + (items==null ? '<div class="muted">Could not read this list.</div>' :
+      `<ul>${open.concat(done.slice(0,5)).map(i=>`<li class="${i.status==='completed'?'done':''}">${esc(i.summary)}${i.due?`<span class="muted"> — ${esc(fmtDue(i.due))}</span>`:''}</li>`).join('') || '<li class="muted">Empty</li>'}</ul>`) +
+      '<p class="muted" style="margin-top:12px">To change it, ask Allegra, e.g. “add milk to the shopping list”.</p>';
+  } else if (t==='weather'){
+    const w = st(id), a = w.attrs||{};
+    $('sheet').innerHTML = head + `<div><span class="big">${a.temperature!=null?Math.round(a.temperature)+'°':'—'}</span> <span class="muted">${esc(COND[w.state]||w.state||'')} now · home</span></div><div class="days" id="days"><div class="muted" style="grid-column:1/-1">Reading forecast …</div></div>`;
+    try { const j = await (await fetch('api/forecast')).json(); if (sheetKey !== key || !$('days')) return;
+      $('days').innerHTML = (j.days||[]).map(d => `<div><b>${esc(new Date(d.datetime).toLocaleDateString('en-GB',{weekday:'short'}))}</b>${esc(COND[d.condition]||d.condition||'')}<br><b>${d.temperature!=null?Math.round(d.temperature)+'°':''}</b><span class="muted">${d.templow!=null?Math.round(d.templow)+'°':''}</span>${d.precipitation?`<br><span class="muted">${(+d.precipitation).toFixed(d.precipitation<1?1:0)} mm</span>`:''}</div>`).join('') || '<div class="muted" style="grid-column:1/-1">No forecast right now</div>';
+    } catch(e){}
+  } else if (t==='news'){
+    const a = st(id).attrs||{}; const parts = [a.sweden, a.alerts, a.police].filter(Boolean);
+    const m = a.updated ? Math.round((Date.now()-new Date(a.updated))/60000) : null;
+    $('sheet').innerHTML = head + (parts.map(p=>`<p>${esc(p)}</p>`).join('') || '<p class="muted">No news lines yet.</p>') + (m!=null&&isFinite(m)?`<p class="muted">Updated ${m<1?'just now':m+' min ago'}</p>`:'');
+  }
+}
+function fmtDue(d){ const t = new Date(d); if (isNaN(t)) return d; return t.toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'}) + (String(d).length>10 ? ' '+t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : ''); }
+
+/* ---------- her state ---------- */
 function paintState(){
   const sat = st(S.satellite).state, muted = st(S.mute).state==='on';
-  const w = muted ? 'microphone off' : ({idle:'ready', listening:'listening', processing:'thinking', responding:'speaking', unavailable:'not reachable'})[sat] || (sat||'—');
-  $('stateWord').textContent = st('input_boolean.alarm_ringing').state==='on' ? 'alarm ringing' : w;
+  $('stateWord').textContent = st('input_boolean.alarm_ringing').state==='on' ? 'alarm ringing' : muted ? 'microphone off' : ({idle:'Allegra ready', listening:'listening', processing:'thinking', responding:'speaking', unavailable:'not reachable'})[sat] || (sat||'');
   $('dot').className = (sat==='idle' && !muted) ? 'ok' : (sat && sat!=='unavailable') ? 'busy' : '';
 }
 
-/* --- conversation --- */
-function addTurn(r){
-  S.talk.unshift(r); S.talk = S.talk.slice(0, 4);
-  $('talk').innerHTML = S.talk.map(t => {
-    const k = t.local===true ? ['local','Local'] : t.local===false ? ['claude','Claude'] : ['unk','?'];
-    const meta = (t.source==='voice'?'spoken':'typed') + (t.ms!=null ? ' · '+(t.ms/1000).toFixed(1)+' s' : '');
-    return `<div class="turn"><div class="q"><span class="badge ${k[0]}">${k[1]}</span><span>${esc(meta)}</span><span>“${esc(t.text)}”</span></div><div class="a">${esc(t.reply || '(no spoken reply)')}</div></div>`;
-  }).join('');
-  if (r.local === true || r.local === false) setTimeout(loadLists, 600);   // an answer may have changed a list
-}
-async function send(text){
-  text = (text||'').trim(); if (!text) return;
-  $('send').disabled = true; say('Asking Allegra ...');
-  try { const r = await post('api/say', {text}); if (!r.ok) throw new Error('error '+r.status); $('fpBox').value=''; say(''); }
-  catch(e){ say('Could not send: '+e.message); }
-  $('send').disabled = false;
-}
-$('ask').addEventListener('submit', ev => { ev.preventDefault(); send($('fpBox').value); });
-$('chips').innerHTML = CHIPS.map(c=>`<button type="button">${esc(c)}</button>`).join('');
-$('chips').addEventListener('click', ev => { if (ev.target.tagName==='BUTTON') send(ev.target.textContent); });
-
-/* --- weather --- */
-function paintWeatherNow(){
-  const w = st(S.weather); if (!w.state) return;
-  const a = w.attrs||{}; $('wSrc').textContent = (w.name||'').replace(/^Home$/,'') || 'SMHI';
-  $('wNow').innerHTML = `<span class="big">${a.temperature!=null?Math.round(a.temperature)+'°':'—'}</span> <span class="muted">${esc(COND[w.state]||w.state)} now</span>`;
-}
-let fcAt = 0;
-async function loadForecast(force){
-  if (!force && Date.now()-fcAt < 600000) return; fcAt = Date.now();
-  try {
-    const j = await (await fetch('api/forecast')).json();
-    $('wDays').innerHTML = (j.days||[]).map(d => {
-      const day = new Date(d.datetime).toLocaleDateString('en-GB',{weekday:'short'});
-      const p = d.precipitation ? `<br><span class="muted">${(+d.precipitation).toFixed(d.precipitation<1?1:0)} mm</span>` : '';
-      return `<div><b>${esc(day)}</b>${esc(COND[d.condition]||d.condition||'')}<br>${d.temperature!=null?'<b>'+Math.round(d.temperature)+'°</b>':''}${d.templow!=null?'<span class="muted">'+Math.round(d.templow)+'°</span>':''}${p}</div>`;
-    }).join('') || '<div class="muted" style="grid-column:1/-1">No forecast right now</div>';
-  } catch(e){ $('wDays').innerHTML = '<div class="muted" style="grid-column:1/-1">No forecast right now</div>'; }
-}
-
-/* --- news (the same lines Allegra reads aloud) --- */
-function paintNews(){
-  const n = st('sensor.allegra_news'); const a = n.attrs||{};
-  if (!n.state){ $('nBody').textContent = 'News feeds app not found.'; return; }
-  const parts = [a.sweden, a.alerts, a.police].filter(Boolean);
-  $('nBody').innerHTML = parts.length ? parts.map(p=>`<p>${esc(p)}</p>`).join('') : '<span class="muted">No news lines yet.</span>';
-  if (a.updated){ const m = Math.round((Date.now()-new Date(a.updated))/60000); $('nAge').textContent = isFinite(m) ? (m<1?'just now':m+' min ago') : ''; }
-}
-
-/* --- air purifier --- */
-function paintAir(){
-  if (!S.fan){ $('cAir').style.display='none'; return; }
-  const f = st(S.fan), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
-  $('airNow').textContent = dead ? 'not reachable' : on ? (a.preset_mode ? a.preset_mode : 'on') : 'off';
-  const modes = a.preset_modes || [];
-  $('airBtns').innerHTML = `<button class="tog ${on?'on':''}" data-a="toggle" ${dead?'disabled':''}>${on?'On':'Off'}</button>` +
-    modes.map(m=>`<button class="tog ${on&&a.preset_mode===m?'on':''}" data-a="preset" data-p="${esc(m)}" ${dead?'disabled':''}>${esc(m[0].toUpperCase()+m.slice(1))}</button>`).join('');
-  const pm = st('sensor.living_room_air_purifier_pm2_5'), fl = st('sensor.living_room_air_purifier_filter_remaining');
-  $('airInfo').textContent = [pm.state&&pm.state!=='unavailable' ? `PM2.5 ${pm.state} µg/m³` : '', fl.state&&fl.state!=='unavailable' ? `filter ${fl.state} % left` : ''].filter(Boolean).join(' · ');
-}
-$('airBtns').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
-  post('api/fan', b.dataset.a==='preset' ? {action:'preset', preset:b.dataset.p} : {action:'toggle'}).then(r=>{ if(!r.ok) say('Purifier did not answer'); }); });
-
-/* --- lights (optional, folded away) --- */
-function paintLights(){
-  $('lightBtns').innerHTML = S.lights.map(id => { const l = st(id), dead = !l.state || l.state==='unavailable';
-    return `<button class="tog ${l.state==='on'?'on':''}" data-id="${esc(id)}" ${dead?'disabled':''}>${esc(l.name||id)}${dead?' (not reachable)':''}</button>`; }).join('');
-}
-$('lightBtns').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
-  post('api/light', {entity:b.dataset.id, action:'toggle'}).then(r=>{ if(!r.ok) say('Lamp did not answer'); }); });
-
-/* --- lists --- */
-function fmtDue(d){ if (!d) return ''; const t = new Date(d); if (isNaN(t)) return d;
-  const today = new Date(); const sameDay = t.toDateString()===today.toDateString();
-  return ' — ' + (sameDay ? '' : t.toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})+' ') + (String(d).length>10 ? t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : ''); }
-let listBusy = false;
-async function loadLists(){
-  if (listBusy) return; listBusy = true;
-  try {
-    const j = await (await fetch('api/lists')).json();
-    for (const [eid, v] of Object.entries(j)){
-      const ui = LIST_UI[eid]; if (!ui) continue;
-      if (v.items === null){ $(ui[0]).innerHTML = '<li class="muted">Could not read this list</li>'; continue; }
-      const open = v.items.filter(i=>i.status!=='completed'), done = v.items.filter(i=>i.status==='completed');
-      $(ui[1]).textContent = open.length ? open.length+' open' : '';
-      const rows = open.concat(done.slice(0,3)).map(i => `<li class="${i.status==='completed'?'done':''}">${esc(i.summary)}<span class="muted">${esc(fmtDue(i.due))}</span></li>`);
-      $(ui[0]).innerHTML = rows.join('') || '<li class="muted">Empty</li>';
-    }
-  } catch(e){}
-  listBusy = false;
-}
-
-/* --- live feed from the app --- */
-function paintAll(){ paintState(); paintWeatherNow(); paintNews(); paintAir(); paintLights(); }
+/* ---------- live feed ---------- */
 function connect(){
   const es = new EventSource('api/events');
   es.addEventListener('hello', ev => { const m = JSON.parse(ev.data);
     Object.assign(S, {states:m.states, lights:m.lights||[], fan:m.fan, weather:m.weather, lists:m.lists||[], satellite:m.satellite, mute:m.mute});
-    paintAll(); loadLists(); loadForecast(true); });
-  es.addEventListener('state', ev => { const m = JSON.parse(ev.data); const old = st(m.entity).state; S.states[m.entity] = m;
-    if (m.entity.startsWith('todo.')) loadLists();
-    else if (m.entity===S.weather){ paintWeatherNow(); loadForecast(false); }
-    else paintAll(); });
-  es.addEventListener('run', ev => addTurn(JSON.parse(ev.data)));
+    paintState(); paintCanvas(); });
+  es.addEventListener('state', ev => { const m = JSON.parse(ev.data); S.states[m.entity] = m; paintState(); paintCanvas();
+    if (sheetKey && (sheetKey.endsWith(':'+m.entity) || (sheetKey.startsWith('fan:') && m.entity.startsWith('sensor.living_room_air_purifier')))) paintSheet();
+    refreshIfOpen(); });
+  es.addEventListener('run', ev => showAnswer(JSON.parse(ev.data)));
   es.onerror = () => { $('stateWord').textContent = 'reconnecting'; $('dot').className=''; };
 }
-
-/* --- artwork: shown when the hub has it, else the frame stays empty --- */
-fetch('api/art').then(r=>r.json()).then(a => { if ((a.files||[]).includes('idle.webp')){ $('artImg').src='img/idle.webp'; $('art').classList.add('has'); } }).catch(()=>{});
-document.addEventListener('visibilitychange', () => { if (!document.hidden){ greet(); loadLists(); loadForecast(false); paintNews(); } });
-greet(); connect();
+fetch('api/buttons').then(r=>r.json()).then(j => { S.buttons = j.buttons||[]; paintCanvas(); }).catch(()=>{});
+fetch('api/art').then(r=>r.json()).then(a => { if ((a.files||[]).includes('idle.webp')){ $('bg').src='img/idle.webp'; $('bg').classList.add('on'); } }).catch(()=>{});
+connect();
 </script>
 </body>
 </html>

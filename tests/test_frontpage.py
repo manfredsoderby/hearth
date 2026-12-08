@@ -71,14 +71,15 @@ async def main():
     (Path(img).parent / "secret.txt").write_text("no")
     hub = FakeHub()
     front = fp.Front(hub, "assist_satellite.s", ["light.a", "light.b"], "switch.m", ["input_boolean.alarm_ringing"], img,
-                     fan="fan.p", weather="weather.w", sensors=["sensor.news"], lists=["todo.shop", "todo.broken"])
+                     fan="fan.p", weather="weather.w", sensors=["sensor.news"], lists=["todo.shop", "todo.broken"],
+                     buttons=fp.Buttons(img.parent / "buttons.json"))
     front.states = {"light.a": {"state": "off", "name": "A lamp"},
                     "fan.p": fp.shape_state({"entity_id": "fan.p", "state": "on", "attributes": {"friendly_name": "Purifier", "preset_modes": ["auto", "sleep"], "secret": "x"}})}
     check("shape_state keeps only listed attributes", front.states["fan.p"]["attrs"] == {"preset_modes": ["auto", "sleep"]})
     check("new entities are watched", {"fan.p", "weather.w", "sensor.news", "todo.shop"} <= front.watch)
     async with TestClient(TestServer(fp.make_app(front))) as c:
         r = await c.get("/")
-        check("page served", r.status == 200 and "fpBox" in await r.text())
+        check("page served (search bar + canvas)", r.status == 200 and 'id="q"' in await r.text() and 'id="canvas"' in await r.text())
         r = await c.get("/img/idle.webp")
         check("art served", r.status == 200)
         r = await c.get("/img/..%2Fsecret.txt")
@@ -118,7 +119,19 @@ async def main():
         check("forecast: second read within 10 min uses the cache", hub.forecasts == 1)
         check("forecast asked with return_response", any(k == "call_service" and f.get("return_response") for k, f in hub.calls))
         r = await c.get("/")
-        check("page has the reserved art frame and no screen-height text sizes", 'id="art"' in await r.text() and "cqh" not in await r.text())
+        check("page has no screen-height text sizes", "cqh" not in await r.text())
+        r = await c.get("/api/buttons", headers={"X-Remote-User-Id": "manfred-id"})
+        check("buttons: empty canvas at first", (await r.json())["buttons"] == [])
+        r = await c.put("/api/buttons", json={"buttons": ["light:light.a", "list:todo.shop", "ask:What's the weather tomorrow?", "light:light.a"]}, headers={"X-Remote-User-Id": "manfred-id"})
+        check("buttons: saved, duplicates dropped", r.status == 200 and (await r.json())["buttons"] == ["light:light.a", "list:todo.shop", "ask:What's the weather tomorrow?"])
+        r = await c.get("/api/buttons", headers={"X-Remote-User-Id": "alice-id"})
+        check("buttons: each person has their own canvas", (await r.json())["buttons"] == [])
+        r = await c.put("/api/buttons", json={"buttons": ["<script>:x"]}, headers={"X-Remote-User-Id": "manfred-id"})
+        check("buttons: unknown kind refused", r.status == 400)
+        r = await c.put("/api/buttons", json={"buttons": ["light:x"] * 1 + [f"ask:q{i}" for i in range(45)]}, headers={"X-Remote-User-Id": "manfred-id"})
+        check("buttons: more than 40 refused", r.status == 400)
+        check("buttons: kept on disk", "manfred-id" in json.loads((img.parent / "buttons.json").read_text()))
+        check("buttons: survive a restart", fp.Buttons(img.parent / "buttons.json").get("manfred-id")[0] == "light:light.a")
         # a second typed request continues the conversation
         await c.post("/api/say", json={"text": "and again"})
         check("typed follow-up keeps the conversation id", any(f.get("conversation_id") == "C1" for k, f in hub.calls if k == "assist_pipeline/run"))

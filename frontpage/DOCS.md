@@ -2,16 +2,12 @@
 
 Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". Every visitor is logged in to Home Assistant (ingress); the app opens no network port.
 
-**Version 0.2: built for a phone first.** Readable text on a phone (0.1.x scaled text to the screen height and was unreadable on a phone), one column on a phone, two or three on a tablet or computer, dark mode follows the device.
-
-**What it shows**
-- A frame kept free for Allegra's artwork (shows idle.webp when the picture folder is on the hub).
-- A box to ask Allegra, quick-ask buttons, and the last 4 answers (typed or spoken) with the LOCAL/CLAUDE badge.
-- Weather now and 5 days (forecast read when the page opens, kept 10 min; no timer).
-- Alarms and timers, shopping list, reminders, notes: read from the to-do lists when the page opens and whenever a list changes. Change them by voice or by typing to Allegra.
-- News: the same lines Allegra reads aloud.
-- Air purifier: on/off and presets, PM2.5, filter left.
-- Lights: folded away, tap to open.
+**Version 0.3: one search bar and a blank canvas.** Nothing else at rest.
+- The search bar finds everything: lamps, the air purifier, the lists (alarms, reminders, shopping, notes), weather and news. Typing filters at once. The top line sends what you typed to Allegra.
+- Tap **+** on any result to put it on your canvas as a button. "Make … a button" turns a typed question into a button that asks Allegra.
+- "Edit buttons" removes buttons. Buttons are kept on the hub per Home Assistant user, so each person has their own canvas on every device.
+- Lamps toggle on tap; the other buttons open a panel (list items, forecast, news, purifier controls).
+- An answer appears under the bar and fades after 30 s unless pinned. Spoken answers show there too.
 
 **Old notes (0.1.x)**
 - Allegra, in the state the Voice PE is in (listening, thinking, speaking, interrupted, sleep).
