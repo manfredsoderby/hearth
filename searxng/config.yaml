@@ -8,7 +8,12 @@ arch:
 init: false
 startup: application
 boot: auto
-# No ingress and no published port: other apps reach it at http://2cc80adb-searxng:8080 inside the hub only.
+# No published port. Other apps reach it at http://2cc80adb-searxng:8080 inside the hub; the admin can also open it through Home Assistant (ingress, login needed).
+ingress: true
+ingress_port: 8080
+panel_admin: true
+panel_title: SearXNG
+panel_icon: mdi:magnify
 options:
   engines:
     - wikipedia

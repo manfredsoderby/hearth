@@ -1,6 +1,6 @@
 # SearXNG
 
-Private web-search backend for Allegra's lookup layer. It is the official SearXNG image with a small fixed engine list and JSON output, reached only by other apps on the hub at `http://2cc80adb-searxng:8080/search?q=...&format=json`. No network port, no page in the sidebar.
+Private web-search backend for Allegra's lookup layer. It is the official SearXNG image with a small fixed engine list and JSON output, reached only by other apps on the hub at `http://2cc80adb-searxng:8080/search?q=...&format=json`. No network port; the admin can open its page through Home Assistant (ingress).
 
 ## What leaves the house
 Every search sends its query text to the outside engines in the list (Wikipedia, Wikidata, DuckDuckGo, Brave, Mojeek, Bing News, Wikinews). No name, no house data. SearXNG removes tracking from the requests but the engines still see the query and the hub's address.
