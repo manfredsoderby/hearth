@@ -1,5 +1,5 @@
 name: News feeds
-version: "0.1.3"
+version: "0.1.4"
 slug: newsfeeds
 description: "Polls a short list of public news feeds into memory on the hub and checks each one (status, items, age, speed, robots rules). Read-only; nothing leaves the house except the feed requests."
 url: https://github.com/manfredsoderby/hearth
@@ -30,9 +30,10 @@ options:
     - "world|France 24|https://www.france24.com/en/rss"
     - "sweden|SVT Nyheter|https://www.svt.se/nyheter/rss.xml"
     - "sweden|Krisinformation (crisis notices)|https://api.krisinformation.se/v3/news?allcounties=true"
-    - "sweden|Ekot (Sveriges Radio)|https://api.sr.se/api/rss/program/83"
-    - "sweden|Sveriges Radio top news|https://api.sr.se/api/rss/group/27511"
-    - "sweden|Polisen events Stockholm|https://polisen.se/api/events?locationname=Stockholm"
+    - "police|Polisen events Stockholm|https://polisen.se/api/events?locationname=Stockholm"
+    - "sweden-press|Dagens Nyheter|https://www.dn.se/rss/"
+    - "sweden-press|Svenska Dagbladet|https://www.svd.se/feed/articles.rss"
+    - "sweden-press|Aftonbladet|https://rss.aftonbladet.se/rss2/small/pages/sections/senastenytt/"
     - "nordic|NRK|https://www.nrk.no/nyheter/siste.rss"
     - "science|BBC Science|https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
     - "science|Nature|https://www.nature.com/nature.rss"
