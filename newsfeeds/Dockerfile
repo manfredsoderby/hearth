@@ -7,4 +7,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY newsfeeds.py /opt/newsfeeds.py
-CMD ["/usr/bin/python3", "-u", "/opt/newsfeeds.py"]
+COPY run.sh /run.sh
+RUN chmod a+x /run.sh
+CMD ["/run.sh"]

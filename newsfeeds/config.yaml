@@ -1,5 +1,5 @@
 name: News feeds
-version: "0.2.0"
+version: "0.2.1"
 slug: newsfeeds
 description: "Polls a short list of public news feeds into memory on the hub, checks each one, and keeps sensor.allegra_news up to date with ready-made spoken lines (Swedish news, crisis notices, police). Nothing leaves the house except the feed requests."
 url: https://github.com/manfredsoderby/hearth
