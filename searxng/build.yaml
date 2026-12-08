@@ -1,0 +1,2 @@
+build_from:
+  amd64: docker.io/searxng/searxng:2026.12.6-410179429

@@ -1,0 +1,29 @@
+name: SearXNG
+version: "0.1.0"
+slug: searxng
+description: "Private web-search backend for Allegra's lookup layer: official SearXNG with a small fixed engine list and a JSON answer. Reached only from other apps on the hub; no network port."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# No ingress and no published port: other apps reach it at http://2cc80adb-searxng:8080 inside the hub only.
+options:
+  engines:
+    - wikipedia
+    - wikidata
+    - duckduckgo
+    - brave
+    - mojeek
+    - bing news
+    - wikinews
+  request_timeout: 2.5
+  max_request_timeout: 4.0
+  workers: 1
+schema:
+  engines:
+    - str
+  request_timeout: float(1,6)
+  max_request_timeout: float(1,10)
+  workers: int(1,4)
