@@ -47,6 +47,9 @@ def build_settings(opts, key):
         "server": {"secret_key": key, "limiter": False, "public_instance": False, "image_proxy": False},
         "outgoing": {"request_timeout": timeout, "max_request_timeout": max_timeout},
     }
+    if engines:
+        # keep_only keeps an engine but not its default "disabled" flag: switch each kept engine on.
+        settings["engines"] = [{"name": e, "disabled": False} for e in engines]
     return settings
 
 

@@ -1,5 +1,5 @@
 name: SearXNG
-version: "0.1.1"
+version: "0.1.2"
 slug: searxng
 description: "Private web-search backend for Allegra's lookup layer: official SearXNG with a small fixed engine list and a JSON answer. Reached only from other apps on the hub; no network port."
 url: https://github.com/manfredsoderby/hearth

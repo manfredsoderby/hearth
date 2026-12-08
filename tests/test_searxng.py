@@ -15,4 +15,5 @@ with tempfile.TemporaryDirectory() as d:
     a = launcher.secret(p); b = launcher.secret(p)
     assert a == b and len(a) >= 32, "secret made once, then reused"
     assert launcher.read_options(os.path.join(d, "missing.json")) == {}
+assert all(e["disabled"] is False for e in s["engines"]) and [e["name"] for e in s["engines"]] == ["wikipedia", "bing news"]
 print("searxng launcher tests passed")
