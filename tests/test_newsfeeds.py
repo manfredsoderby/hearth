@@ -72,6 +72,9 @@ assert p.health()["ok"] == 1
 hl = p.headlines()
 assert [i["title"] for i in hl] == ["New", "Old & bold"] and hl[0]["source"] == "A"
 assert p.headlines(group="science") == [], "failed feeds give no items"
+POL = b'[{"id":1,"datetime":"2026-12-08 18:35:41 +01:00","name":"08 december 18.35, Trafikolycka, Stockholm","summary":"Bil mot cykel.","url":"/aktuellt/handelser/1/","type":"Trafikolycka"}]'
+pj = nf.parse_feed(POL)[1][0]
+assert pj["title"].startswith("08 december") and pj["published"] == nf.parse_date("2026-12-08T17:35:41Z") and pj["summary"] == "Bil mot cykel."
 # empty JSON alert list = ok, not a failure
 pe = nf.Poller([{"group": "sweden", "name": "Alerts", "url": "https://k.test/v3/news"}],
                Fake({"https://k.test/robots.txt": (404, b"", None, None), "https://k.test/v3/news": (200, b"[]", None, None)}), 600, 30, now=now)

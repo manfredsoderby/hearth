@@ -75,6 +75,7 @@ def parse_date(value):
     value = (value or "").strip()
     if not value:
         return None
+    value = re.sub(r"\s+([+-]\d\d:?\d\d)$", r"\1", value)  # "2026-12-08 18:35:41 +01:00" (Polisen)
     try:
         dt = parsedate_to_datetime(value)
     except (TypeError, ValueError, IndexError):
@@ -90,10 +91,10 @@ def parse_date(value):
 
 
 JSON_KEYS = {
-    "title": ("Headline", "headline", "title", "Title"),
+    "title": ("Headline", "headline", "title", "Title", "name"),
     "summary": ("Preamble", "preamble", "description", "summary", "Description"),
     "link": ("Web", "web", "url", "link", "Url"),
-    "date": ("ChangedDate", "Published", "Updated", "published", "updated", "pubDate", "date", "created"),
+    "date": ("ChangedDate", "Published", "Updated", "published", "updated", "pubDate", "date", "created", "datetime"),
 }
 
 
