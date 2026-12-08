@@ -1,0 +1,47 @@
+name: News feeds
+version: "0.1.0"
+slug: newsfeeds
+description: "Polls a short list of public news feeds into memory on the hub and checks each one (status, items, age, speed, robots rules). Read-only; nothing leaves the house except the feed requests."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Read-only page and API (health.json, headlines.json) for Home Assistant and other apps on the hub; no network port.
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_title: News feeds
+panel_icon: mdi:newspaper-variant-outline
+options:
+  contact_url: "https://github.com/manfredsoderby/hearth"
+  interval_seconds: 600
+  timeout_seconds: 5
+  keep_items: 30
+  feeds:
+    - "world|BBC World|https://feeds.bbci.co.uk/news/world/rss.xml"
+    - "world|NPR News|https://feeds.npr.org/1001/rss.xml"
+    - "world|NPR World|https://feeds.npr.org/1004/rss.xml"
+    - "world|PBS NewsHour|https://www.pbs.org/newshour/feeds/rss/headlines"
+    - "world|Deutsche Welle|https://rss.dw.com/rdf/rss-en-all"
+    - "world|Al Jazeera English|https://www.aljazeera.com/xml/rss/all.xml"
+    - "world|ABC Australia|https://www.abc.net.au/news/feed/1948/rss.xml"
+    - "world|CBC Top Stories|https://www.cbc.ca/cmlink/rss-topstories"
+    - "world|France 24|https://www.france24.com/en/rss"
+    - "sweden|SVT Nyheter|https://www.svt.se/nyheter/rss.xml"
+    - "science|BBC Science|https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
+    - "science|Nature|https://www.nature.com/nature.rss"
+    - "science|Science (AAAS)|https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science"
+    - "science|Quanta Magazine|https://www.quantamagazine.org/feed/"
+    - "science|PLOS ONE|https://journals.plos.org/plosone/feed/atom"
+    - "space|NASA|https://www.nasa.gov/news-release/feed/"
+schema:
+  contact_url: url
+  interval_seconds: int(60,3600)
+  timeout_seconds: int(2,15)
+  keep_items: int(5,100)
+  feeds:
+    - str
+build_from:
+  amd64: ghcr.io/home-assistant/amd64-base-debian:bookworm-2026.11.0
