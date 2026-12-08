@@ -43,3 +43,5 @@ The same page opens from the app's page in Home Assistant (login needed).
 | interval_seconds | 60 | How often to read (Home Assistant keeps only the last 10 runs per assistant, so keep this short) |
 | keep_days | 30 | How long run timings are kept |
 | log_level | info | |
+
+**Old files (0.3.1):** daily hardware files and runs older than the keep time are removed only after the Mac confirmed them (marker `/share/.received/metrics-hub.txt`); with no confirmation they stay until three times the keep time.

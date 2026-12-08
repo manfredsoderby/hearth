@@ -57,7 +57,16 @@ with tempfile.TemporaryDirectory() as t:
     lines = (out / "hardware-2026-11-30.csv").read_text().splitlines()
     check("CSV: header plus one line a minute, copied to the shared folder",
           lines[0].startswith("time,cpu_pct") and len(lines) == 3 and lines[1].startswith("2026-11-30T02:00:00Z,10.0,25.0"))
-    check("old daily files removed", not (data / "hardware-2026-11-20.csv").exists())
+    check("old daily files removed (past the hard limit)", not (data / "hardware-2026-11-20.csv").exists())
+    # Receipt rule: files older than keep_days go only after the Mac confirmed that day.
+    (data / "hardware-2026-11-26.csv").write_text("a\n"); (data / "hardware-2026-11-28.csv").write_text("b\n")
+    rep.log_hardware(now + timedelta(minutes=2), second)
+    check("unconfirmed old day kept (4 days old, keep 2)", (data / "hardware-2026-11-26.csv").exists())
+    (tmp / "share" / ".received").mkdir()
+    (tmp / "share" / ".received" / "metrics.txt").write_text("2026-11-27\n")
+    rep.log_hardware(now + timedelta(minutes=3), second)
+    check("confirmed old day deleted", not (data / "hardware-2026-11-26.csv").exists())
+    check("day inside keep_days kept", (data / "hardware-2026-11-28.csv").exists())
 
 # devices grouped
 class StubHub:

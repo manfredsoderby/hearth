@@ -217,11 +217,18 @@ class Phrasebook:
         self.prune(self.out_dir, when)
 
     def prune(self, folder: Path, now: datetime):
+        """Delete day files older than keep_days, but only after the Mac has confirmed them (receipt marker
+        /share/.received/<folder>.txt holds the last day the Mac pulled in full). Without a marker the hard
+        limit (3 x keep_days) still protects the disk."""
         cutoff = (now - timedelta(days=self.keep_days)).strftime("%Y-%m-%d")
+        hard = (now - timedelta(days=self.keep_days * 3)).strftime("%Y-%m-%d")
+        received = received_through(folder)
         for p in folder.glob("requests-*.jsonl"):
-            if p.stem[len("requests-"):] < cutoff:
+            day = p.stem[len("requests-"):]
+            if day < cutoff and (day <= received or day < hard):
                 p.unlink(missing_ok=True)
-                log.info("Deleted %s (older than %d days)", p.name, self.keep_days)
+                log.info("Deleted %s (older than %d days%s)", p.name, self.keep_days,
+                         "" if day <= received else "; not confirmed by the Mac, hard limit")
 
     # -- watching -----------------------------------------------------------
     async def on_index(self, event):
@@ -276,6 +283,15 @@ def resolve_folder(setting: str) -> str:
     if not name or name.split("/")[0] == "macshare":
         return HUB_FOLDER
     return name
+
+
+def received_through(folder: Path) -> str:
+    """Last day (YYYY-MM-DD) the Mac confirmed it pulled in full; "" when there is no marker."""
+    try:
+        text = (folder.parent / ".received" / f"{folder.name}.txt").read_text().strip()
+    except OSError:
+        return ""
+    return text if DAY.match(text) else ""
 
 
 def make_app(out_dir: Path) -> web.Application:

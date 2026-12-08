@@ -19,6 +19,6 @@ Requests the hub handled locally are not recorded.
 
 **Reading:** open the app's page (Home Assistant login, no network port). `api/days` lists the days, `api/day/YYYY-MM-DD` gives one day's lines; a DELETE request to the same address removes that day's file (admin login only, 0.2.1). Claude reads them when asked and moves what is needed, for example into the bug and feature lists.
 
-**How long:** files older than `keep_days` (default 90) are deleted. Delete the folder at any time to start over.
+**How long:** files older than `keep_days` (default 90) are deleted, but only after the Mac has confirmed it pulled them (marker `/share/.received/phrasebook-hub.txt`, written by the pull script). With no confirmation, files stay until three times `keep_days`, then go anyway so the disk cannot fill. Delete the folder at any time to start over.
 
 **Privacy:** the data stays in the apartment and is never published (the Hearth repository holds code only).

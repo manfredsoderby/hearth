@@ -79,14 +79,27 @@ async def main():
         await old.add("x", c)
     check("history from before start ignored", old.written == 0)
 
-    # pruning
-    stale = out / f"requests-{(datetime.now() - timedelta(days=100)):%Y-%m-%d}.jsonl"
-    stale.write_text("{}\n")
-    keep = out / f"requests-{(datetime.now() - timedelta(days=10)):%Y-%m-%d}.jsonl"
-    keep.write_text("{}\n")
+    # pruning: old files go only after the Mac confirmed them (receipt marker), or at the hard limit (3 x 90 days)
+    def day_file(days_ago):
+        f = out / f"requests-{(datetime.now() - timedelta(days=days_ago)):%Y-%m-%d}.jsonl"
+        f.write_text("{}\n")
+        return f
+    stale, keep, ancient = day_file(100), day_file(10), day_file(300)
     book.prune(out, datetime.now())
-    check("files older than 90 days deleted", not stale.exists())
+    check("unconfirmed old file is kept (no receipt from the Mac)", stale.exists())
     check("newer files kept", keep.exists())
+    check("file past the hard limit is deleted even without a receipt", not ancient.exists())
+    marker = out.parent / ".received" / f"{out.name}.txt"
+    marker.parent.mkdir(exist_ok=True)
+    marker.write_text(f"{(datetime.now() - timedelta(days=50)):%Y-%m-%d}\n")
+    book.prune(out, datetime.now())
+    check("old file the Mac confirmed is deleted", not stale.exists())
+    check("recent file kept after the receipt", keep.exists())
+    stale2 = day_file(95)
+    marker.write_text(f"{(datetime.now() - timedelta(days=99)):%Y-%m-%d}\n")
+    book.prune(out, datetime.now())
+    check("old file newer than the receipt is kept", stale2.exists())
+    check("damaged marker counts as no receipt", (marker.write_text("junk"), pb.received_through(out))[1] == "")
 
     # A write that fails is logged, not raised, and the next one works.
     blocked = Path(tempfile.mkdtemp()) / "blocked"

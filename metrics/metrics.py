@@ -382,9 +382,28 @@ class Reporter:
         except OSError:
             return []
 
+    def received_through(self) -> str:
+        """Last day the Mac confirmed it pulled in full (marker /share/.received/<folder>.txt); "" if none."""
+        try:
+            text = (self.out_dir.parent / ".received" / f"{self.out_dir.name}.txt").read_text().strip()
+        except OSError:
+            return ""
+        return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else ""
+
     def prune(self, now):
         runs = self.all_runs()
-        kept = [r for r in runs if (s := parse_ts(r.get("started"))) and now - s <= timedelta(days=self.keep_days)]
+        received = self.received_through()
+
+        def keep(r):
+            s = parse_ts(r.get("started"))
+            if not s:
+                return False
+            age = now - s
+            if age <= timedelta(days=self.keep_days):
+                return True
+            # older than keep_days: dropped only after the Mac confirmed that day, or at the hard limit (3 x)
+            return age <= timedelta(days=self.keep_days * 3) and f"{s:%Y-%m-%d}" > received
+        kept = [r for r in runs if keep(r)]
         if len(kept) != len(runs):
             self.runs_file.write_text("".join(json.dumps(r) + "\n" for r in kept))
 
@@ -492,10 +511,12 @@ class Reporter:
             f.write(csv_line(now, hw))
         self.write(name, day.read_text())
         cutoff = f"hardware-{now - timedelta(days=self.keep_days):%Y-%m-%d}.csv"
+        hard = f"hardware-{now - timedelta(days=self.keep_days * 3):%Y-%m-%d}.csv"
+        received = f"hardware-{self.received_through() or '0000-00-00'}.csv"
         for folder in (self.data_dir, self.out_dir):
             try:
                 for old in folder.glob("hardware-*.csv"):
-                    if old.name < cutoff:
+                    if old.name < cutoff and (old.name <= received or old.name < hard):
                         old.unlink()
             except OSError:
                 pass
