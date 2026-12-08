@@ -89,8 +89,45 @@ def parse_date(value):
     return dt.timestamp()
 
 
+JSON_KEYS = {
+    "title": ("Headline", "headline", "title", "Title"),
+    "summary": ("Preamble", "preamble", "description", "summary", "Description"),
+    "link": ("Web", "web", "url", "link", "Url"),
+    "date": ("ChangedDate", "Published", "Updated", "published", "updated", "pubDate", "date", "created"),
+}
+
+
+def _first(d, names):
+    for n in names:
+        v = d.get(n)
+        if isinstance(v, (str, int, float)) and str(v).strip():
+            return str(v)
+    return ""
+
+
+def parse_json_feed(data):
+    """A JSON list (or an object holding one) of news items -> items. Field names as in Krisinformation's API v3 and common variants."""
+    try:
+        doc = json.loads(data)
+    except ValueError as e:
+        raise ValueError(f"not JSON: {e}")
+    rows = doc if isinstance(doc, list) else next((v for v in doc.values() if isinstance(v, list)), []) if isinstance(doc, dict) else []
+    items = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        title = clean(_first(r, JSON_KEYS["title"]), 200)
+        if not title:
+            continue
+        items.append({"title": title, "summary": clean(_first(r, JSON_KEYS["summary"]), 300),
+                      "link": _first(r, JSON_KEYS["link"]), "published": parse_date(_first(r, JSON_KEYS["date"]))})
+    return items
+
+
 def parse_feed(data):
-    """RSS 2.0, RSS 1.0 (RDF) or Atom bytes -> (format, items). Raises ValueError for anything else."""
+    """RSS 2.0, RSS 1.0 (RDF), Atom or a JSON news list (bytes) -> (format, items). Raises ValueError for anything else."""
+    if data.lstrip()[:1] in (b"{", b"["):
+        return "json", parse_json_feed(data)
     head = data[:4096].lower()
     if b"<!entity" in data[:20000].lower() or b"<!doctype" in head and b"[" in head:
         raise ValueError("DTD or entity declarations are not accepted")

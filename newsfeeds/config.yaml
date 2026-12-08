@@ -1,5 +1,5 @@
 name: News feeds
-version: "0.1.0"
+version: "0.1.1"
 slug: newsfeeds
 description: "Polls a short list of public news feeds into memory on the hub and checks each one (status, items, age, speed, robots rules). Read-only; nothing leaves the house except the feed requests."
 url: https://github.com/manfredsoderby/hearth
@@ -26,13 +26,15 @@ options:
     - "world|PBS NewsHour|https://www.pbs.org/newshour/feeds/rss/headlines"
     - "world|Deutsche Welle|https://rss.dw.com/rdf/rss-en-all"
     - "world|Al Jazeera English|https://www.aljazeera.com/xml/rss/all.xml"
-    - "world|ABC Australia|https://www.abc.net.au/news/feed/1948/rss.xml"
-    - "world|CBC Top Stories|https://www.cbc.ca/cmlink/rss-topstories"
+    - "world|ABC Australia|https://www.abc.net.au/news/feed/45910/rss.xml"
+    - "world|CBC Top Stories|https://www.cbc.ca/webfeed/rss/rss-topstories"
     - "world|France 24|https://www.france24.com/en/rss"
     - "sweden|SVT Nyheter|https://www.svt.se/nyheter/rss.xml"
+    - "sweden|Krisinformation (crisis notices)|https://api.krisinformation.se/v3/news?allcounties=true"
+    - "nordic|NRK|https://www.nrk.no/nyheter/siste.rss"
     - "science|BBC Science|https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
     - "science|Nature|https://www.nature.com/nature.rss"
-    - "science|Science (AAAS)|https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science"
+    - "science|Science News (AAAS)|https://www.science.org/rss/news_current.xml"
     - "science|Quanta Magazine|https://www.quantamagazine.org/feed/"
     - "science|PLOS ONE|https://journals.plos.org/plosone/feed/atom"
     - "space|NASA|https://www.nasa.gov/news-release/feed/"

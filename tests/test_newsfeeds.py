@@ -20,6 +20,14 @@ assert items[0]["title"] == "Old & bold" and items[0]["summary"] == "Hello world
 assert items[1]["published"] > items[0]["published"], "+0100 date parsed"
 assert nf.parse_feed(RDF)[0] == "rdf" and nf.parse_feed(RDF)[1][0]["published"], "RSS 1.0 (Nature) parsed"
 assert nf.parse_feed(ATOM)[0] == "atom" and nf.parse_feed(ATOM)[1][0]["link"] == "http://a/1"
+KRIS = b'[{"Headline":"Storm warning","Preamble":"<p>Strong wind</p>","Web":"https://k/1","ChangedDate":"2026-12-08T07:00:00+01:00","Area":[]},{"Headline":"","Web":"x"}]'
+fj, ij = nf.parse_feed(KRIS)
+assert fj == "json" and len(ij) == 1 and ij[0]["summary"] == "Strong wind" and ij[0]["published"] and ij[0]["link"] == "https://k/1"
+assert nf.parse_feed(b'{"news": [{"title": "T", "published": "2026-12-08T07:00:00Z"}]}')[1][0]["title"] == "T"
+try:
+    nf.parse_feed(b"[not json"); raise SystemExit("should have refused")
+except ValueError:
+    pass
 for bad in (BOMB, b"<html><body>captcha</body></html>", b"not xml"):
     try:
         nf.parse_feed(bad); raise SystemExit("should have refused")
