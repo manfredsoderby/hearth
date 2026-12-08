@@ -206,6 +206,37 @@ async def main():
     who, _ = v.identify(np.array([1.0, 0.0]), {}, 0.3)
     check("identify: no voiceprints -> unknown", who == "unknown")
 
+    # Hub only (0.3.0): voices are copied once from an old Mac folder; a dead Mac cannot stall the copy.
+    import tempfile as _tf
+    base = Path(_tf.mkdtemp())
+    old = base / "mac" / "voices"
+    for who_, lvl in (("manfred", 1000), ("alice", -1000)):
+        for i in range(6):
+            v.write_wav(old / who_ / f"sample-{i:03d}.wav", voice(lvl, 0.5), 16000)
+    hub = base / "hub" / "voices"
+    t0 = time.monotonic()
+    n = v.import_voices(old, hub)
+    check("import: 12 sample files copied", n == 12 and len(list(hub.rglob("*.wav"))) == 12)
+    check("import: marker written", (hub / ".imported").exists())
+    check("import: second run copies nothing", v.import_voices(old, hub) == 0)
+    prints = v.build_voiceprints(hub, lambda pcm, rate: v.normalise(np.array([np.cos(float(np.frombuffer(pcm, dtype=np.int16).mean()) / 1000), np.sin(float(np.frombuffer(pcm, dtype=np.int16).mean()) / 1000)])))
+    check("import: voiceprints built from the hub copy", sorted(prints) == ["alice", "manfred"])
+
+    def hang(src, dst):
+        time.sleep(5)
+        return 1
+    t0 = time.monotonic()
+    got = v.import_voices(old, base / "hub2" / "voices", wait=0.3, copy=hang)
+    check(f"import: dead Mac gives up in time ({time.monotonic() - t0:.2f} s)", got is None and time.monotonic() - t0 < 1.0)
+
+    def broken(src, dst):
+        raise OSError(112, "Host is down")
+    check("import: error is caught, start-up goes on", v.import_voices(old, base / "hub3" / "voices", wait=1, copy=broken) is None)
+    check("folder: old Mac setting -> hub folder + import source", v.resolve_folder("macshare/voiceid") == ("voiceid-hub", "macshare/voiceid"))
+    check("folder: empty -> hub folder, no import", v.resolve_folder("") == ("voiceid-hub", None))
+    check("folder: hub setting kept", v.resolve_folder("voiceid-hub") == ("voiceid-hub", None))
+    check("folder: other hub folder kept", v.resolve_folder("/mine/") == ("mine", None))
+
     proxy_task.cancel()
 
 

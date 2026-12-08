@@ -1,5 +1,5 @@
 name: Voice ID
-version: "0.2.2"
+version: "0.3.0"
 slug: voiceid
 description: "Tells who is speaking. A speech-to-text proxy in front of Whisper/Parakeet: words pass through unchanged; the speaker match is logged and shown as sensor.voice_id_speaker. Record mode collects voiceprint samples. Voices and logs stay in the apartment."
 url: https://github.com/manfredsoderby/hearth
@@ -20,7 +20,7 @@ options:
   record_samples: 30
   threshold: 0.3
   upstream: tcp://core-whisper:10300
-  folder: macshare/voiceid
+  folder: voiceid-hub
   log_level: info
 schema:
   mode: list(listen|record)

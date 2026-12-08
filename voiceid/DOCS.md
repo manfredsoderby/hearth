@@ -13,9 +13,8 @@ speech-to-text app (Whisper/Parakeet).
   builds the voiceprint.
 
 ## Files
-`folder` (default `macshare/voiceid` = the Mac's ~/HubBackups/voiceid):
-`voices/<name>/sample-NNN.wav` and the `ids-*.jsonl` logs. If the Mac is not
-reachable, `/share/voiceid-hub` is used.
+`folder` (default `voiceid-hub`, under the hub's `share` folder):
+`voices/<name>/sample-NNN.wav` and the `ids-*.jsonl` logs. Everything stays on the hub.
 
 ## Use
 1. Install and start. In Home Assistant add the Wyoming integration: host
@@ -40,4 +39,8 @@ A name is given only when the best score is at least `threshold` and beats the n
 
 The speaker log goes to the Mac share (`folder`). When the Mac sleeps, a write there hangs about 20 s. Until 0.2.1 that held up the words of every request (7-8 Dec: 21-35 s waits). From 0.2.2 the log is written in a separate thread, never in the request path. If the Mac folder fails, records go to `/share/voiceid-hub` on the hub, and the Mac folder is tried again after 2 minutes. Each request logs one timing line (connect, words, speaker wait, reply) so any later delay shows where it is.
 
-Known limit: voiceprints are still read from the Mac folder at start-up. Restart Voice ID only while the Mac is awake.
+## Hub only (0.3.0)
+
+Voices and the speaker log live on the hub, in the `share` folder `voiceid-hub`. The Mac is not needed to start Voice ID, to identify a speaker, or to log. A `folder` setting that points into the Mac share (`macshare/...`, the old default) is read as "use the hub folder"; at the first start the voices are copied once from there (at most 30 s, in a separate thread, so a sleeping Mac cannot hold up start-up; if it fails the copy is tried again at the next start). The copy is marked by `voices/.imported`. The old Mac folder is not changed or deleted.
+
+To keep a copy on the Mac, let the Mac pull `voiceid-hub` from the hub's Samba `share` when it is awake.

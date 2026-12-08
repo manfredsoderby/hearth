@@ -27,6 +27,8 @@ import datetime as dt
 import json
 import logging
 import os
+import shutil
+import threading
 import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +48,8 @@ log = logging.getLogger("voiceid")
 
 MIN_SAMPLES = 5
 SHARE_RETRY_S = 120  # after a failed write to the main folder, wait this long before trying it again
+HUB_FOLDER = "voiceid-hub"  # voices and speaker log live on the hub (since 0.3.0)
+IMPORT_WAIT_S = 30.0  # the one-time copy of voices from an old Mac folder may take this long at most
 UPSTREAM_TIMEOUT = 60.0  # seconds to wait for the real speech-to-text's words
 ID_WAIT = 0.5  # seconds the words may wait for the speaker match after they arrive
 SENSOR = "sensor.voice_id_speaker"
@@ -148,6 +152,52 @@ def build_voiceprints(voices_dir: Path, embed: Callable[[bytes, int], np.ndarray
             prints[person.name] = normalise(np.mean(embs, axis=0))
             log.info("Voiceprint for %s from %d samples", person.name, len(embs))
     return prints
+
+
+def copy_voices(src: Path, dst: Path) -> int:
+    """Copies voices/<name>/*.wav that are not in dst yet; writes dst/.imported when done. Returns the count."""
+    n = 0
+    for person in sorted(p for p in src.iterdir() if p.is_dir()):
+        for wav in sorted(person.glob("*.wav")):
+            target = dst / person.name / wav.name
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(wav, target)
+                n += 1
+    dst.mkdir(parents=True, exist_ok=True)
+    (dst / ".imported").write_text("done\n")
+    return n
+
+
+def import_voices(src: Path, dst: Path, wait: float = IMPORT_WAIT_S, copy: Callable[[Path, Path], int] = copy_voices) -> Optional[int]:
+    """One-time copy from an old Mac folder. Runs in a thread, so a dead share cannot stall start-up.
+    Returns the number of files copied, or None if it failed or took longer than `wait` seconds."""
+    result: list = []
+
+    def work() -> None:
+        try:
+            result.append(copy(src, dst))
+        except OSError as e:
+            log.warning("Voice import from %s failed: %s", src, e)
+
+    t = threading.Thread(target=work, daemon=True, name="voice-import")
+    t.start()
+    t.join(wait)
+    if t.is_alive():
+        log.warning("Voice import from %s took longer than %.1f s (Mac asleep?); skipped, tried again at next start", src, wait)
+        return None
+    return result[0] if result else None
+
+
+def resolve_folder(setting: str) -> tuple[str, Optional[str]]:
+    """The folder under /share for voices and log, and an old Mac folder to import voices from (or None).
+    A setting that points into the Mac share (macshare/...) is the old default: use the hub folder."""
+    name = (setting or "").strip().strip("/")
+    if not name:
+        return HUB_FOLDER, None
+    if name.split("/")[0] == "macshare":
+        return HUB_FOLDER, name
+    return name, None
 
 
 MARGIN = 0.15  # the best match must beat the next one by this much
@@ -389,9 +439,9 @@ def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.2",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.3.0",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.2.2", languages=["en"])])])
+                         description="passes audio through", version="0.3.0", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:
@@ -404,10 +454,13 @@ async def serve(state: State, uri: str) -> None:
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "info").upper(),
                         format="%(asctime)s %(levelname)s %(message)s")
-    folder = Path("/share") / os.environ.get("VOICEID_FOLDER", "macshare/voiceid")
-    if not folder.parent.is_dir() or not os.access(folder.parent, os.W_OK):
-        log.warning("%s not reachable; using /share/voiceid-hub", folder)
-        folder = Path("/share/voiceid-hub")
+    name, legacy = resolve_folder(os.environ.get("VOICEID_FOLDER", HUB_FOLDER))
+    folder = Path("/share") / name
+    folder.mkdir(parents=True, exist_ok=True)
+    if legacy and not (folder / "voices" / ".imported").exists():
+        log.info("Folder setting %s is on the Mac; voices and log now live on the hub in %s", legacy, folder)
+        n = import_voices(Path("/share") / legacy / "voices", folder / "voices")
+        log.info("Voice import: %s", f"{n} files copied" if n is not None else "not done")
     state = State(
         upstream=os.environ.get("UPSTREAM", "tcp://core-whisper:10300"),
         voices_dir=folder / "voices", log_dir=folder, local_dir=Path("/share/voiceid-hub"),
