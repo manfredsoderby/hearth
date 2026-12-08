@@ -1,5 +1,5 @@
 name: Phrasebook
-version: "0.2.2"
+version: "0.2.3"
 slug: phrasebook
 description: "Records every request Home Assistant couldn't handle locally and passed to Claude (words, actions Claude ran, reply), to improve local handling. Kept in the apartment, deleted after keep_days."
 url: https://github.com/manfredsoderby/hearth

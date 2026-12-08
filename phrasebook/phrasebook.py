@@ -331,9 +331,30 @@ def make_app(out_dir: Path) -> web.Application:
         log.info("Deleted the file for %s on request", day)
         return web.json_response({"deleted": day})
 
+    async def api_forget_lines(request):
+        """Delete single lines of one day (0-based, as api/day shows them): DELETE /api/lines/DAY?n=15,16,17.
+        The file is rewritten without them (temp file, then rename). Ingress is admin-only."""
+        day = request.match_info["day"]
+        path = out_dir / f"requests-{day}.jsonl"
+        if not DAY.match(day) or not path.exists():
+            raise web.HTTPNotFound(text="no such day")
+        try:
+            drop = {int(x) for x in request.query.get("n", "").split(",") if x.strip() != ""}
+        except ValueError:
+            raise web.HTTPBadRequest(text="n must be numbers separated by commas")
+        lines = path.read_bytes().splitlines(keepends=True)
+        if not drop or min(drop) < 0 or max(drop) >= len(lines):
+            raise web.HTTPBadRequest(text=f"n must be between 0 and {len(lines) - 1}")
+        kept = [l for i, l in enumerate(lines) if i not in drop]
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(b"".join(kept))
+        tmp.replace(path)
+        log.info("Deleted %d line(s) from %s on request", len(drop), day)
+        return web.json_response({"day": day, "deleted": len(drop), "left": len(kept)})
+
     app = web.Application()
     app.add_routes([web.get("/", index), web.get("/api/days", api_days), web.get("/api/day/{day}", api_day),
-                    web.delete("/api/day/{day}", api_forget)])
+                    web.delete("/api/day/{day}", api_forget), web.delete("/api/lines/{day}", api_forget_lines)])
     return app
 
 
