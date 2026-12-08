@@ -27,7 +27,9 @@ import datetime as dt
 import json
 import logging
 import os
+import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from typing import Callable, Optional
@@ -43,6 +45,7 @@ from wyoming.server import AsyncEventHandler, AsyncServer
 log = logging.getLogger("voiceid")
 
 MIN_SAMPLES = 5
+SHARE_RETRY_S = 120  # after a failed write to the main folder, wait this long before trying it again
 UPSTREAM_TIMEOUT = 60.0  # seconds to wait for the real speech-to-text's words
 ID_WAIT = 0.5  # seconds the words may wait for the speaker match after they arrive
 SENSOR = "sensor.voice_id_speaker"
@@ -167,7 +170,8 @@ class State:
     def __init__(self, *, upstream: str, voices_dir: Path, log_dir: Path, threshold: float,
                  mode: str, record_speaker: str, record_samples: int,
                  embed: Optional[Callable[[bytes, int], np.ndarray]],
-                 publish: Optional[Callable[[dict], None]] = None):
+                 publish: Optional[Callable[[dict], None]] = None,
+                 local_dir: Optional[Path] = None):
         self.upstream = upstream
         self.voices_dir = voices_dir
         self.log_dir = log_dir
@@ -177,6 +181,13 @@ class State:
         self.record_samples = record_samples
         self.embed = embed
         self.publish = publish
+        # Hub-local copy of the speaker log. The main folder can be a network share on the
+        # Mac; when the Mac sleeps, a write to it blocks for ~20 s. Writes therefore never
+        # run in the request path (own thread pool) and fall back to this folder.
+        self.local_dir = local_dir or log_dir
+        self.writer = ThreadPoolExecutor(max_workers=2, thread_name_prefix="idlog")
+        self.share_down_until = 0.0  # monotonic time: skip the main folder until then
+        self.share_busy = False  # one write to the main folder is still running
         folder = voices_dir / record_speaker
         self.recorded = len(list(folder.glob("*.wav"))) if folder.is_dir() else 0
         if self.mode == "record" and self.recorded >= self.record_samples:
@@ -194,10 +205,34 @@ class State:
         return folder / f"sample-{n:03d}.wav"
 
     def write_id(self, record: dict) -> None:
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        path = self.log_dir / f"ids-{dt.date.today().isoformat()}.jsonl"
-        with path.open("a") as f:
-            f.write(json.dumps(record) + "\n")
+        """Blocking. Call only from the writer thread (see log_id)."""
+        line = json.dumps(record) + "\n"
+        name = f"ids-{dt.date.today().isoformat()}.jsonl"
+        if time.monotonic() >= self.share_down_until and not self.share_busy:
+            self.share_busy = True
+            try:
+                self.log_dir.mkdir(parents=True, exist_ok=True)
+                with (self.log_dir / name).open("a") as f:
+                    f.write(line)
+                return
+            except OSError as e:
+                self.share_down_until = time.monotonic() + SHARE_RETRY_S
+                log.warning("Speaker log folder not writable (%s); using %s for %d s",
+                            e.strerror or type(e).__name__, self.local_dir, SHARE_RETRY_S)
+            finally:
+                self.share_busy = False
+        if self.local_dir == self.log_dir:
+            return  # nowhere else to write
+        try:
+            self.local_dir.mkdir(parents=True, exist_ok=True)
+            with (self.local_dir / name).open("a") as f:
+                f.write(line)
+        except OSError as e:
+            log.warning("Hub-local speaker log not writable (%s)", e.strerror or type(e).__name__)
+
+    def log_id(self, record: dict) -> None:
+        """Fire and forget: never makes a request wait for a disk or a network share."""
+        self.writer.submit(self.write_id, record)
 
 
 # ---------- Wyoming handler ----------
@@ -212,6 +247,7 @@ class Handler(AsyncEventHandler):
         self.buffer = bytearray()
         self.rate = 16000
         self.recording = False
+        self.t_start = self.t_connect = 0.0
 
     async def handle_event(self, event: Event) -> bool:
         if Describe.is_type(event.type):
@@ -224,9 +260,12 @@ class Handler(AsyncEventHandler):
             start = AudioStart.from_event(event)
             self.buffer = bytearray()
             self.rate = start.rate
+            self.t_start = time.monotonic()
+            self.t_connect = 0.0
             self.recording = self.state.mode == "record" and self.state.recorded < self.state.record_samples
             if not self.recording:
                 await self._open_upstream(event)
+                self.t_connect = time.monotonic() - self.t_start
             return True
         if AudioChunk.is_type(event.type):
             chunk = AudioChunk.from_event(event)
@@ -259,6 +298,8 @@ class Handler(AsyncEventHandler):
     async def _finish_listen(self, audio_stop: Event) -> None:
         text = ""
         id_task = None
+        t_stop = time.monotonic()
+        t_words = t_id = t_stop
         if self.state.embed and self.state.prints and self.buffer:
             id_task = asyncio.create_task(self._identify(bytes(self.buffer), self.rate))
         if self.client is None:
@@ -276,6 +317,7 @@ class Handler(AsyncEventHandler):
         except Exception as e:
             log.warning("Speech-to-text problem (%s%s)", type(e).__name__, f": {e}" if str(e) else "")
         finally:
+            t_words = time.monotonic()
             await self.client.disconnect()
             self.client = None
         if id_task is not None:
@@ -287,7 +329,14 @@ class Handler(AsyncEventHandler):
                                      "time": dt.datetime.now().astimezone().isoformat(timespec="seconds")})
             except Exception:
                 pass
+        t_id = time.monotonic()
         await self.write_event(Transcript(text=text).event())  # words unchanged
+        t_end = time.monotonic()
+        log.info("Request: audio %.1f s, upstream connect %d ms, words %d ms, speaker wait %d ms, "
+                 "reply %d ms, since start %.1f s",
+                 len(self.buffer) / 2 / max(self.rate, 1), self.t_connect * 1000,
+                 (t_words - t_stop) * 1000, (t_id - t_words) * 1000, (t_end - t_id) * 1000,
+                 t_end - self.t_start)
 
     async def _publish(self, record: dict) -> None:
         if self.state.publish is None:
@@ -312,7 +361,7 @@ class Handler(AsyncEventHandler):
         record = {"time": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                   "speaker": who, "scores": scores, "seconds": seconds, "ms": ms}
         await self._publish(record)
-        self.state.write_id(record)
+        self.state.log_id(record)
         log.info("Speaker: %s %s (%.1f s audio, %d ms)", who, scores, seconds, ms)
 
     async def _finish_recording(self) -> None:
@@ -340,9 +389,9 @@ def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.1",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.2.2",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.2.1", languages=["en"])])])
+                         description="passes audio through", version="0.2.2", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:
@@ -361,7 +410,7 @@ def main() -> None:
         folder = Path("/share/voiceid-hub")
     state = State(
         upstream=os.environ.get("UPSTREAM", "tcp://core-whisper:10300"),
-        voices_dir=folder / "voices", log_dir=folder,
+        voices_dir=folder / "voices", log_dir=folder, local_dir=Path("/share/voiceid-hub"),
         threshold=float(os.environ.get("THRESHOLD", "0.30")),
         mode=os.environ.get("MODE", "listen"),
         record_speaker=os.environ.get("RECORD_SPEAKER", "manfred").strip().lower(),

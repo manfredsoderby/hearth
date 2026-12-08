@@ -76,6 +76,23 @@ async def request(uri: str, pcm: bytes) -> tuple[str, float]:
 published = []
 
 
+class HungDir:
+    """Stands for the Mac share while the Mac sleeps: every call hangs, then fails with 'Host is down'."""
+    def __init__(self, hang):
+        self.hang = hang
+        self.calls = 0
+
+    def mkdir(self, **kw):
+        self.calls += 1
+        time.sleep(self.hang)
+        raise OSError(112, "Host is down")
+
+    def __eq__(self, other):
+        return self is other
+
+    __hash__ = object.__hash__
+
+
 def set_delay(x):
     global EMBED_DELAY
     EMBED_DELAY = x
@@ -153,6 +170,24 @@ async def main():
     await asyncio.sleep(EMBED_DELAY + 0.5)
     log_lines = [json.loads(l) for f in tmp.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
     check("listen: other voice logged as unknown, and still answered", log_lines[-1]["speaker"] == "unknown")
+
+    # The speaker-log folder hangs (Mac asleep): words must NOT wait for it (incident 7-8 Dec: 21 s).
+    set_delay(0.1)
+    hung = HungDir(2.5)
+    local = tmp / "hub-local"
+    state.log_dir, state.local_dir = hung, local
+    text, secs = await request(uri, voice(1000))
+    check(f"hung log folder: words not delayed ({secs:.2f} s < {STT_DELAY + v.ID_WAIT + 0.3:.1f} s)", secs < STT_DELAY + v.ID_WAIT + 0.3)
+    check("hung log folder: words unchanged", text == f"heard {len(voice(1000))} bytes")
+    await asyncio.sleep(3.0)
+    rows = [json.loads(l) for f in local.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
+    check("hung log folder: record lands in the hub-local folder after the failure", len(rows) == 1 and rows[0]["speaker"] == "manfred")
+    text, secs = await request(uri, voice(1000))
+    await asyncio.sleep(0.4)
+    rows = [json.loads(l) for f in local.glob("ids-*.jsonl") for l in f.read_text().splitlines()]
+    check("hung log folder: next request skips the dead folder (goes straight to hub-local)", len(rows) == 2 and hung.calls == 1)
+    check(f"hung log folder: next request is fast too ({secs:.2f} s)", secs < STT_DELAY + v.ID_WAIT + 0.3)
+    state.log_dir = state.local_dir = tmp
 
     # Speech-to-text down: empty words, no crash, next request still works after it returns.
     stt_task.cancel()
