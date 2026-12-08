@@ -72,6 +72,11 @@ assert p.health()["ok"] == 1
 hl = p.headlines()
 assert [i["title"] for i in hl] == ["New", "Old & bold"] and hl[0]["source"] == "A"
 assert p.headlines(group="science") == [], "failed feeds give no items"
+# empty JSON alert list = ok, not a failure
+pe = nf.Poller([{"group": "sweden", "name": "Alerts", "url": "https://k.test/v3/news"}],
+               Fake({"https://k.test/robots.txt": (404, b"", None, None), "https://k.test/v3/news": (200, b"[]", None, None)}), 600, 30, now=now)
+pe.run_due(); r = pe.health()["rows"][0]
+assert r["status"] == "ok (no items now)" and r["fails_in_a_row"] == 0 and pe.health()["ok"] == 1
 # not due again until the interval passes
 assert p.run_due() == 0
 clock[0] += 601

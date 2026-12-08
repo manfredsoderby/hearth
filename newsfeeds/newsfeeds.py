@@ -271,6 +271,13 @@ class Poller:
                 h["status"] = f"HTTP {code}"
                 return self._finish(st, h, t0, ok=False)
             fmt, items = parse_feed(body)
+            if not items and fmt == "json":
+                # An empty list is a real answer for an alert feed (no notices right now), not a failure.
+                st["fails"] = 0
+                with self.lock:
+                    st["items"].clear()
+                h.update({"status": "ok (no items now)", "format": fmt, "items": 0, "bytes": len(body), "newest_age_s": None})
+                return self._finish(st, h, t0, ok=True)
             if not items:
                 st["fails"] += 1
                 h["status"] = "parsed but no items"

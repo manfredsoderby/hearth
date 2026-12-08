@@ -1,5 +1,5 @@
 name: News feeds
-version: "0.1.1"
+version: "0.1.2"
 slug: newsfeeds
 description: "Polls a short list of public news feeds into memory on the hub and checks each one (status, items, age, speed, robots rules). Read-only; nothing leaves the house except the feed requests."
 url: https://github.com/manfredsoderby/hearth
@@ -27,7 +27,6 @@ options:
     - "world|Deutsche Welle|https://rss.dw.com/rdf/rss-en-all"
     - "world|Al Jazeera English|https://www.aljazeera.com/xml/rss/all.xml"
     - "world|ABC Australia|https://www.abc.net.au/news/feed/45910/rss.xml"
-    - "world|CBC Top Stories|https://www.cbc.ca/webfeed/rss/rss-topstories"
     - "world|France 24|https://www.france24.com/en/rss"
     - "sweden|SVT Nyheter|https://www.svt.se/nyheter/rss.xml"
     - "sweden|Krisinformation (crisis notices)|https://api.krisinformation.se/v3/news?allcounties=true"
