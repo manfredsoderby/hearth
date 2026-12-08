@@ -1,7 +1,7 @@
 name: Front page
-version: "0.1.3"
+version: "0.2.0"
 slug: frontpage
-description: "Allegra's page inside Home Assistant: her state, a box to type to her, and a badge that shows whether a request was handled locally or by Claude. Needs the Home Assistant login."
+description: "Allegra's controller page inside Home Assistant, built for a phone first: a box to type to her, weather, news, alarms, lists, air purifier and lights, with a badge that shows whether a request was handled locally or by Claude. Needs the Home Assistant login."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
@@ -25,9 +25,26 @@ options:
     - light.wiz_tunable_white_482464
     - light.wiz_tunable_white_3c46c2
     - light.corridor
+  purifier: fan.living_room_air_purifier
+  weather: weather.smhi
+  sensors:
+    - sensor.living_room_air_purifier_pm2_5
+    - sensor.living_room_air_purifier_filter_remaining
+    - sensor.allegra_news
+  lists:
+    - todo.alarms
+    - todo.reminders
+    - todo.shopping_list
+    - todo.wanted_features
   log_level: info
 schema:
   satellite: str
   lights:
     - str
+  purifier: str?
+  weather: str?
+  sensors:
+    - str?
+  lists:
+    - str?
   log_level: list(debug|info|warning)

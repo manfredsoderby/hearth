@@ -5,6 +5,9 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   GET  api/events   a live stream of changes to those entities and of finished requests (voice or typed)
   POST api/say      send text to the same pipeline as the voice (same agent, same prefer-local rule)
   POST api/light    on, off or toggle one of the listed lights
+  POST api/fan      on, off or a preset for the listed air purifier
+  GET  api/lists    the items of the listed to-do lists (shopping, reminders, notes, alarms), read when the page asks
+  GET  api/forecast the daily forecast of the listed weather entity, read when the page asks (no timer)
 Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
 Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
 """
@@ -115,10 +118,23 @@ class Hub:
             await self.ws.close()
 
 
+ATTR_KEEP = ("temperature", "temperature_unit", "preset_mode", "preset_modes", "unit_of_measurement",
+             "sweden", "alerts", "police", "updated", "feeds_ok")
+
+
+def shape_state(s):
+    """What the page may see of one entity: state, name and a few harmless attributes."""
+    a = s.get("attributes") or {}
+    return {"state": s.get("state"), "name": a.get("friendly_name", s.get("entity_id")),
+            "attrs": {k: a[k] for k in ATTR_KEEP if k in a}}
+
+
 class Front:
-    def __init__(self, hub, satellite, lights, mute, extra, img_dir):
+    def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=()):
         self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
-        self.watch = {satellite, mute, *self.lights, *extra}
+        self.fan, self.weather, self.sensors, self.lists = fan, weather, list(sensors), list(lists)
+        self.watch = {satellite, mute, *self.lights, *extra, *self.sensors, *self.lists, *(x for x in (fan, weather) if x)}
+        self.forecast_cache = (None, 0.0)
         self.states = {}
         self.listeners = set()
         self.last_run_id = None
@@ -130,7 +146,8 @@ class Front:
             q.put_nowait((kind, data))
 
     def snapshot(self):
-        return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "satellite": self.satellite, "mute": self.mute}
+        return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "satellite": self.satellite, "mute": self.mute,
+                "fan": self.fan, "weather": self.weather, "sensors": self.sensors, "lists": self.lists}
 
     # -- Home Assistant side --------------------------------------------------
     async def on_event(self, event):
@@ -141,7 +158,7 @@ class Front:
         if eid not in self.watch or not new:
             return
         old = self.states.get(eid, {}).get("state")
-        self.states[eid] = {"state": new["state"], "name": (new.get("attributes") or {}).get("friendly_name", eid)}
+        self.states[eid] = shape_state(new)
         self.push("state", {"entity": eid, **self.states[eid]})
         # an answer to a request always follows "processing"; announcements (an alarm ringing) do not
         alarm = self.states.get("input_boolean.alarm_ringing", {}).get("state") == "on"
@@ -202,11 +219,51 @@ class Front:
         service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
         await self.hub.command("call_service", domain="light", service=service, service_data={"entity_id": entity})
 
+    async def fan_action(self, action, preset=None):
+        if not self.fan:
+            raise web.HTTPForbidden(text="no purifier listed")
+        if action == "preset":
+            modes = (self.states.get(self.fan, {}).get("attrs") or {}).get("preset_modes") or []
+            if preset not in modes:
+                raise web.HTTPBadRequest(text="preset")
+            data = {"entity_id": self.fan, "preset_mode": preset}
+            await self.hub.command("call_service", domain="fan", service="set_preset_mode", service_data=data)
+            return
+        service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
+        await self.hub.command("call_service", domain="fan", service=service, service_data={"entity_id": self.fan})
+
+    async def read_lists(self):
+        out = {}
+        for eid in self.lists:
+            try:
+                res = await self.hub.command("todo/item/list", entity_id=eid)
+                items = [{"summary": i.get("summary", ""), "status": i.get("status"), "due": i.get("due"),
+                          "description": i.get("description")} for i in (res or {}).get("items", [])]
+            except Exception as e:
+                log.warning("Could not read %s: %s", eid, e)
+                items = None
+            out[eid] = {"name": self.states.get(eid, {}).get("name", eid), "items": items}
+        return out
+
+    async def read_forecast(self):
+        """Daily forecast, read on request; kept 10 minutes so a page reload does not ask again."""
+        data, at = self.forecast_cache
+        if data is not None and time.time() - at < 600:
+            return data
+        if not self.weather:
+            return []
+        res = await self.hub.command("call_service", domain="weather", service="get_forecasts",
+                                     service_data={"entity_id": self.weather, "type": "daily"}, return_response=True)
+        days = (((res or {}).get("response") or {}).get(self.weather) or {}).get("forecast") or []
+        keep = ("datetime", "condition", "temperature", "templow", "precipitation", "precipitation_probability", "wind_speed")
+        data = [{k: d.get(k) for k in keep} for d in days[:5]]
+        self.forecast_cache = (data, time.time())
+        return data
+
     async def session(self):
         await self.hub.connect()
         res = await self.hub.command("get_states")
-        self.states = {s["entity_id"]: {"state": s["state"], "name": (s.get("attributes") or {}).get("friendly_name", s["entity_id"])}
-                       for s in res if s["entity_id"] in self.watch}
+        self.states = {s["entity_id"]: shape_state(s) for s in res if s["entity_id"] in self.watch}
         await self.hub.command("subscribe_trigger", handler=self.on_event, trigger={"platform": "state", "entity_id": sorted(self.watch)})
         log.info("Connected; %d entities watched", len(self.states))
         self.push("hello", self.snapshot())
@@ -278,6 +335,26 @@ def make_app(front):
         await front.light(str(body.get("entity")), body["action"])
         return web.json_response({"ok": True})
 
+    @routes.post("/api/fan")
+    async def fan(request):
+        body = await request.json()
+        if body.get("action") not in ("on", "off", "toggle", "preset"):
+            raise web.HTTPBadRequest(text="action")
+        await front.fan_action(body["action"], body.get("preset"))
+        return web.json_response({"ok": True})
+
+    @routes.get("/api/lists")
+    async def lists(_):
+        return web.json_response(await front.read_lists(), headers=no_cache)
+
+    @routes.get("/api/forecast")
+    async def forecast(_):
+        try:
+            return web.json_response({"days": await front.read_forecast()}, headers=no_cache)
+        except Exception as e:
+            log.warning("forecast failed: %s", e)
+            return web.json_response({"days": [], "error": str(e)}, headers=no_cache)
+
     app = web.Application()
     app.add_routes(routes)
     return app
@@ -289,9 +366,16 @@ async def amain():
     mute = os.environ.get("MUTE") or "switch.home_assistant_voice_0ad65f_mute"
     lights = [x for x in re.split(r"[\s,\[\]\"]+", os.environ.get("LIGHTS") or "") if x]
     img_dir = os.environ.get("IMG_DIR") or "/share/frontpage/img"
+    split = lambda v: [x for x in re.split(r"[\s,\[\]\"]+", v or "") if x and x != "null"]
+    env = lambda k: "" if os.environ.get(k, "") in ("", "null") else os.environ[k]  # bashio prints "null" for an option the old settings lack
+    fan = env("PURIFIER") or "fan.living_room_air_purifier"
+    weather = env("WEATHER") or "weather.smhi"
+    sensors = split(os.environ.get("SENSORS")) or ["sensor.living_room_air_purifier_pm2_5", "sensor.living_room_air_purifier_filter_remaining", "sensor.allegra_news"]
+    lists = split(os.environ.get("LISTS")) or ["todo.alarms", "todo.reminders", "todo.shopping_list", "todo.wanted_features"]
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
-        front = Front(hub, satellite, lights, mute, ["input_boolean.alarm_ringing", "sensor.allegra_context"], img_dir)
+        front = Front(hub, satellite, lights, mute, ["input_boolean.alarm_ringing", "sensor.allegra_context"], img_dir,
+                      fan=fan, weather=weather, sensors=sensors, lists=lists)
         runner = web.AppRunner(make_app(front))
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("PORT") or 8099)).start()

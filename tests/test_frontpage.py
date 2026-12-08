@@ -50,6 +50,13 @@ class FakeHub:
         self.calls.append((ctype, fields))
         if ctype == "assist_pipeline/pipeline/list":
             return {"preferred_pipeline": "pp"}
+        if ctype == "todo/item/list":
+            if fields["entity_id"] == "todo.broken":
+                raise RuntimeError("not found")
+            return {"items": [{"summary": "Milk", "status": "needs_action", "uid": "u1"}, {"summary": "Eggs", "status": "completed"}]}
+        if ctype == "call_service" and fields.get("domain") == "weather":
+            self.forecasts = getattr(self, "forecasts", 0) + 1
+            return {"context": {}, "response": {"weather.w": {"forecast": [{"datetime": "2026-12-09T11:00:00+00:00", "condition": "snowy", "temperature": 1.5, "templow": -2, "precipitation": 9.1, "humidity": 90}] * 7}}}
         if ctype == "assist_pipeline/run":
             for e in LOCAL:
                 await handler(e)
@@ -63,8 +70,12 @@ async def main():
     (img / "idle.webp").write_bytes(b"RIFFxxxx")
     (Path(img).parent / "secret.txt").write_text("no")
     hub = FakeHub()
-    front = fp.Front(hub, "assist_satellite.s", ["light.a", "light.b"], "switch.m", ["input_boolean.alarm_ringing"], img)
-    front.states = {"light.a": {"state": "off", "name": "A lamp"}}
+    front = fp.Front(hub, "assist_satellite.s", ["light.a", "light.b"], "switch.m", ["input_boolean.alarm_ringing"], img,
+                     fan="fan.p", weather="weather.w", sensors=["sensor.news"], lists=["todo.shop", "todo.broken"])
+    front.states = {"light.a": {"state": "off", "name": "A lamp"},
+                    "fan.p": fp.shape_state({"entity_id": "fan.p", "state": "on", "attributes": {"friendly_name": "Purifier", "preset_modes": ["auto", "sleep"], "secret": "x"}})}
+    check("shape_state keeps only listed attributes", front.states["fan.p"]["attrs"] == {"preset_modes": ["auto", "sleep"]})
+    check("new entities are watched", {"fan.p", "weather.w", "sensor.news", "todo.shop"} <= front.watch)
     async with TestClient(TestServer(fp.make_app(front))) as c:
         r = await c.get("/")
         check("page served", r.status == 200 and "fpBox" in await r.text())
@@ -88,6 +99,26 @@ async def main():
         check("bad action refused", r.status == 400)
         r = await c.post("/api/light", json={"entity": "light.a", "action": "toggle"})
         check("listed light accepted", r.status == 200 and ("call_service", {"domain": "light", "service": "toggle", "service_data": {"entity_id": "light.a"}}) in hub.calls)
+        r = await c.post("/api/fan", json={"action": "preset", "preset": "sleep"})
+        check("purifier preset accepted", r.status == 200 and ("call_service", {"domain": "fan", "service": "set_preset_mode", "service_data": {"entity_id": "fan.p", "preset_mode": "sleep"}}) in hub.calls)
+        r = await c.post("/api/fan", json={"action": "preset", "preset": "turbo-hack"})
+        check("unknown preset refused", r.status == 400)
+        r = await c.post("/api/fan", json={"action": "explode"})
+        check("bad purifier action refused", r.status == 400)
+        r = await c.post("/api/fan", json={"action": "toggle"})
+        check("purifier toggle", r.status == 200 and ("call_service", {"domain": "fan", "service": "toggle", "service_data": {"entity_id": "fan.p"}}) in hub.calls)
+        r = await c.get("/api/lists")
+        j = await r.json()
+        check("lists: items read", j["todo.shop"]["items"][0]["summary"] == "Milk" and len(j["todo.shop"]["items"]) == 2)
+        check("lists: a broken list gives null, not an error", r.status == 200 and j["todo.broken"]["items"] is None)
+        r = await c.get("/api/forecast")
+        j = await r.json()
+        check("forecast: 5 days, only listed fields", len(j["days"]) == 5 and "humidity" not in j["days"][0] and j["days"][0]["condition"] == "snowy")
+        await c.get("/api/forecast")
+        check("forecast: second read within 10 min uses the cache", hub.forecasts == 1)
+        check("forecast asked with return_response", any(k == "call_service" and f.get("return_response") for k, f in hub.calls))
+        r = await c.get("/")
+        check("page has the reserved art frame and no screen-height text sizes", 'id="art"' in await r.text() and "cqh" not in await r.text())
         # a second typed request continues the conversation
         await c.post("/api/say", json={"text": "and again"})
         check("typed follow-up keeps the conversation id", any(f.get("conversation_id") == "C1" for k, f in hub.calls if k == "assist_pipeline/run"))
