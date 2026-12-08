@@ -237,6 +237,28 @@ async def main():
     check("folder: hub setting kept", v.resolve_folder("voiceid-hub") == ("voiceid-hub", None))
     check("folder: other hub folder kept", v.resolve_folder("/mine/") == ("mine", None))
 
+    # Voiceprint cache (0.3.1): a finished voiceprint is reused while the person's samples are unchanged.
+    calls = []
+
+    def counting_embed(pcm, rate):
+        calls.append(1)
+        lvl = float(np.frombuffer(pcm, dtype=np.int16).mean())
+        return v.normalise(np.array([np.cos(lvl / 1000), np.sin(lvl / 1000)]))
+    cache = base / "prints.json"
+    p1 = v.build_voiceprints(hub, counting_embed, cache)
+    first = len(calls)
+    p2 = v.build_voiceprints(hub, counting_embed, cache)
+    check("cache: first build embeds all 12 samples", first == 12 and sorted(p1) == ["alice", "manfred"])
+    check("cache: second build embeds nothing and gives the same voiceprints", len(calls) == first and all(np.allclose(p1[k], p2[k], atol=1e-5) for k in p1))
+    v.write_wav(hub / "alice" / "sample-006.wav", voice(-1000, 0.5), 16000)
+    before = len(calls)
+    v.build_voiceprints(hub, counting_embed, cache)
+    check("cache: a new sample redoes only that person (7 files)", len(calls) - before == 7)
+    cache.write_text("not json")
+    before = len(calls)
+    p3 = v.build_voiceprints(hub, counting_embed, cache)
+    check("cache: a damaged cache file is rebuilt, no crash", len(calls) - before == 13 and sorted(p3) == ["alice", "manfred"])
+
     proxy_task.cancel()
 
 

@@ -3,17 +3,20 @@
 One line per request: when, the words as heard, whether a person started it (voice or typed Assist),
 the home actions Claude ran (tool and arguments) and Claude's reply. Daily files
 requests-YYYY-MM-DD.jsonl; files older than keep_days are deleted. Read-only towards Home Assistant.
-The data stays in the apartment (hub or the Mac share) and is never published (D-154, D-157).
+The data stays on the hub and is never published (D-154, D-157). Nothing is sent to the Mac: when asked,
+Claude reads the days through the app's page (Home Assistant login) and moves what is needed.
 """
 import asyncio
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import aiohttp
+from aiohttp import web
 
 log = logging.getLogger("phrasebook")
 
@@ -116,9 +119,8 @@ class Turn:
 
 
 class Phrasebook:
-    def __init__(self, hub, out_dir: Path, keep_days: int, now: float | None = None, fallback: Path | None = None):
+    def __init__(self, hub, out_dir: Path, keep_days: int, now: float | None = None):
         self.hub, self.out_dir, self.keep_days = hub, out_dir, keep_days
-        self.fallback = fallback or out_dir.parent / "phrasebook-hub"
         self.started_at = time.time() if now is None else now
         self.claude_ids: set = set()
         self.turns: dict = {}
@@ -202,20 +204,17 @@ class Phrasebook:
 
     def write(self, when: datetime, line: dict):
         text = json.dumps(line, ensure_ascii=False, default=str) + "\n"
-        for folder in (self.out_dir, self.fallback):
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-                with open(folder / f"requests-{when:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as f:
-                    f.write(text)
-                if folder != self.out_dir:
-                    log.warning("%s unreachable (Mac asleep?); wrote to %s on the hub instead", self.out_dir, folder)
-                self.written += 1
-                log.info("Recorded a request (%d actions) in %s; %d since start",
-                         len(line.get("actions") or []), folder, self.written)
-                self.prune(folder, when)
-                return
-            except OSError as e:
-                log.warning("Could not write to %s: %s", folder, e)
+        try:
+            self.out_dir.mkdir(parents=True, exist_ok=True)
+            with open(self.out_dir / f"requests-{when:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as f:
+                f.write(text)
+        except OSError as e:
+            log.warning("Could not write to %s: %s", self.out_dir, e)
+            return
+        self.written += 1
+        log.info("Recorded a request (%d actions) in %s; %d since start",
+                 len(line.get("actions") or []), self.out_dir, self.written)
+        self.prune(self.out_dir, when)
 
     def prune(self, folder: Path, now: datetime):
         cutoff = (now - timedelta(days=self.keep_days)).strftime("%Y-%m-%d")
@@ -267,23 +266,61 @@ class Phrasebook:
         await self.hub.wait_closed()
 
 
-def check_folder(out_dir: Path, share_root: Path):
-    try:
-        top = share_root / out_dir.relative_to(share_root).parts[0]
-    except (ValueError, IndexError):
-        return
-    if top.exists() and not os.path.ismount(top) and top.name != "phrasebook":
-        log.warning("%s is not a mounted network folder; the file stays on the hub.", top)
+HUB_FOLDER = "phrasebook-hub"
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def resolve_folder(setting: str) -> str:
+    """Folder under /share. A setting inside the Mac share (macshare/...) is the old default: use the hub folder."""
+    name = (setting or "").strip().strip("/")
+    if not name or name.split("/")[0] == "macshare":
+        return HUB_FOLDER
+    return name
+
+
+def make_app(out_dir: Path) -> web.Application:
+    """Read-only page for Home Assistant's ingress: which days exist, and one day's lines as JSON Lines."""
+    def days() -> list[dict]:
+        rows = []
+        for p in sorted(out_dir.glob("requests-*.jsonl")):
+            day = p.stem[len("requests-"):]
+            if DAY.match(day):
+                data = p.read_bytes()
+                rows.append({"day": day, "requests": data.count(b"\n"), "bytes": len(data)})
+        return rows
+
+    async def index(request):
+        rows = days()
+        text = "Phrasebook: requests that went to Claude (kept on the hub)\n" + "".join(
+            f"{r['day']}  {r['requests']} requests  api/day/{r['day']}\n" for r in rows) + ("" if rows else "none yet\n")
+        return web.Response(text=text)
+
+    async def api_days(request):
+        return web.json_response(days())
+
+    async def api_day(request):
+        day = request.match_info["day"]
+        path = out_dir / f"requests-{day}.jsonl"
+        if not DAY.match(day) or not path.exists():
+            raise web.HTTPNotFound(text="no such day")
+        return web.Response(body=path.read_bytes(), content_type="text/plain", charset="utf-8")
+
+    app = web.Application()
+    app.add_routes([web.get("/", index), web.get("/api/days", api_days), web.get("/api/day/{day}", api_day)])
+    return app
 
 
 async def amain():
     share = Path(os.environ.get("SHARE_ROOT", "/share"))
-    out_dir = share / (os.environ.get("PHRASEBOOK_FOLDER") or "phrasebook").strip().strip("/")
+    out_dir = share / resolve_folder(os.environ.get("PHRASEBOOK_FOLDER", HUB_FOLDER))
     keep = int(os.environ.get("KEEP_DAYS") or 90)
-    check_folder(out_dir, share)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runner = web.AppRunner(make_app(out_dir))
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("INGRESS_PORT", "8099"))).start()
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, os.environ.get("SUPERVISOR_TOKEN", ""), os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
-        book = Phrasebook(hub, out_dir, keep, fallback=share / "phrasebook-hub")
+        book = Phrasebook(hub, out_dir, keep)
         delay = 5
         while True:
             try:

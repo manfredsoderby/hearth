@@ -88,14 +88,35 @@ async def main():
     check("files older than 90 days deleted", not stale.exists())
     check("newer files kept", keep.exists())
 
-    # Mac unreachable -> hub fallback
+    # A write that fails is logged, not raised, and the next one works.
     blocked = Path(tempfile.mkdtemp()) / "blocked"
     blocked.write_text("a file where the folder should be")
-    fb = Path(tempfile.mkdtemp()) / "phrasebook-hub"
-    book2 = pb.Phrasebook(FakeHub(), blocked / "phrasebook", keep_days=90, fallback=fb)
+    book2 = pb.Phrasebook(FakeHub(), blocked / "phrasebook", keep_days=90)
     book2.write(datetime.now(), {"request": "x"})
-    check("falls back to the hub when the Mac folder fails", len(list(fb.glob("requests-*.jsonl"))) == 1)
+    check("a failing folder does not crash the app", book2.written == 0)
 
+    # Folder setting: the old Mac default means the hub folder.
+    check("folder: old Mac setting -> hub folder", pb.resolve_folder("macshare/phrasebook") == "phrasebook-hub")
+    check("folder: empty -> hub folder", pb.resolve_folder("") == "phrasebook-hub")
+    check("folder: hub setting kept", pb.resolve_folder("phrasebook-hub") == "phrasebook-hub")
+
+    # Read page: days and one day's lines.
+    from aiohttp.test_utils import TestClient, TestServer
+    book.write(datetime.now(), {"request": "turn it up", "reply": "Done."})
+    async with TestClient(TestServer(pb.make_app(out))) as c:
+        r = await c.get("/api/days")
+        days = await r.json()
+        check("read page: lists the days with counts", r.status == 200 and days and days[-1]["requests"] >= 1)
+        day = days[-1]["day"]
+        r = await c.get(f"/api/day/{day}")
+        body = await r.text()
+        check("read page: one day's lines as JSON Lines", r.status == 200 and "turn it up" in body and all(json.loads(l) for l in body.splitlines()))
+        r = await c.get("/api/day/2020-01-01")
+        check("read page: unknown day is 404", r.status == 404)
+        r = await c.get("/api/day/..%2F..%2Fetc%2Fpasswd")
+        check("read page: path tricks are refused", r.status == 404)
+        r = await c.get("/")
+        check("read page: index lists days", r.status == 200 and day in await r.text())
 
 asyncio.run(main())
 print(f"\n{'all phrasebook tests pass' if not fails else f'{fails} failed'}")

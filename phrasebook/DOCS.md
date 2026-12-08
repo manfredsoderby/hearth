@@ -15,7 +15,9 @@ A record of every request Home Assistant couldn't handle by itself and passed to
 
 Requests the hub handled locally are not recorded.
 
-**Where:** `/share/macshare/phrasebook` by default (the Mac share). If the Mac is asleep, lines go to `/share/phrasebook-hub` on the hub instead.
+**Where:** `/share/phrasebook-hub` on the hub (since 0.2.0). Nothing is sent to the Mac. A `folder` setting that points into the Mac share (`macshare/...`, the old default) is read as the hub folder; old files on the Mac are left alone.
+
+**Reading:** open the app's page (Home Assistant login, no network port). `api/days` lists the days, `api/day/YYYY-MM-DD` gives one day's lines. Claude reads them when asked and moves what is needed, for example into the bug and feature lists.
 
 **How long:** files older than `keep_days` (default 90) are deleted. Delete the folder at any time to start over.
 

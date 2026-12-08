@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
@@ -49,6 +50,7 @@ log = logging.getLogger("voiceid")
 MIN_SAMPLES = 5
 SHARE_RETRY_S = 120  # after a failed write to the main folder, wait this long before trying it again
 HUB_FOLDER = "voiceid-hub"  # voices and speaker log live on the hub (since 0.3.0)
+PRINT_CACHE_VERSION = "ecapa-1"  # change when the voice model changes: old cached voiceprints are then ignored
 IMPORT_WAIT_S = 30.0  # the one-time copy of voices from an old Mac folder may take this long at most
 UPSTREAM_TIMEOUT = 60.0  # seconds to wait for the real speech-to-text's words
 ID_WAIT = 0.5  # seconds the words may wait for the speaker match after they arrive
@@ -133,14 +135,38 @@ def write_wav(path: Path, pcm: bytes, rate: int) -> None:
         w.writeframes(pcm)
 
 
-def build_voiceprints(voices_dir: Path, embed: Callable[[bytes, int], np.ndarray]) -> dict[str, np.ndarray]:
+def samples_fingerprint(wavs: list) -> str:
+    """Names, sizes and times of a person's sample files: changes when a sample is added, removed or replaced."""
+    h = hashlib.sha1(PRINT_CACHE_VERSION.encode())
+    for w in wavs:
+        st = w.stat()
+        h.update(f"{w.name}:{st.st_size}:{st.st_mtime_ns}".encode())
+    return h.hexdigest()
+
+
+def build_voiceprints(voices_dir: Path, embed: Callable[[bytes, int], np.ndarray],
+                      cache_file: Optional[Path] = None) -> dict[str, np.ndarray]:
+    """One voiceprint per person with at least MIN_SAMPLES samples. A finished voiceprint is kept in cache_file
+    and reused while that person's sample files are unchanged (start-up 31 s -> a few seconds)."""
     prints: dict[str, np.ndarray] = {}
     if not voices_dir.is_dir():
         return prints
+    try:
+        cache = json.loads(cache_file.read_text()) if cache_file and cache_file.exists() else {}
+    except (OSError, ValueError):
+        cache = {}
+    new_cache: dict = {}
     for person in sorted(p for p in voices_dir.iterdir() if p.is_dir()):
         wavs = sorted(person.glob("*.wav"))
         if len(wavs) < MIN_SAMPLES:
             log.info("%s: %d samples, needs %d; no voiceprint yet", person.name, len(wavs), MIN_SAMPLES)
+            continue
+        fp = samples_fingerprint(wavs)
+        hit = cache.get(person.name)
+        if isinstance(hit, dict) and hit.get("fp") == fp and isinstance(hit.get("vec"), list):
+            prints[person.name] = np.array(hit["vec"], dtype=np.float32)
+            new_cache[person.name] = hit
+            log.info("Voiceprint for %s from the saved copy (%d samples, unchanged)", person.name, len(wavs))
             continue
         embs = []
         for w in wavs:
@@ -150,7 +176,15 @@ def build_voiceprints(voices_dir: Path, embed: Callable[[bytes, int], np.ndarray
                 log.warning("Skipped %s: %s", w.name, e)
         if embs:
             prints[person.name] = normalise(np.mean(embs, axis=0))
+            new_cache[person.name] = {"fp": fp, "vec": [float(x) for x in prints[person.name]]}
             log.info("Voiceprint for %s from %d samples", person.name, len(embs))
+    if cache_file and new_cache != cache:
+        try:
+            tmp = cache_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(new_cache))
+            tmp.replace(cache_file)
+        except OSError as e:
+            log.warning("Could not save voiceprints to %s: %s", cache_file, e)
     return prints
 
 
@@ -221,7 +255,7 @@ class State:
                  mode: str, record_speaker: str, record_samples: int,
                  embed: Optional[Callable[[bytes, int], np.ndarray]],
                  publish: Optional[Callable[[dict], None]] = None,
-                 local_dir: Optional[Path] = None):
+                 local_dir: Optional[Path] = None, cache_file: Optional[Path] = None):
         self.upstream = upstream
         self.voices_dir = voices_dir
         self.log_dir = log_dir
@@ -244,6 +278,7 @@ class State:
             log.info("%s already has %d samples; listen mode", record_speaker, self.recorded)
             self.mode = "listen"
         self.prints: dict[str, np.ndarray] = {}
+        self.cache_file = cache_file
         self.lock = asyncio.Lock()  # one embedding at a time
 
     def next_sample_path(self) -> Path:
@@ -432,16 +467,16 @@ class Handler(AsyncEventHandler):
 async def reload_voiceprints(state: State) -> None:
     async with state.lock:
         loop = asyncio.get_running_loop()
-        state.prints = await loop.run_in_executor(None, build_voiceprints, state.voices_dir, state.embed)
+        state.prints = await loop.run_in_executor(None, build_voiceprints, state.voices_dir, state.embed, state.cache_file)
 
 
 def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.3.0",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.3.1",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.3.0", languages=["en"])])])
+                         description="passes audio through", version="0.3.1", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:
@@ -470,8 +505,9 @@ def main() -> None:
         record_samples=int(os.environ.get("RECORD_SAMPLES", "30")),
         embed=SpeechBrainEmbedder("/data/models"),
         publish=ha_publisher(),
+        cache_file=Path(os.environ.get("VOICEPRINT_CACHE", "/data/voiceprints.json")),
     )
-    state.prints = build_voiceprints(state.voices_dir, state.embed)
+    state.prints = build_voiceprints(state.voices_dir, state.embed, state.cache_file)
     asyncio.run(serve(state, "tcp://0.0.0.0:10350"))
 
 

@@ -1,5 +1,5 @@
 name: Phrasebook
-version: "0.1.1"
+version: "0.2.0"
 slug: phrasebook
 description: "Records every request Home Assistant couldn't handle locally and passed to Claude (words, actions Claude ran, reply), to improve local handling. Kept in the apartment, deleted after keep_days."
 url: https://github.com/manfredsoderby/hearth
@@ -8,12 +8,16 @@ arch:
 init: false
 startup: application
 boot: auto
+# A read-only page (Home Assistant login) so Claude can read the days when asked; no network port.
+ingress: true
+ingress_port: 8099
+panel_admin: true
 # Reads the chat logs and Assist debug runs (admin websocket reads); changes nothing in Home Assistant.
 homeassistant_api: true
 map:
   - share:rw
 options:
-  folder: macshare/phrasebook
+  folder: phrasebook-hub
   keep_days: 90
   log_level: info
 schema:
