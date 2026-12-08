@@ -115,4 +115,57 @@ assert hj["feeds"] == 4 and len(hj["rows"]) == 4
 assert json.load(urllib.request.urlopen(base + "/headlines.json?group=world&n=1"))[0]["title"] == "New"
 assert b"News feeds" in urllib.request.urlopen(base + "/").read()
 srv.shutdown()
+# spoken lines (sensor.allegra_news)
+clock[0] = 1_796_731_200.0  # earlier tests moved the clock days ahead; 8 Dec 12:00 UTC again
+def rss(title, stamp): return ("<?xml version='1.0'?><rss version='2.0'><channel><item><title>%s</title><link>http://x</link><pubDate>%s</pubDate></item></channel></rss>" % (title, stamp)).encode()
+SF = [{"group": "sweden", "name": "SVT Nyheter", "url": "https://svt.test/rss"},
+      {"group": "sweden", "name": "Dagens Nyheter", "url": "https://dn.test/rss"},
+      {"group": "sweden", "name": "Svenska Dagbladet", "url": "https://svd.test/rss"},
+      {"group": "sweden-press", "name": "Aftonbladet", "url": "https://ab.test/rss"},
+      {"group": "alerts", "name": "Krisinformation", "url": "https://kris.test/v3"},
+      {"group": "police", "name": "Polisen", "url": "https://pol.test/api"}]
+LONG = "En mycket lång rubrik " * 12
+POL = json.dumps([{"name": "8 december 15.51, Brand, Stockholm", "summary": "s", "url": "/a", "datetime": "2026-12-08 15:51:12 +01:00"},
+                  {"name": "8 december 14.00, Stöld, Stockholm", "summary": "s", "url": "/b", "datetime": "2026-12-08 14:00:00 +01:00"}]).encode()
+sroutes = {"https://svt.test/rss": (200, rss("SVT rubrik", "Tue, 08 Dec 2026 10:00:00 +0100"), None, None),
+           "https://dn.test/rss": (200, rss("Gammal DN rubrik", "Thu, 03 Dec 2026 10:00:00 +0100"), None, None),
+           "https://svd.test/rss": (200, rss(LONG, "Tue, 08 Dec 2026 11:00:00 +0100"), None, None),
+           "https://ab.test/rss": (200, rss("Kvällstidning rubrik", "Tue, 08 Dec 2026 11:00:00 +0100"), None, None),
+           "https://kris.test/v3": (200, b"[]", None, None),
+           "https://pol.test/api": (200, POL, None, None)}
+for h in ("svt", "dn", "svd", "ab", "kris", "pol"):
+    sroutes[f"https://{h}.test/robots.txt"] = (404, b"", None, None)
+sp = nf.Poller(SF, Fake(sroutes), 600, 30, now=now)
+sp.run_due()
+L = nf.compose(sp)
+assert L["sweden"].startswith("From the web. SVT Nyheter: SVT rubrik. "), L["sweden"]
+assert "Gammal DN rubrik" not in L["sweden"] and "Dagens Nyheter" not in L["sweden"], "5-day-old headline not read out"
+assert "Kvällstidning" not in L["sweden"], "group sweden-press is never read out"
+assert "Svenska Dagbladet: En mycket lång" in L["sweden"] and len(L["sweden"]) < 200, "long title cut at a word"
+assert L["alerts"] == "From Krisinformation: there are no crisis notices right now."
+assert L["police"].startswith("From Polismyndigheten, Stockholm: 8 december 15.51, Brand, Stockholm."), L["police"]
+assert nf.short("a b c", 3) == "a b" and nf.short("abcdef", 3) == "abc"
+# nothing fresh, source down
+sroutes["https://svt.test/rss"] = (500, b"", None, None)
+sp2 = nf.Poller([SF[0], SF[4]], Fake({**sroutes, "https://kris.test/v3": (500, b"", None, None)}), 600, 30, now=now)
+sp2.run_due()
+L2 = nf.compose(sp2)
+assert L2["sweden"] == "I have no fresh Swedish headlines right now." and L2["alerts"] == "I cannot reach Krisinformation right now."
+assert L2["police"] == "I have no police report source set up."
+# publisher: right URL, token, body
+got = {}
+class Hub(nf.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        got["path"], got["auth"] = self.path, self.headers.get("Authorization")
+        got["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+hs = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+threading.Thread(target=hs.serve_forever, daemon=True).start()
+pub = nf.HubPublisher("tok", f"http://127.0.0.1:{hs.server_address[1]}/core/api")
+assert pub.publish(L, 6, now()) is True
+assert got["path"] == "/core/api/states/sensor.allegra_news" and got["auth"] == "Bearer tok"
+assert got["body"]["state"] == "ok" and got["body"]["attributes"]["sweden"] == L["sweden"] and got["body"]["attributes"]["feeds_ok"] == 6
+hs.shutdown()
+assert nf.HubPublisher("t", "http://127.0.0.1:1/x").publish(L, 1, now()) is False, "hub down = False, no crash"
 print("newsfeeds tests passed")

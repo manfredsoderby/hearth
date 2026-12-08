@@ -1,11 +1,12 @@
 name: News feeds
-version: "0.1.4"
+version: "0.2.0"
 slug: newsfeeds
-description: "Polls a short list of public news feeds into memory on the hub and checks each one (status, items, age, speed, robots rules). Read-only; nothing leaves the house except the feed requests."
+description: "Polls a short list of public news feeds into memory on the hub, checks each one, and keeps sensor.allegra_news up to date with ready-made spoken lines (Swedish news, crisis notices, police). Nothing leaves the house except the feed requests."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
 init: false
+homeassistant_api: true
 startup: application
 boot: auto
 # Read-only page and API (health.json, headlines.json) for Home Assistant and other apps on the hub; no network port.
@@ -19,6 +20,8 @@ options:
   interval_seconds: 600
   timeout_seconds: 5
   keep_items: 30
+  publish: true
+  publish_every_seconds: 60
   feeds:
     - "world|BBC World|https://feeds.bbci.co.uk/news/world/rss.xml"
     - "world|NPR News|https://feeds.npr.org/1001/rss.xml"
@@ -29,10 +32,10 @@ options:
     - "world|ABC Australia|https://www.abc.net.au/news/feed/45910/rss.xml"
     - "world|France 24|https://www.france24.com/en/rss"
     - "sweden|SVT Nyheter|https://www.svt.se/nyheter/rss.xml"
-    - "sweden|Krisinformation (crisis notices)|https://api.krisinformation.se/v3/news?allcounties=true"
+    - "sweden|Dagens Nyheter|https://www.dn.se/rss/"
+    - "sweden|Svenska Dagbladet|https://www.svd.se/feed/articles.rss"
+    - "alerts|Krisinformation (crisis notices)|https://api.krisinformation.se/v3/news?allcounties=true"
     - "police|Polisen events Stockholm|https://polisen.se/api/events?locationname=Stockholm"
-    - "sweden-press|Dagens Nyheter|https://www.dn.se/rss/"
-    - "sweden-press|Svenska Dagbladet|https://www.svd.se/feed/articles.rss"
     - "sweden-press|Aftonbladet|https://rss.aftonbladet.se/rss2/small/pages/sections/senastenytt/"
     - "nordic|NRK|https://www.nrk.no/nyheter/siste.rss"
     - "science|BBC Science|https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
@@ -46,6 +49,8 @@ schema:
   interval_seconds: int(60,3600)
   timeout_seconds: int(2,15)
   keep_items: int(5,100)
+  publish: bool
+  publish_every_seconds: int(30,3600)
   feeds:
     - str
 build_from:

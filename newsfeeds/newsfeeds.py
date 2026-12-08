@@ -339,6 +339,91 @@ class Poller:
         return items[:n]
 
 
+# ---------- spoken lines for Allegra (pushed to one Home Assistant sensor) ----------
+
+SPOKEN_MAX_AGE = 36 * 3600     # a headline older than this is not read out
+SENSOR = "sensor.allegra_news"
+
+
+def short(text, limit=110):
+    """Cut at a whole word."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if text[limit] != " ":          # the limit falls inside a word: drop that word
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(",;:- ") or text[:limit]
+
+
+def compose(poller):
+    """Ready-made sentences. Group 'sweden' = trusted sources (read out with their names), 'alerts' = Krisinformation,
+    'police' = Polisen. Groups such as 'sweden-press' and 'world' are never read out here."""
+    now = poller.now()
+    out = {}
+    with poller.lock:
+        def feeds_in(group):
+            return [x for x in poller.feeds if x["group"] == group]
+
+        def newest(feed, n=1, fresh=True):
+            st = poller.state[feed["url"]]
+            items = sorted(st["items"], key=lambda i: i["published"] or 0, reverse=True)
+            if fresh:
+                items = [i for i in items if i["published"] is None or now - i["published"] <= SPOKEN_MAX_AGE]
+            return items[:n]
+
+        parts = []
+        for f in feeds_in("sweden"):
+            for i in newest(f, 1):
+                parts.append(f"{f['name']}: {short(i['title'])}")
+        out["sweden"] = ("From the web. " + ". ".join(parts) + ".") if parts else "I have no fresh Swedish headlines right now."
+
+        alerts = feeds_in("alerts")
+        if not alerts:
+            out["alerts"] = "I have no crisis notice source set up."
+        else:
+            f = alerts[0]
+            st = poller.state[f["url"]]
+            ok = st["health"].get("status", "").startswith("ok")
+            items = newest(f, 2, fresh=False)
+            if not ok:
+                out["alerts"] = "I cannot reach Krisinformation right now."
+            elif not items:
+                out["alerts"] = "From Krisinformation: there are no crisis notices right now."
+            else:
+                out["alerts"] = "From Krisinformation: " + ". ".join(short(i["title"], 120) for i in items) + "."
+
+        police = feeds_in("police")
+        if not police:
+            out["police"] = "I have no police report source set up."
+        else:
+            items = newest(police[0], 3)
+            out["police"] = ("From Polismyndigheten, Stockholm: " + ". ".join(short(i["title"], 90) for i in items) + ".") if items \
+                else "I have no fresh police reports right now."
+    return out
+
+
+class HubPublisher:
+    """Sets sensor.allegra_news through Home Assistant's REST API (via the Supervisor proxy); the feed lines are the attributes."""
+
+    def __init__(self, token, base="http://supervisor/core/api", timeout=5):
+        self.token, self.base, self.timeout = token, base.rstrip("/"), timeout
+        self.last = None
+
+    def publish(self, lines, feeds_ok, now):
+        body = {"state": "ok", "attributes": {"friendly_name": "Allegra news", "icon": "mdi:newspaper-variant-outline",
+                                             "feeds_ok": feeds_ok, "updated": datetime.fromtimestamp(now, timezone.utc).isoformat(), **lines}}
+        data = json.dumps(body).encode()
+        req = urllib.request.Request(f"{self.base}/states/{SENSOR}", data=data, method="POST",
+                                     headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return r.status in (200, 201)
+        except (urllib.error.URLError, OSError) as e:
+            print(f"could not set {SENSOR}: {e}", flush=True)
+            return False
+
+
 # ---------- the HTTP view ----------
 
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -398,11 +483,21 @@ def main():
     poller = Poller(feeds, fetcher, int(opts.get("interval_seconds", 600)), int(opts.get("keep_items", 30)))
     print(f"News feeds: {len(feeds)} feeds, every {poller.interval} s, User-Agent {ua}", flush=True)
 
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    pub = HubPublisher(token) if token and opts.get("publish", True) else None
+    every = int(opts.get("publish_every_seconds", 60))
+    last_pub = [0.0]
+    if pub is None:
+        print("Not publishing to Home Assistant (no token or publish off)", flush=True)
+
     def loop():
         while True:
             try:
                 poller.run_due()
                 h = poller.health()
+                if pub and time.time() - last_pub[0] >= every:
+                    last_pub[0] = time.time()
+                    pub.publish(compose(poller), h["ok"], time.time())
                 try:
                     with open("/data/health.json", "w") as f:
                         json.dump(h, f)
