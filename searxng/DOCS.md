@@ -12,6 +12,7 @@ Every search sends its query text to the outside engines in the list (Wikipedia,
 | request_timeout | 2.5 s | Wait for one engine. |
 | max_request_timeout | 4.0 s | Upper limit for the whole search. |
 | workers | 1 | Server processes (more = more memory). |
+| contact_url | the Hearth repository | Wikipedia and Wikidata require a contact address in the request header; this public page is used. |
 
 ## Notes
 - The limiter is off (private use); the secret key is made once and kept in the app's own folder.

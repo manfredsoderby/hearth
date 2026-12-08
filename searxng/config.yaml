@@ -1,5 +1,5 @@
 name: SearXNG
-version: "0.1.0"
+version: "0.1.1"
 slug: searxng
 description: "Private web-search backend for Allegra's lookup layer: official SearXNG with a small fixed engine list and a JSON answer. Reached only from other apps on the hub; no network port."
 url: https://github.com/manfredsoderby/hearth
@@ -26,9 +26,11 @@ options:
   request_timeout: 2.5
   max_request_timeout: 4.0
   workers: 1
+  contact_url: "https://github.com/manfredsoderby/hearth"
 schema:
   engines:
     - str
   request_timeout: float(1,6)
   max_request_timeout: float(1,10)
   workers: int(1,4)
+  contact_url: url

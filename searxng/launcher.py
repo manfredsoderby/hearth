@@ -41,7 +41,8 @@ def build_settings(opts, key):
     max_timeout = max(float(opts.get("max_request_timeout", 4.0)), timeout)
     settings = {
         "use_default_settings": {"engines": {"keep_only": engines}} if engines else True,
-        "general": {"instance_name": "Allegra lookup", "debug": False, "enable_metrics": False},
+        "general": {"instance_name": "Allegra lookup", "debug": False, "enable_metrics": False,
+                    "contact_url": opts.get("contact_url") or "https://github.com/manfredsoderby/hearth"},
         "search": {"safe_search": 0, "autocomplete": "", "default_lang": "en", "formats": ["html", "json"]},
         "server": {"secret_key": key, "limiter": False, "public_instance": False, "image_proxy": False},
         "outgoing": {"request_timeout": timeout, "max_request_timeout": max_timeout},
