@@ -1,0 +1,37 @@
+name: Screensaver photos
+version: "0.1.0"
+slug: screensaver
+description: "Photo screensaver for the Hearth TV app. Once a day it reads one photo collection from the Unsplash API (key stays on the hub) and serves the photo list and the screensaver page on the home network. Photos load straight from Unsplash, with the photographer's credit on screen."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# The sidebar page shows status and photo credits with working links.
+ingress: true
+ingress_port: 8098
+panel_admin: true
+panel_title: Screensaver
+panel_icon: mdi:image-filter-hdr
+# The TV app opens the page on the home network (no router change). Only public data is served: never the key.
+ports:
+  8098/tcp: 8098
+ports_description:
+  8098/tcp: "Screensaver page and photo list for the TV (home network only)"
+options:
+  access_key: ""
+  collection: ""
+  refresh_hours: 24
+  max_photos: 60
+  seconds_per_photo: 60
+  fade_seconds: 3
+  fit: fill
+schema:
+  access_key: password?
+  collection: str?
+  refresh_hours: int(6,168)
+  max_photos: int(10,180)
+  seconds_per_photo: int(20,600)
+  fade_seconds: int(1,10)
+  fit: list(fill|fit)

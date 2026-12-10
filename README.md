@@ -15,6 +15,7 @@ Published so the hub can install and update them.
 | [Voice ID](voiceid/) | Tells who is speaking: a speech-to-text proxy in front of Whisper/Parakeet that logs the speaker match; record mode collects voiceprint samples. Words pass through unchanged. |
 | [Sounds](sounds/) | Puts Allegra's sounds (reminder chime; later alarm and timer backups) into Home Assistant's media folder, so announcements work without the Mac. |
 | [TV shell](tv-shell/) | Android TV app for the Chromecast with Google TV: one full-screen WebView. v0.0.1 is a graphics test. Not a Home Assistant app. |
+| [Screensaver photos](screensaver/) | Photo screensaver for the TV shell: reads one Unsplash collection once a day with a key that stays on the hub, and serves the page and photo list on the home network. Photos load straight from Unsplash with the photographer's credit on screen. |
 | [Breaker](breaker/) | Safety stop for Claude's cost: two money budgets (calls a person started, calls nobody started) estimated from token counts; when one runs dry it switches voice to Home Assistant's local agent and disables the Anthropic integration. Local commands keep working. Restart the app to switch Claude back on. |
 
 ## Install
