@@ -15,5 +15,9 @@ Test it with `adb shell cmd thermalservice override-status 2|3`, then `reset`.
 Build (no Gradle): `ANDROID_HOME=<sdk> ./build.sh` (needs build-tools 35.0.0 and platform android-35).
 A local debug keystore is made on first build; it is not in the repo.
 
+Screensaver (0.0.7): after 5 min without a remote key the shell loads the screensaver page (default `http://192.168.1.54:8098/`, the Screensaver photos app);
+any key goes back to the page before; the app closes after 2 h of screensaver. Extras: `--es saver <url>`, `--ei idle_minutes N` (0 = off), `--ei saver_minutes N`.
+0.0.7 is signed with a new debug key: uninstall 0.0.6 before installing it.
+
 Install: `adb install -r build/hearth-tv.apk`. Open another page: `adb shell am start -n com.hearth.tv/.MainActivity --es url <url>`.
 Remove: `adb uninstall com.hearth.tv`.
