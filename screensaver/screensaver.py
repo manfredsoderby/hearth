@@ -5,6 +5,9 @@ Standard library only. HTTP on port 8098 (home network + Home Assistant ingress)
   /photos.json  public photo list + display settings (no key, no download links)
   /credits      status and photo credits with working links (the sidebar page)
   /status.json  status only
+  /nowplaying.json  what plays now on the chosen media players (no token, no Home Assistant addresses)
+  /art/<id>     the cover of what plays now, fetched from Home Assistant by this app
+  /card.webp    the now-playing card art (stored on the hub in /data, never in the repo); the sidebar page uploads it
 
 Unsplash API rules followed (help.unsplash.com, API guidelines, read 10 Dec 2026):
   - The Access Key stays on the hub (app option, password field). It is never sent to a page or logged.
@@ -13,6 +16,7 @@ Unsplash API rules followed (help.unsplash.com, API guidelines, read 10 Dec 2026
   - Credit on screen: "Photo by <name> on Unsplash", links carry utm_source=hearth&utm_medium=referral.
   - Demo limit is 50 API requests per hour: this app never makes more than REQUEST_BUDGET per hour.
 """
+import hashlib
 import json
 import math
 import os
@@ -115,6 +119,124 @@ class RateBudget:
             return False
         self.times.append(t)
         return True
+
+
+SPOTIFY_URI = re.compile(r"^spotify:(track|episode|album|playlist|show|artist):([A-Za-z0-9]{10,40})$")
+CARD_MAX = 4_000_000
+ART_MAX = 2_000_000
+
+
+def spotify_link(content_id):
+    """spotify:track:ID -> https://open.spotify.com/track/ID (the TV app hands it to the Spotify app)."""
+    m = SPOTIFY_URI.match(str(content_id or ""))
+    return f"https://open.spotify.com/{m.group(1)}/{m.group(2)}" if m else ""
+
+
+def image_type(data):
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    return ""
+
+
+class HomeAssistant:
+    """Reads Home Assistant through the Supervisor (token from the environment, stays in this app). Tests replace it."""
+
+    def __init__(self, token, base="http://supervisor/core", timeout=5):
+        self._token, self.base, self.timeout = token, base, timeout
+
+    def get(self, path, limit=200_000):
+        req = urllib.request.Request(self.base + path, headers={"Authorization": "Bearer " + self._token})
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            body = r.read(limit + 1)
+            if len(body) > limit:
+                raise ValueError("answer larger than limit")
+            return body, r.headers.get("Content-Type", "")
+
+
+class NowPlaying:
+    """What plays now, from a short list of media players. Only plain fields leave this class."""
+
+    def __init__(self, ha, players, now=time.time):
+        self.ha, self.players, self.now = ha, [p for p in players or [] if str(p).startswith("media_player.")], now
+        self.lock = threading.Lock()
+        self.current = {"state": "idle"}
+        self.art_key, self.art, self.art_type = "", b"", ""
+        self.error = ""
+
+    def poll(self):
+        best = None
+        for eid in self.players:
+            try:
+                body, _ = self.ha.get("/api/states/" + eid)
+                st = json.loads(body)
+            except Exception as e:
+                self.error = f"{eid}: {type(e).__name__}"
+                continue
+            if st.get("state") in ("playing", "paused") and (best is None or (best["state"] != "playing" and st["state"] == "playing")):
+                best = st
+        if best is None:
+            with self.lock:
+                self.current = {"state": "idle"}
+            return
+        self.error = ""
+        a = best.get("attributes") or {}
+        pic = a.get("entity_picture") or ""
+        key = hashlib.sha256(pic.encode()).hexdigest()[:16] if pic else ""
+        if key and key != self.art_key:
+            try:
+                data, ctype = self.ha.get(pic if pic.startswith("/") else "/" + pic, limit=ART_MAX)
+                kind = image_type(data)
+                if kind:
+                    self.art_key, self.art, self.art_type = key, data, kind
+            except Exception as e:
+                self.error = f"cover: {type(e).__name__}"
+        link = spotify_link(a.get("media_content_id"))
+        spotify = bool(link) or best.get("entity_id", "").startswith("media_player.spotify")
+
+        def num(v):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+        pos, dur = num(a.get("media_position")), num(a.get("media_duration"))
+        upd = a.get("media_position_updated_at")
+        if pos is not None and upd and best["state"] == "playing":
+            try:
+                from datetime import datetime
+                age = self.now() - datetime.fromisoformat(str(upd)).timestamp()
+                if 0 <= age < 24 * 3600:
+                    pos += age
+            except ValueError:
+                pass
+        if pos is not None and dur:
+            pos = max(0.0, min(pos, dur))
+        with self.lock:
+            self.current = {
+                "state": best["state"],
+                "title": str(a.get("media_title") or "")[:300],
+                "artist": str(a.get("media_artist") or a.get("media_album_artist") or "")[:300],
+                "album": str(a.get("media_album_name") or "")[:300],
+                "series": str(a.get("media_series_title") or "")[:300],
+                "kind": str(a.get("media_content_type") or "")[:20],
+                "position": pos,
+                "duration": dur,
+                "at": self.now(),
+                "spotify": spotify,
+                "link": link if spotify else "",
+                "art": ("art/" + self.art_key) if key and key == self.art_key else "",
+            }
+
+    def view(self):
+        with self.lock:
+            return dict(self.current)
+
+    def cover(self, key):
+        with self.lock:
+            return (self.art, self.art_type) if key and key == self.art_key else (b"", "")
 
 
 class Unsplash:
@@ -302,6 +424,26 @@ li{{margin:4px 0}}.err{{color:#b00}}small{{color:#666}}</style></head><body>
 <p><a href="saver" target="_blank">Open the screensaver page</a></p>
 <h3>Credits</h3><ul>{items}</ul>
 <small>Photos from <a href="https://unsplash.com/?{utm}" target="_blank" rel="noopener">Unsplash</a>, shown straight from Unsplash.</small>
+<h3>Now-playing card art</h3>
+<p><img src="card.webp" alt="no card art yet" style="max-width:100%;border-radius:12px"></p>
+<p><input type="file" id="f" accept="image/*"> <button id="up">Upload</button> <span id="msg"></span></p>
+<small>Stays on the hub only. Any image works; it is stored as WebP.</small>
+<script>
+document.getElementById("up").onclick = function () {{
+  var f = document.getElementById("f").files[0], msg = document.getElementById("msg");
+  if (!f) {{ msg.textContent = "pick an image first"; return; }}
+  var img = new Image();
+  img.onload = function () {{
+    var c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext("2d").drawImage(img, 0, 0);
+    c.toBlob(function (b) {{
+      fetch("card", {{ method: "POST", body: b }}).then(function (r) {{ return r.text(); }})
+        .then(function (t) {{ msg.textContent = t; if (t === "saved") location.reload(); }});
+    }}, "image/webp", 0.9);
+  }};
+  img.src = URL.createObjectURL(f);
+}};
+</script>
 </body></html>"""
 
 
@@ -324,9 +466,12 @@ def credits_page(lib):
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
+    card_path = os.path.join(data_dir, "card.webp")
+    with open(os.path.join(www, "nowplaying.js"), "rb") as f:
+        npjs = f.read()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -346,6 +491,23 @@ def make_handler(lib, www=WWW):
             path = urllib.parse.urlparse(self.path).path
             if path.endswith("/photos.json"):
                 self._send(200, json.dumps(lib.public()), "application/json")
+            elif path.endswith("/nowplaying.js"):
+                self._send(200, npjs, "text/javascript; charset=utf-8")
+            elif path.endswith("/nowplaying.json"):
+                self._send(200, json.dumps(nowplaying.view() if nowplaying else {"state": "idle"}), "application/json")
+            elif "/art/" in path:
+                data, ctype = nowplaying.cover(path.rsplit("/", 1)[-1]) if nowplaying else (b"", "")
+                if data:
+                    self._send(200, data, ctype)
+                else:
+                    self._send(404, "no cover", "text/plain")
+            elif path.endswith("/card.webp"):
+                try:
+                    with open(card_path, "rb") as f:
+                        data = f.read()
+                    self._send(200, data, image_type(data) or "application/octet-stream")
+                except OSError:
+                    self._send(404, "no card art yet", "text/plain")
             elif path.endswith("/status.json"):
                 self._send(200, json.dumps(lib.status()), "application/json")
             elif path.endswith("/credits") or self.headers.get("X-Ingress-Path") and path.rstrip("/") in ("", "/"):
@@ -354,6 +516,31 @@ def make_handler(lib, www=WWW):
                 self._send(200, page, "text/html; charset=utf-8")
             else:
                 self._send(404, "not found", "text/plain")
+        def do_POST(self):
+            path = urllib.parse.urlparse(self.path).path
+            # Only through Home Assistant's sidebar (ingress = signed-in admin), never from the home network port.
+            if not path.endswith("/card") or not self.headers.get("X-Ingress-Path"):
+                self._send(403, "upload only from the Home Assistant sidebar page", "text/plain")
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n <= 0 or n > CARD_MAX:
+                self._send(413, "image too large (max 4 MB)", "text/plain")
+                return
+            data = self.rfile.read(n)
+            if image_type(data) != "image/webp":
+                self._send(415, "send a WebP image", "text/plain")
+                return
+            try:
+                with open(card_path + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(card_path + ".tmp", card_path)
+            except OSError:
+                self._send(500, "could not save", "text/plain")
+                return
+            self._send(200, "saved", "text/plain")
     return H
 
 
@@ -368,6 +555,22 @@ def main():
     print(f"Screensaver photos: key {'set' if key else 'NOT set'}, collection {coll or 'NOT set'}, "
           f"{len(lib.photos)} photos from last time", flush=True)
 
+    players = opts.get("media_players") or []
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    np = NowPlaying(HomeAssistant(token), players) if token and players and opts.get("now_playing", True) else None
+    print(f"Now playing: {len(players) if np else 0} media players", flush=True)
+
+    def np_loop():
+        while True:
+            try:
+                np.poll()
+            except Exception as e:
+                print(f"now playing error: {type(e).__name__}", flush=True)
+            time.sleep(3)
+
+    if np:
+        threading.Thread(target=np_loop, daemon=True).start()
+
     def loop():
         while True:
             try:
@@ -381,7 +584,7 @@ def main():
             time.sleep(10)
 
     threading.Thread(target=loop, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib)).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np)).serve_forever()
 
 
 if __name__ == "__main__":

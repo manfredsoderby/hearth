@@ -16,12 +16,16 @@
             transition: opacity var(--fade, 3s) ease-in-out; white-space: nowrap; }
   #credit.on { opacity: 1; }
   #credit a { color: inherit; text-decoration: none; }
+  #npbox { position: fixed; left: 0; right: 0; bottom: 9vh; display: flex; justify-content: center; pointer-events: none; }
+  #npbox .np { position: relative; }
 </style>
 </head>
 <body>
 <img class="photo" id="a" alt="">
 <img class="photo" id="b" alt="">
 <div id="credit"></div>
+<div id="npbox"></div>
+<script src="nowplaying.js"></script>
 <script>
 (function () {
   "use strict";
@@ -142,6 +146,12 @@
     credit.classList.remove("on");
     log("stopped");
   };
+
+  // Now-playing card: the same card as on the home screen, bottom centre, 1100 px wide at 1920.
+  var np = null;
+  try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.573) }); } catch (e) { log("card failed " + e); }
+  var oldStop = window.hearthStop;
+  window.hearthStop = function () { if (np) np.stop(); oldStop(); };
 
   loadList();
 })();

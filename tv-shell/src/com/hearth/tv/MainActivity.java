@@ -2,6 +2,7 @@ package com.hearth.tv;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -21,7 +22,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * Hearth TV shell, v0.0.7.
+ * Hearth TV shell, v0.0.8.
  * One full-screen WebView. Default page: Allegra's light look, looping her four modes.
  *
  * Fail-safe (agreed 27 Nov: a safeguard before anything ships):
@@ -38,6 +39,7 @@ import android.webkit.WebViewClient;
  *    Loading a new page throws the old one away completely (Allegra's graphics are freed); log HEARTH_SAVER start.
  *  - Any key in the screensaver goes back to the page that was open before. That key does nothing else.
  *  - After 2 h of screensaver with no key, the app closes (the TV's own sleep takes over).
+ *  - Spotify links (open.spotify.com, spotify:) open the Spotify app, not a web page (0.0.8, now-playing card).
  *  - Extras: --es saver <url> (default: the hub app), --ei idle_minutes N (0 = off), --ei saver_minutes N.
  *
  * Other page: adb shell am start -n com.hearth.tv/.MainActivity --es url <url>
@@ -82,6 +84,21 @@ public class MainActivity extends Activity {
                 if (u != null && !u.startsWith("data:") && !u.equals(saverUrl)) lastPageUrl = u;
                 // A new page (screensaver or back home) must hear the current heat state too.
                 if (lowPower) v.evaluateJavascript("window.hearthLowPower && hearthLowPower(true)", null);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                boolean spotify = "spotify".equals(u.getScheme())
+                        || ("https".equals(u.getScheme()) && "open.spotify.com".equals(u.getHost()));
+                if (!spotify) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    Log.i(TAG, "HEARTH_OPEN spotify");
+                } catch (Exception e) {
+                    Log.w(TAG, "HEARTH_OPEN spotify failed: " + e.getClass().getSimpleName());
+                }
+                return true;
             }
 
             @Override

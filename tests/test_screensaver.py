@@ -1,5 +1,5 @@
 """Screensaver photos app: collection parsing, filtering, budget, pings, key never leaks. Run: python tests/test_screensaver.py"""
-import json, os, re, sys, tempfile, threading, urllib.request
+import json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, "screensaver")
 import screensaver as ss
@@ -109,5 +109,64 @@ assert json.loads(get("/photos.json")[1])["photos"][0]["src"].startswith("https:
 assert "Name 0" in get("/credits")[1] and "utm_source=hearth" in get("/credits")[1]
 assert "Credits" in get("/", {"X-Ingress-Path": "/api/hassio_ingress/x"})[1], "sidebar opens the credits page"
 assert json.loads(get("/status.json")[1])["key_set"] is True
+srv.shutdown()
+
+# ---- now playing ----
+TOKEN = "SUPERVISOR-TOKEN-never-leaks"
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 fake"
+class FakeHA:
+    def __init__(self):
+        self._token = TOKEN; self.calls = []
+        self.states = {"media_player.spotify_x": {"entity_id": "media_player.spotify_x", "state": "playing", "attributes": {
+            "media_title": "Sunlit Horizon", "media_artist": "Aura Collective", "media_album_name": "Fields",
+            "media_duration": 225, "media_position": 80, "media_position_updated_at": "2026-12-10T12:00:00+00:00",
+            "media_content_id": "spotify:track:4uLU6hMCjMI75M1A2tKUQC", "media_content_type": "music",
+            "entity_picture": "/api/media_player_proxy/media_player.spotify_x?token=abc123&cache=9"}},
+            "media_player.tv": {"entity_id": "media_player.tv", "state": "off", "attributes": {}}}
+    def get(self, path, limit=0):
+        self.calls.append(path)
+        if path.startswith("/api/states/"):
+            return json.dumps(self.states[path[12:]]).encode(), "application/json"
+        if path.startswith("/api/media_player_proxy/"):
+            return WEBP, "image/webp"
+        raise ValueError(path)
+from datetime import datetime
+fake_ha = FakeHA()
+t_upd = datetime.fromisoformat("2026-12-10T12:00:00+00:00").timestamp()
+np = ss.NowPlaying(fake_ha, ["media_player.tv", "media_player.spotify_x", "light.bad"], now=lambda: t_upd + 10)
+assert np.players == ["media_player.tv", "media_player.spotify_x"], "only media players are read"
+np.poll()
+v = np.view()
+assert v["state"] == "playing" and v["title"] == "Sunlit Horizon" and v["spotify"] is True
+assert abs(v["position"] - 90) < 0.01, "position moves on since the last update"
+assert v["link"] == "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
+assert v["art"].startswith("art/") and "abc123" not in json.dumps(v) and "media_player_proxy" not in json.dumps(v)
+assert np.cover(v["art"][4:]) == (WEBP, "image/webp")
+np.poll(); assert sum("media_player_proxy" in c for c in fake_ha.calls) == 1, "cover fetched once per track"
+fake_ha.states["media_player.spotify_x"]["state"] = "idle"; np.poll(); assert np.view() == {"state": "idle"}
+assert ss.spotify_link("spotify:track:../../x") == "" and ss.spotify_link("http://evil") == ""
+fake_ha.states["media_player.spotify_x"]["state"] = "playing"; np.poll()
+
+tmpd = tempfile.mkdtemp()
+srv = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(lib, www="screensaver/www", nowplaying=np, data_dir=tmpd))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_port}"
+body = get("/nowplaying.json")[1]
+assert TOKEN not in body and "abc123" not in body and json.loads(body)["title"] == "Sunlit Horizon"
+with urllib.request.urlopen(base + "/" + json.loads(body)["art"]) as r:
+    assert r.read() == WEBP and r.headers["Content-Type"] == "image/webp"
+assert "HearthNowPlaying" in get("/nowplaying.js")[1]
+def post(path, data, headers=None):
+    req = urllib.request.Request(base + path, data=data, method="POST", headers=headers or {})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+assert post("/card", WEBP) == 403, "no upload from the home network port"
+assert post("/card", b"<html>", {"X-Ingress-Path": "/x"}) == 415, "only WebP"
+assert post("/card", WEBP, {"X-Ingress-Path": "/x"}) == 200
+with urllib.request.urlopen(base + "/card.webp") as r:
+    assert r.read() == WEBP
 srv.shutdown()
 print("screensaver: all tests passed")

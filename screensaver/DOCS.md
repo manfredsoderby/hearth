@@ -19,4 +19,9 @@ The key stays in this app's settings on the hub. It is never sent to the TV or w
 Images load straight from Unsplash (hotlink). Every photo shows "Photo by NAME on Unsplash". One download ping per photo, when it joins the set. Never more than 40 API requests an hour (the demo limit is 50).
 
 ## Network
-Port 8098 on the home network: `/` the screensaver page, `/photos.json` the public photo list, `/credits` the credits. No secret is served.
+Port 8098 on the home network: `/` the screensaver page, `/photos.json` the public photo list, `/credits` the credits, `/nowplaying.json` + `/art/<id>` what plays now (title, artist, cover, time only), `/card.webp` the card art. No secret is served.
+
+## Now-playing card
+- `media_players`: the media players to show (for example the Spotify one). `now_playing`: on/off.
+- Card art: upload it on the sidebar page (stays on the hub, in this app's data). The same card is used on the TV home screen and the screensaver.
+- The card follows Spotify's design guidelines: cover exactly as given with 8 px corners, play/pause and + only, LISTEN ON SPOTIFY opens the Spotify app on the TV.
