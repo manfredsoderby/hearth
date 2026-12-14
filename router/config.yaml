@@ -1,0 +1,83 @@
+name: Router
+version: "0.15.0"
+slug: router
+description: "Decides where each sentence goes, in order: reminders and their answers, reading lists, lessons from papers, the hub's local action, quick notes and shopping list, named timers, scene commands, the daily briefing, who is home, quiz, colour, word and geography games, local data (time, date, journal, remembered answers), search (checked against other sources by the Validator first), then Claude; long spoken answers are cut to one sentence plus an offer of more; asks one short question when unsure. Hands good and wrong ratings to the Feedback app. Logs each decision to the action journal. Starts in observe mode, which changes nothing except filling the answer cache."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Observe mode only reads Assist's finished runs. Serve mode answers POST /route from other apps on the hub (no published port)
+# and, for a sentence, asks the hub's own local agent to act, so it needs the Home Assistant API.
+ingress: true
+ingress_port: 8099
+panel_admin: true
+homeassistant_api: true
+map:
+  - share:rw
+  - homeassistant_config:rw   # only to put the voice connector in custom_components (install_agent)
+options:
+  mode: observe
+  folder: allegra-router
+  satellites: assist_satellite.home_assistant_voice_0ad65f_assist_satellite
+  search_url: ""
+  inbox_url: http://2cc80adb-inbox:8099
+  cache_url: http://2cc80adb-cache:8099
+  feedback_url: http://2cc80adb-feedback:8099
+  notes_url: http://2cc80adb-notes:8099
+  timers_url: http://2cc80adb-timers:8099
+  reminders_url: http://2cc80adb-reminders:8099
+  scenes_url: http://2cc80adb-scenes:8099
+  trivia_url: http://2cc80adb-trivia:8099
+  colourdle_url: http://2cc80adb-colourdle:8099
+  connections_url: http://2cc80adb-connections:8099
+  pasparet_url: http://2cc80adb-pasparet:8099
+  briefing_url: http://2cc80adb-briefing:8099
+  validator_url: http://2cc80adb-validator:8099
+  lessons_url: http://2cc80adb-lessons:8099
+  reading_url: http://2cc80adb-reading:8099
+  presence_url: http://2cc80adb-presence:8099
+  short_answers: true
+  short_chars: 160
+  learn: true
+  install_agent: false
+  language: en
+  journal: "off"
+  private_phrases: "note that,take a note,make a note,remember that,remember this,i put"
+  log_text: true
+  keep_lines: 20000
+  poll_seconds: 5
+  log_level: info
+schema:
+  mode: list(observe|serve)
+  folder: str
+  satellites: str
+  search_url: str
+  inbox_url: str
+  cache_url: str
+  feedback_url: str
+  notes_url: str
+  timers_url: str
+  reminders_url: str
+  scenes_url: str
+  trivia_url: str
+  colourdle_url: str
+  connections_url: str
+  pasparet_url: str
+  briefing_url: str
+  validator_url: str
+  lessons_url: str
+  reading_url: str
+  presence_url: str
+  short_answers: bool
+  short_chars: int(80,600)
+  learn: bool
+  install_agent: bool
+  language: str
+  journal: list(all|actions|off)
+  private_phrases: str
+  log_text: bool
+  keep_lines: int(100,1000000)
+  poll_seconds: float(1,60)
+  log_level: list(debug|info|warning)
