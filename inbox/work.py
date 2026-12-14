@@ -149,7 +149,6 @@ class Worker:
                 if not self.queue.names:
                     await self.load_names()
                 await self.read_runs()
-                await self.read_voice()
                 await self.work_one()
                 if self.publisher:
                     await self.publisher(self.queue.news())

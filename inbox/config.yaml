@@ -1,5 +1,5 @@
 name: Inbox
-version: "0.2.0"
+version: "0.2.1"
 slug: inbox
 description: "Allegra's job inbox: 'remember this for a job' saves a request to a queue of plain files (with a note you can read on the phone); a worker picks it up later and drops the result in a folder. Logs to the action journal. Stays on the hub."
 url: https://github.com/manfredsoderby/hearth
