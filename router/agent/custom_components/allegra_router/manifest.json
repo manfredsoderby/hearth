@@ -1,0 +1,12 @@
+{
+  "domain": "allegra_router",
+  "name": "Allegra Router",
+  "version": "0.1.0",
+  "documentation": "https://github.com/manfredsoderby/hearth/tree/main/router",
+  "issue_tracker": "https://github.com/manfredsoderby/hearth/issues",
+  "codeowners": ["@manfredsoderby"],
+  "config_flow": true,
+  "dependencies": ["conversation"],
+  "requirements": [],
+  "iot_class": "local_polling"
+}

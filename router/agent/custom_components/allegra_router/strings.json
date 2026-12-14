@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Allegra Router",
+        "description": "The Router app decides where each sentence goes. Pick the Claude agent that gets everything the Router cannot answer itself.",
+        "data": {"fallback_agent": "Claude agent", "router_url": "Router address"}
+      }
+    },
+    "error": {"needs_claude": "Pick the Claude agent here, not Home Assistant's own agent (the Router already asks that one first)."},
+    "abort": {"single_instance_allowed": "Already set up."}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Allegra Router",
+        "data": {"fallback_agent": "Claude agent", "router_url": "Router address"}
+      }
+    }
+  }
+}
