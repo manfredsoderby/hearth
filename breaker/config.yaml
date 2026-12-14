@@ -1,5 +1,5 @@
 name: Breaker
-version: "0.1.0"
+version: "0.2.0"
 slug: breaker
 description: "Stops all Claude calls if their cost runs away (two money budgets: calls a person started, and calls nobody started); local voice commands keep working. Restart the app to switch Claude back on."
 url: https://github.com/manfredsoderby/hearth

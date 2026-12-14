@@ -66,6 +66,10 @@ class Prices:
         return (self.prompt * prompt_rate + new_chars / 4 * self.inp + max(out_chars / 4, 1) * self.out) / 1e6
 
 
+SEARCH_FEE = 0.01   # USD per web search, on top of the tokens
+BUDGET_SENSOR = "sensor.hearth_breaker_budget"   # what is left for calls nobody started
+
+
 def text_size(content: dict) -> int:
     """Characters in one chat-log entry (text, tool calls, tool results). Only the length is used."""
     size = 0
@@ -342,6 +346,8 @@ class Breaker:
                 if ts < now - 3600:
                     continue   # old history in a chat log: already paid for before we watched
                 cost = self.prices.call_cost(self.pending.pop(conversation_id, 0), text_size(c), now)
+                cost += SEARCH_FEE * sum(1 for t in c.get("tool_calls") or []
+                                         if isinstance(t, dict) and t.get("tool_name") == "web_search")
                 person = await self.person_started(conversation_id)
                 self.spent[person] += cost
                 if self.jars[person].spend(cost, now) and not self.tripping:
@@ -349,6 +355,32 @@ class Breaker:
                     asyncio.create_task(self.trip(person))
             elif c.get("role") != "system":
                 self.pending[conversation_id] = self.pending.get(conversation_id, 0) + text_size(c)
+
+    async def on_cost(self, event: dict):
+        """An app that made a Claude call the chat logs do not show reports its cost here."""
+        usd = float((event.get("data") or {}).get("usd") or 0)
+        if usd > 0:
+            self.spent[False] += usd
+            if self.jars[False].spend(min(usd, 1.0), time.time()) and not self.tripping:
+                self.tripping = True
+                asyncio.create_task(self.trip(False))
+
+    async def publish_budget(self):
+        jar, now = self.jars[False], time.time()
+        left = min(jar.size, jar.level + (now - jar.at) * jar.rate)
+        url = os.environ.get("HA_API", "http://supervisor/core/api") + "/states/" + BUDGET_SENSOR
+        try:
+            async with self.hub.session.post(url, headers={"Authorization": f"Bearer {self.hub.token}"}, json={
+                    "state": round(0.0 if self.tripping else left, 4),
+                    "attributes": {"unit_of_measurement": "USD", "friendly_name": "Claude budget, unattended calls"}}) as r:
+                await r.read()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            log.debug("Could not publish the budget: %s", e)
+
+    async def publisher(self):
+        while True:
+            await self.publish_budget()
+            await asyncio.sleep(30)
 
     async def session(self):
         await self.hub.connect()
@@ -359,9 +391,14 @@ class Breaker:
         await self.find_claude()
         self.watched = set()
         await self.hub.command("conversation/chat_log/subscribe_index", handler=self.on_index)
+        await self.hub.command("subscribe_events", handler=self.on_cost, event_type="hearth_breaker_cost")
+        ticking = asyncio.create_task(self.publisher())
         log.info("Watching Claude's spending (started by a person: $%.2f jar, $%.2f/h; nobody: $%.2f jar, $%.2f/h)",
                  self.jars[True].size, self.jars[True].rate * 3600, self.jars[False].size, self.jars[False].rate * 3600)
-        await self.hub.wait_closed()
+        try:
+            await self.hub.wait_closed()
+        finally:
+            ticking.cancel()
 
 
 async def amain():
