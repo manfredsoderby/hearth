@@ -78,6 +78,16 @@ async def main():
     texts = [j["text"] for j in q.jobs("proposed")]
     check("'send that to Claude' proposes the last request", any("make it cosy" in t for t in texts))
     check("a spoken job is proposed", "fix the hall lamp" in texts)
+    seen = []
+
+    async def publisher(news):
+        seen.append(news)
+
+    w.publisher = publisher
+    loop = asyncio.create_task(w.run(every=0.01))
+    await asyncio.sleep(0.1)
+    loop.cancel()
+    check("the running loop gets through a whole pass", bool(seen))
     print(f"\n{'all passed' if not fails else f'{fails} failed'}")
     sys.exit(1 if fails else 0)
 
