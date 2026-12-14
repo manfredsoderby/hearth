@@ -19,6 +19,7 @@ Published so the hub can install and update them.
 | [Breaker](breaker/) | Safety stop for Claude's cost: two money budgets (calls a person started, calls nobody started) estimated from token counts; when one runs dry it switches voice to Home Assistant's local agent and disables the Anthropic integration. Local commands keep working. Restart the app to switch Claude back on. |
 | [Journal](journal/) | Allegra's action journal: every action she takes (handled on the hub, by Claude, or reported by a routine) is written to one file with time, what and why, and the last 10 lines go to one sensor for her prompt, so she stops denying what she did. Stays on the hub. |
 | [Router](router/) | Decides where each sentence goes: the hub's local action, local data, search, then Claude. Starts in observe mode, which only records. |
+| [Inbox](inbox/) | Failed requests and saved jobs wait in a scrubbed queue on the hub; a person approves each one and Claude proposes a fix. |
 
 ## Install
 In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.
