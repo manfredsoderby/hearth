@@ -1,0 +1,38 @@
+name: Inbox
+version: "0.2.0"
+slug: inbox
+description: "Allegra's job inbox: 'remember this for a job' saves a request to a queue of plain files (with a note you can read on the phone); a worker picks it up later and drops the result in a folder. Logs to the action journal. Stays on the hub."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Writes plain files under /share and fires allegra_journal events. Other apps (the router) and workers reach it on the
+# hub's internal network (no published port). Changes nothing else.
+ingress: true
+ingress_port: 8099
+panel_admin: true
+homeassistant_api: true
+map:
+  - share:rw
+options:
+  folder: allegra-inbox
+  journal: true
+  wait_seconds: 30
+  scan_seconds: 5
+  capture_failures: true
+  report_cost: false
+  names: ""
+  blocked_words: ""
+  log_level: info
+schema:
+  folder: str
+  journal: bool
+  wait_seconds: int(5,300)
+  scan_seconds: float(1,60)
+  capture_failures: bool
+  report_cost: bool
+  names: str
+  blocked_words: str
+  log_level: list(debug|info|warning)
