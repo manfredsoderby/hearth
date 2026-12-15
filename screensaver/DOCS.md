@@ -35,3 +35,6 @@ and **gust** (rare, only when she is calm in daytime, at most once per 3 hours).
 `POST /event` with header `X-Hearth-Key: <event_key>` and a body such as `{"name": "sorry", "sec": 8}`.
 Names: `confuse`, `sorry`, `delight`, `forget`, `gust`, `done`. Each has a length cap and a minimum gap, so rare ones stay rare.
 With no `event_key` set the door is shut. The key is an app option (password field) and is never served.
+
+**Her words** come from the Phrasebook: the newest line of today's file in `/share/phrasebook-hub` (the replies of requests that went to Claude). Only the reply text is shown, for 30 s, and only if the file changed in the last 25 s. `POST /reply` (same key as `/event`) can also send text.
+**Home stats** (`/stats.json`) lists real Home Assistant readings only: temperature, humidity, CO2, particles, air quality sensors, with the time of the last change. No sensors, no rows.

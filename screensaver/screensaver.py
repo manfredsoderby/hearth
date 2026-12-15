@@ -475,6 +475,90 @@ class AllegraFeed:
             return v
 
 
+class PhraseReader:
+    """What Allegra just answered, read from the Phrasebook's day file on the hub share (requests that went to Claude: real sentences,
+    not the short local "Done"). Read-only; only the reply text leaves, never the request, names or ids. A line counts only if the file
+    changed in the last FRESH seconds, so a restart never replays old answers."""
+    FRESH = 25
+
+    def __init__(self, folder=None, now=time.time):
+        self.folder = folder or os.environ.get("SCREENSAVER_PHRASES", "/share/phrasebook-hub")
+        self.now, self.seen = now, None
+
+    def poll(self):
+        try:
+            from datetime import datetime
+            path = os.path.join(self.folder, f"requests-{datetime.fromtimestamp(self.now()):%Y-%m-%d}.jsonl")
+            st = os.stat(path)
+            key = (st.st_size, int(st.st_mtime))
+            if key == self.seen:
+                return None
+            first, self.seen = self.seen is None, key
+            if self.now() - st.st_mtime > self.FRESH:
+                return None
+            with open(path, "rb") as f:
+                f.seek(max(0, st.st_size - 20000))
+                lines = f.read().decode("utf-8", "replace").splitlines()
+            last = next((l for l in reversed(lines) if l.strip()), "")
+            try:
+                reply = json.loads(last).get("reply")   # only the newest line; a half-written one waits for the next change
+            except (ValueError, AttributeError):
+                return None
+            if isinstance(reply, str) and reply.strip():
+                return reply.strip()
+        except (OSError, ValueError):
+            pass
+        return None
+
+
+class HomeStats:
+    """Real readings from Home Assistant for the Home stats panel: temperature, humidity, CO2 and particles only, with the time of
+    the last change. Nothing invented: no sensors = an empty list. Polled at most every 30 s and only while the TV page asks."""
+    CLASSES = {"temperature": "Temperature", "humidity": "Humidity", "carbon_dioxide": "CO2", "pm25": "Particles PM2.5",
+               "pm10": "Particles PM10", "aqi": "Air quality"}
+    EVERY = 30
+
+    def __init__(self, ha, now=time.time):
+        self.ha, self.now, self.at, self.rows, self.asked = ha, now, 0.0, [], 0.0
+        self.lock = threading.Lock()
+
+    def wanted(self):
+        return self.now() - self.asked < 60
+
+    def poll(self):
+        if self.now() - self.at < self.EVERY:
+            return
+        self.at = self.now()
+        body, _ = self.ha.get("/api/states", limit=3_000_000)
+        rows = []
+        for st in json.loads(body):
+            a = st.get("attributes") or {}
+            eid = str(st.get("entity_id", ""))
+            cls = a.get("device_class")
+            if not eid.startswith("sensor.") or cls not in self.CLASSES or st.get("state") in ("unavailable", "unknown", "", None):
+                continue
+            try:
+                value = round(float(st["state"]), 1)
+            except (TypeError, ValueError):
+                continue
+            name = re.sub(r"\s*(temperature|humidity|carbon dioxide|co2|pm2\.5|pm10)\s*$", "", str(a.get("friendly_name") or eid), flags=re.I).strip() or str(a.get("friendly_name") or eid)
+            try:
+                from datetime import datetime
+                since = datetime.fromisoformat(str(st.get("last_changed"))).timestamp()
+            except ValueError:
+                since = self.at
+            rows.append({"kind": self.CLASSES[cls], "name": name[:40], "value": value, "unit": str(a.get("unit_of_measurement") or "")[:8], "at": since})
+        order = list(self.CLASSES.values())
+        rows.sort(key=lambda r: (order.index(r["kind"]), r["name"]))
+        with self.lock:
+            self.rows = rows[:16]
+
+    def view(self):
+        self.asked = self.now()
+        with self.lock:
+            return {"rows": list(self.rows), "at": self.at}
+
+
 class Unsplash:
     """Real network access. Tests replace it. The key goes in a header, never in a url."""
 
@@ -702,7 +786,7 @@ def credits_page(lib):
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key=""):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
     card_path = os.path.join(data_dir, "card.webp")
@@ -743,6 +827,8 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             elif "/fonts/" in path and path.rsplit("/", 1)[-1] in fonts:
                 fn = path.rsplit("/", 1)[-1]
                 self._send(200, fonts[fn], "text/plain; charset=utf-8" if fn.endswith(".txt") else "font/woff2")
+            elif path.endswith("/stats.json"):
+                self._send(200, json.dumps(stats.view() if stats else {"rows": [], "at": 0}), "application/json")
             elif path.endswith("/allegra-moments.js"):
                 self._send(200, momentsjs, "text/javascript; charset=utf-8")
             elif path.endswith("/nowplaying.js"):
@@ -904,11 +990,19 @@ def main():
     feed = AllegraFeed(HomeAssistant(token), {k: opts.get("allegra_" + k) for k in AllegraFeed.DEFAULTS}, night=night,
                        tv=opts.get("allegra_tv"), players=opts.get("allegra_music_players")) if token else None
 
+    phrases = PhraseReader()
+    stats = HomeStats(HomeAssistant(token)) if token else None
+
     def feed_loop():
         while True:
             try:
                 if feed.wanted():
                     feed.poll()
+                    said = phrases.poll()
+                    if said:
+                        feed.set_reply(said)
+                if stats and stats.wanted():
+                    stats.poll()
             except Exception as e:
                 print(f"allegra feed error: {type(e).__name__}", flush=True)
             time.sleep(1)
@@ -936,7 +1030,7 @@ def main():
 
     threading.Thread(target=loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, lib_night=night_lib,
-                                          event_key=(opts.get("event_key") or "").strip())).serve_forever()
+                                          event_key=(opts.get("event_key") or "").strip(), stats=stats)).serve_forever()
 
 
 if __name__ == "__main__":

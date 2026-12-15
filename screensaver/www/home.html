@@ -12,9 +12,28 @@
   /* TV home screen, item 1 (skeleton). Static: no animation loop. Allegra is a placeholder until her page is wired in. */
   html, body { margin: 0; height: 100%; background: #FBF8F1; color: #3a2214; overflow: hidden; cursor: none;
                font-family: Xmind, system-ui, sans-serif; }
-  #clock { position: fixed; right: 3vw; top: 3.2vh; text-align: right; }
-  #clock .t { font-size: 5.2vh; font-weight: 500; letter-spacing: .02em; }
-  #clock .d { font-size: 2.4vh; color: #8a7a62; margin-top: .4vh; }
+  /* top row: settings cog left, date and clock right, same size, the row is as high as the cog button */
+  #clock { position: fixed; right: 3vw; top: 3.2vh; height: 6vh; line-height: 6vh; text-align: right; font-size: 4.4vh; font-weight: 400; letter-spacing: .02em; white-space: nowrap; }
+  #clock .t { color: #3a2214; }
+  #clock .d { color: #a8641a; margin-right: 1.4vw; }
+  #cog { position: fixed; left: 3vw; top: 3.2vh; width: 6vh; height: 6vh; box-sizing: border-box; border-radius: 50%; border: .3vh solid #d9c7a0;
+         display: flex; align-items: center; justify-content: center; z-index: 2; transition: opacity .3s ease; }
+  #cog svg { width: 3.4vh; height: 3.4vh; fill: none; stroke: #a8641a; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #cog.f { background: #e0b864; border-color: #f0d28c; box-shadow: 0 0 0 .6vh #7a5516, 0 0 3vh rgba(224,184,100,.7); }
+  #cog.f svg { stroke: #2a1a0a; }
+  body.wheelopen #cog { opacity: .3; }
+  #wtitle { position: fixed; left: 0; right: 0; top: 1.4vh; text-align: center; z-index: 2; display: none; font: 500 2vh Xmind, system-ui, sans-serif; letter-spacing: .5em; text-transform: uppercase; color: #8a7a62; }
+  #hint { position: fixed; left: 0; right: 0; bottom: 1.6vh; text-align: center; z-index: 2; display: none; font: 400 2vh Xmind, system-ui, sans-serif; color: #8a7a62; }
+  body.wheelopen #wtitle, body.wheelopen #hint { display: block; }
+  body.wheelopen #timers, body.wheelopen #clock { opacity: .3; }
+  #info { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 46vw; display: none; z-index: 5; background: #f6eedb;
+          border: .35vh solid #d9c7a0; border-radius: 2vh; padding: 3.4vh 2.6vw; text-align: center; }
+  #info.on { display: block; }
+  #info h3 { margin: 0 0 2vh; font: 400 3.4vh Xmind, system-ui, sans-serif; letter-spacing: .04em; }
+  #info p { margin: 0; font: 300 2.8vh/1.45 Xmind, system-ui, sans-serif; }
+  #info small { display: block; margin-top: 3vh; font: 400 2vh Xmind, system-ui, sans-serif; color: #8a7a62; }
+  #info table { width: 100%; border-collapse: collapse; font: 400 2.7vh Xmind, system-ui, sans-serif; }
+  #info td { padding: .8vh .6vw; text-align: left; } #info td.v { text-align: right; font-weight: 500; white-space: nowrap; } #info td.a { color: #8a7a62; font-size: 2vh; text-align: right; }
   #clock, #timers, #npbox, #wheel, #picker, #pills { z-index: 2; }
   #allegra { z-index: 0; position: fixed; left: 0; top: 0; width: 100%; height: 88vh; border: 0; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
   #allegra.on { opacity: 1; }
@@ -84,7 +103,9 @@
   /* night (hub says so from sunset): true black page, dim text, dim gold. The plant dims itself (shader). */
   body { transition: background-color 4s ease, color 4s ease; }
   body.night { background: #000; color: #cdbf9f; }
-  body.night #clock .d, body.night .tm small { color: #7a6c55; }
+  body.night #clock .d { color: #b08a48; } body.night #clock .t { color: #cdbf9f; } body.night .tm small, body.night #wtitle, body.night #hint, body.night #info small, body.night #info td.a { color: #7a6c55; }
+  body.night #cog { border-color: #2a2116; } body.night #cog svg { stroke: #b08a48; } body.night #cog.f { background: #6b5326; border-color: #8a6a2a; box-shadow: 0 0 0 .6vh #8a6a2a; } body.night #cog.f svg { stroke: #f0e4c4; }
+  body.night #info { background: #0b0805; border-color: #2a2116; }
   body.night .pill, body.night .tile, body.night .tm { background: #0b0805; border-color: #2a2116; color: #b8a98a; }
   body.night .pill.f, body.night .tile.f { background: #6b5326; color: #f0e4c4; border-color: #8a6a2a; }
   body.night .tile.f { box-shadow: 0 0 0 .7vh #8a6a2a, 0 0 0 1.1vh #000, 0 0 4vh rgba(240,196,110,.5); }
@@ -100,7 +121,11 @@
 </style>
 </head>
 <body>
-<div id="clock"><div class="t" id="ct"></div><div class="d" id="cd"></div></div>
+<div id="cog" data-cog="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/></svg></div>
+<div id="clock"><span class="d" id="cd"></span><span class="t" id="ct"></span></div>
+<div id="wtitle"></div>
+<div id="hint">Hold OK on an app to remove it</div>
+<div id="info"></div>
 <iframe id="allegra" tabindex="-1" title="Allegra"></iframe>
 <div id="timers"></div>
 <div id="big"><div class="l"></div><div class="n"></div></div>
@@ -123,7 +148,7 @@
     { id: "play",   label: "Play" },
     { id: "home",   label: "Home" }
   ];
-  var focus = 1, stopped = false, np = null, clockT = null;
+  var focus = 1, row = "bottom", stopped = false, np = null, clockT = null;
   var bar = document.getElementById("pills"), els = [];
 
   PILLS.forEach(function (p, i) {
@@ -132,7 +157,8 @@
     bar.appendChild(b); els.push(b);
   });
 
-  function paint() { els.forEach(function (e, i) { e.classList.toggle("f", i === focus); }); }
+  var cogEl = document.getElementById("cog");
+  function paint() { els.forEach(function (e, i) { e.classList.toggle("f", row === "bottom" && i === focus); }); cogEl.classList.toggle("f", row === "top"); }
 
   // ---- App wheel (item 3) ----
   // The shell (item 4) will provide window.HearthTV = { apps(): JSON [{pkg,label}], open(pkg) }. Without it (desk browser) a fake list is used.
@@ -188,6 +214,7 @@
     mode = "wheel";
     document.getElementById("npbox").style.opacity = 0;
     document.body.classList.add("wheelopen");
+    document.getElementById("wtitle").textContent = id;
     document.getElementById("veil").classList.add("on");
     drawWheel();
   }
@@ -268,6 +295,60 @@
     confirmEl.classList.remove("on"); mode = "wheel";
     if (remove) { cur.list.splice(confIdx, 1); save(cur.id, cur.list); drawWheel(); }
   }
+  // ---- Info panel: placeholder tiles say what they will be; Home stats shows real readings from the hub ----
+  var infoEl = document.getElementById("info"), infoFrom = "bar", statsT = null, PLACE = {
+    "Allegra narrator": "Allegra would read to you here: news, articles, stories. Not built yet.",
+    "Radio": "Radio stations from the remote or by voice. Not built yet.",
+    "Games made": "Games made for the TV: trivia, word games and more. Not built yet.",
+    "Home controls": "Lights and the rest of the home, from the remote. Not built yet.",
+    "Modes": "Cozy and calm modes for the whole home. Not built yet."
+  };
+  function showInfo(title, text) {
+    infoFrom = mode === "wheel" ? "wheel" : "bar"; mode = "info"; infoEl.innerHTML = "";
+    var h = document.createElement("h3"); h.textContent = title; infoEl.appendChild(h);
+    var p = document.createElement("p"); p.textContent = text; infoEl.appendChild(p);
+    var s = document.createElement("small"); s.textContent = "Back to close"; infoEl.appendChild(s);
+    infoEl.classList.add("on");
+  }
+  function closeInfo() { clearTimeout(statsT); infoEl.classList.remove("on"); mode = infoFrom; }
+  function openPlaceholder(label) { if (label === "Home stats") openStats(); else showInfo(label, PLACE[label] || (label + " is not built yet.")); }
+  function openStats() {
+    infoFrom = "wheel"; mode = "info"; infoEl.classList.add("on");
+    var x = new XMLHttpRequest(), done = false;
+    function draw(d, offline) {
+      infoEl.innerHTML = "";
+      var h = document.createElement("h3"); h.textContent = "Home stats"; infoEl.appendChild(h);
+      if (!d.rows.length) { var p = document.createElement("p"); p.textContent = offline ? "The hub is not answering and nothing was saved yet." : "No temperature, humidity or air sensors found yet."; infoEl.appendChild(p); }
+      else {
+        var t = document.createElement("table");
+        d.rows.forEach(function (r) {
+          var tr = document.createElement("tr"), a = new Date(r.at * 1000);
+          [[r.name + " · " + r.kind, ""], [r.value + (r.unit ? " " + r.unit : ""), "v"], [two(a.getHours()) + ":" + two(a.getMinutes()), "a"]].forEach(function (c) {
+            var td = document.createElement("td"); td.textContent = c[0]; if (c[1]) td.className = c[1]; tr.appendChild(td);
+          });
+          t.appendChild(tr);
+        });
+        infoEl.appendChild(t);
+      }
+      var s = document.createElement("small"); var fa = new Date((d.saved || d.at || 0) * 1000);
+      s.textContent = (offline ? "Hub offline, last values from " + two(fa.getHours()) + ":" + two(fa.getMinutes()) + ". " : "") + "Back to close"; infoEl.appendChild(s);
+    }
+    function get() {
+      if (mode !== "info" || stopped) return;
+      var q = new XMLHttpRequest(); q.open("GET", "stats.json", true); q.timeout = 4000;
+      q.onload = function () {
+        var d = null; try { d = JSON.parse(q.responseText); } catch (e) {}
+        if (d && Array.isArray(d.rows)) { try { localStorage.setItem("hearth-stats", JSON.stringify({ rows: d.rows, saved: Date.now() / 1000 })); } catch (e) {} if (mode === "info") draw(d, false); }
+        statsT = setTimeout(get, 5000);
+      };
+      q.onerror = q.ontimeout = function () {
+        var c = null; try { c = JSON.parse(localStorage.getItem("hearth-stats")); } catch (e) {}
+        if (mode === "info") draw(c || { rows: [] }, true); statsT = setTimeout(get, 5000);
+      };
+      q.send();
+    }
+    draw({ rows: [], at: 0 }, false); get();
+  }
   function wheelKey(k) {
     if (k === "ArrowLeft") { cur.at = "left"; paintWheel(); }
     else if (k === "ArrowRight") { cur.at = "right"; paintWheel(); }
@@ -284,7 +365,7 @@
     clearTimeout(holdT);
     if (held) return;
     var it = cur.items[focusK()];
-    if (it.add) openPicker(); else launch(it.pkg, it.label);
+    if (it.add) openPicker(); else if (it.pkg) launch(it.pkg, it.label); else openPlaceholder(it.label);
   }
   function pickKey(k) {
     if (k === "ArrowDown" || k === "ArrowRight") { pi = Math.min(pickItems.length - 1, pi + 1); drawPicker(); }
@@ -297,6 +378,7 @@
 
   // Back key (the shell asks the page first): close confirm (= Keep), then the picker, then the wheel; otherwise the app closes.
   window.hearthBack = function () {
+    if (mode === "info") { closeInfo(); return true; }
     if (mode === "confirm") { endConfirm(false); return true; }
     if (mode === "pick") { picker.classList.remove("on"); mode = "wheel"; return true; }
     if (mode === "wheel") { closeWheel(); return true; }
@@ -307,10 +389,15 @@
     if (stopped) return;
     var k = e.key;
     if (isOK(e) && e.repeat) { e.preventDefault(); return; }   // holding OK must not press again (the hold timer does the work)
-    if (mode === "bar") {
-      if (k === "ArrowLeft")  { focus = (focus + els.length - 1) % els.length; paint(); e.preventDefault(); }
-      else if (k === "ArrowRight") { focus = (focus + 1) % els.length; paint(); e.preventDefault(); }
-      else if (isOK(e)) { openWheel(PILLS[focus].id); e.preventDefault(); }
+    if (mode === "info") {
+      if (isOK(e) || k === "Escape" || k === "Backspace" || k === "GoBack") closeInfo();
+      e.preventDefault();
+    } else if (mode === "bar") {
+      if (row === "bottom" && k === "ArrowLeft")  { focus = (focus + els.length - 1) % els.length; paint(); e.preventDefault(); }
+      else if (row === "bottom" && k === "ArrowRight") { focus = (focus + 1) % els.length; paint(); e.preventDefault(); }
+      else if (row === "bottom" && k === "ArrowUp") { row = "top"; paint(); e.preventDefault(); }
+      else if (row === "top" && k === "ArrowDown") { row = "bottom"; paint(); e.preventDefault(); }
+      else if (isOK(e)) { if (row === "top") showInfo("Settings", "Wi-Fi, display, sound, updates, the way back to Google's screen. Not built yet."); else openWheel(PILLS[focus].id); e.preventDefault(); }
     } else if (mode === "wheel") {
       if (isOK(e)) { okInWheel = true; wheelPress(); } else wheelKey(k);
       e.preventDefault();
@@ -445,10 +532,11 @@
     if (timers.length && !stopped) timersT = setTimeout(drawTimers, lowPwr ? 5000 : 1000);
   }
   function two(n) { return n < 10 ? "0" + n : "" + n; }
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function clock() {
     var d = new Date();
-    document.getElementById("ct").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
-    document.getElementById("cd").textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    document.getElementById("ct").textContent = two(d.getHours()) + ":" + two(d.getMinutes());      // 24 h, like the old design
+    document.getElementById("cd").textContent = MON[d.getMonth()] + " " + d.getDate();              // "Dec 15"
     clockT = setTimeout(clock, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);   // once a minute, on the minute
   }
 

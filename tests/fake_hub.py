@@ -1,0 +1,21 @@
+"""A fake hub for the browser test of the TV home page: python tests/fake_hub.py PORT. Serves the real page and handler with canned data."""
+import json, sys, time
+from http.server import ThreadingHTTPServer
+sys.path.insert(0, "screensaver")
+import screensaver as ss
+
+class Lib:
+    photos = []
+    def public(self): return {"photos": [], "settings": {}}
+    def status(self): return {}
+class Feed:
+    def __init__(self): self.bus = ss.EventBus()
+    def view(self):
+        return {"sat": "idle", "mute": "off", "alarm": "off", "music": "idle", "timers": [], "night": 0.0, "at": time.time(), "events": [],
+                "reply": {"seq": 1, "text": "Mozart wrote The Magic Flute in 1791.", "ago": 1}}
+    def set_reply(self, t): return True
+class Stats:
+    def view(self): return {"rows": [{"kind": "Temperature", "name": "Living room", "value": 21.5, "unit": "\u00b0C", "at": time.time() - 600},
+                                      {"kind": "CO2", "name": "Living room", "value": 812.0, "unit": "ppm", "at": time.time() - 300}], "at": time.time()}
+srv = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ss.make_handler(Lib(), www="screensaver/www", feed=Feed(), stats=Stats()))
+srv.serve_forever()

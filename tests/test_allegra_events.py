@@ -60,6 +60,41 @@ mh.s["media_player.on_the_go_speaker"] = "idle"; mf.poll(); assert mf.view()["mu
 mh.s["media_player.home_assistant_voice_0ad65f_media_player"] = "playing"; mf.poll(); assert mf.view()["music"] == "idle", "her own voice player does not count"
 mh.s["media_player.tv_2"] = "playing"; mf.poll(); assert mf.view()["music"] == "playing", "the TV itself playing counts"
 
+# --- her words from the Phrasebook day file (reply text only, fresh only)
+import os, tempfile
+from datetime import datetime
+pdir = tempfile.mkdtemp(); pnow = [3_000_000.0]
+day = datetime.fromtimestamp(pnow[0]).strftime("%Y-%m-%d"); pfile = os.path.join(pdir, f"requests-{day}.jsonl")
+pr = ss.PhraseReader(pdir, now=lambda: pnow[0])
+assert pr.poll() is None, "no file yet"
+def write(line, mtime):
+    with open(pfile, "a") as f: f.write(line + "\n")
+    os.utime(pfile, (mtime, mtime))
+write(json.dumps({"time": "x", "request": "SECRET QUESTION", "started_by_person": "SECRET NAME", "reply": "It is sunny in Lund."}), pnow[0] - 100)
+assert pr.poll() is None, "an old line is not replayed after a restart"
+write(json.dumps({"request": "SECRET QUESTION 2", "reply": "  Mozart wrote it.  "}), pnow[0] - 2)
+assert pr.poll() == "Mozart wrote it."
+assert pr.poll() is None, "same line is not sent twice"
+write("{half a line", pnow[0] - 1); assert pr.poll() is None
+write(json.dumps({"request": "q", "reply": ""}), pnow[0]); assert pr.poll() is None, "empty reply ignored"
+f2 = ss.AllegraFeed(ha, now=clk, bus=ss.EventBus(now=clk)); f2.set_reply("Mozart wrote it.")
+rv = f2.view()["reply"]; assert rv["text"] == "Mozart wrote it." and "SECRET" not in json.dumps(f2.view())
+
+# --- home stats: real readings only
+class SHA:
+    def get(self, path, limit=0):
+        assert path == "/api/states"
+        return json.dumps([
+            {"entity_id": "sensor.living_temp", "state": "21.46", "attributes": {"device_class": "temperature", "unit_of_measurement": "\u00b0C", "friendly_name": "Living room temperature"}, "last_changed": "2026-12-15T10:00:00+00:00"},
+            {"entity_id": "sensor.living_co2", "state": "812", "attributes": {"device_class": "carbon_dioxide", "unit_of_measurement": "ppm", "friendly_name": "Living room CO2"}, "last_changed": "2026-12-15T10:05:00+00:00"},
+            {"entity_id": "sensor.bad", "state": "unavailable", "attributes": {"device_class": "temperature"}},
+            {"entity_id": "sensor.cpu", "state": "12", "attributes": {"device_class": "power"}},
+            {"entity_id": "person.someone", "state": "home", "attributes": {"friendly_name": "A Person"}},
+            {"entity_id": "sensor.txt", "state": "abc", "attributes": {"device_class": "humidity"}}]).encode(), ""
+hs = ss.HomeStats(SHA(), now=clk); assert hs.view()["rows"] == []; hs.poll(); v = hs.view()["rows"]
+assert [r["kind"] for r in v] == ["Temperature", "CO2"] and v[0]["name"] == "Living room" and v[0]["value"] == 21.5 and v[1]["value"] == 812.0
+assert "person" not in json.dumps(v) and "someone" not in json.dumps(v)
+
 # --- the /event door
 class L:
     photos = []
@@ -79,6 +114,9 @@ def post(base, body, key=None):
 srv0, b0 = serve("")
 assert post(b0, {"name": "sorry"}, "")[0] == 403 and post(b0, {"name": "sorry"})[0] == 403, "no key set = door shut"
 srv, b = serve("k-123")
+srvS = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(L(), www="screensaver/www", feed=feed3, stats=hs))
+threading.Thread(target=srvS.serve_forever, daemon=True).start()
+with urllib.request.urlopen(f"http://127.0.0.1:{srvS.server_port}/stats.json") as r: assert json.loads(r.read())["rows"][0]["kind"] == "Temperature"
 assert post(b, {"name": "sorry"}, "wrong")[0] == 403 and post(b, {"name": "sorry"})[0] == 403
 assert post(b, {"name": "sorry", "sec": 5}, "k-123") == (200, "ok")
 assert post(b, {"name": "sorry"}, "k-123")[1].startswith("too soon")
