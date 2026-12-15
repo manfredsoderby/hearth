@@ -349,17 +349,22 @@ class AllegraFeed:
         "sat": "assist_satellite.home_assistant_voice_0ad65f_assist_satellite",
         "mute": "switch.home_assistant_voice_0ad65f_mute",
         "alarm": "input_boolean.alarm_ringing",
-        "music": "media_player.living_room_speaker",
     }
+    # Music pose rule (M, 15 Dec): the TV is on AND something plays at home. The voice satellite's own player is left out (it speaks replies).
+    TV = "media_player.tv_2"
+    MUSIC_PLAYERS = ["media_player.on_the_go_speaker", "media_player.on_the_go_speaker_2", "media_player.spotify_gorillagod56",
+                     "media_player.nestv_jam", "media_player.nestv_jam_2", "media_player.home", "media_player.home_2", "media_player.tv_2"]
     ACTIVE_FOR = 15
     ALARMS = "todo.alarms"   # alarms and timers-by-alarm live here (voice notes, 7 Dec)
 
     GUST_EVERY = 600           # on average one try per 10 minutes of watched calm (and never within the bus gap of 3 h)
 
-    def __init__(self, ha, entities=None, now=time.time, night=None, bus=None, rng=random.random):
+    def __init__(self, ha, entities=None, now=time.time, night=None, bus=None, rng=random.random, tv=None, players=None):
         self.ha, self.now, self.night = ha, now, night
         self.bus, self.rng = bus or EventBus(now), rng
         self._resp_since = None
+        self.tv = tv if isinstance(tv, str) and tv.startswith("media_player.") else self.TV
+        self.players = [p for p in (players or self.MUSIC_PLAYERS) if isinstance(p, str) and p.startswith("media_player.")]
         self.entities = dict(self.DEFAULTS)
         for k, v in (entities or {}).items():
             if k in self.entities and isinstance(v, str) and "." in v:
@@ -379,6 +384,7 @@ class AllegraFeed:
                 got[k] = str(json.loads(body).get("state"))[:30]
             except Exception:
                 got[k] = None
+        got["music"] = self._music()
         timers = self.timers
         if self.now() - self.timers_at >= 5:   # the list changes rarely: every 5 s is plenty
             self.timers_at = self.now()
@@ -396,6 +402,22 @@ class AllegraFeed:
             self.state = got
             self.timers = timers
         self._derive(got)
+
+    def _state(self, eid):
+        try:
+            body, _ = self.ha.get("/api/states/" + eid)
+            return str(json.loads(body).get("state"))
+        except Exception:
+            return None
+
+    def _music(self):
+        """'playing' only if the TV is on and any listed player plays; else 'idle'. None if the TV state cannot be read."""
+        tv = self._state(self.tv)
+        if tv is None:
+            return None
+        if tv in ("off", "unavailable", "unknown"):
+            return "idle"
+        return "playing" if any(self._state(p) == "playing" for p in self.players) else "idle"
 
     def _derive(self, got):
         """Moments the feed can tell by itself. Anything it cannot tell is left to POST /event."""
@@ -834,7 +856,8 @@ def main():
     if np:
         threading.Thread(target=np_loop, daemon=True).start()
 
-    feed = AllegraFeed(HomeAssistant(token), {k: opts.get("allegra_" + k) for k in AllegraFeed.DEFAULTS}, night=night) if token else None
+    feed = AllegraFeed(HomeAssistant(token), {k: opts.get("allegra_" + k) for k in AllegraFeed.DEFAULTS}, night=night,
+                       tv=opts.get("allegra_tv"), players=opts.get("allegra_music_players")) if token else None
 
     def feed_loop():
         while True:

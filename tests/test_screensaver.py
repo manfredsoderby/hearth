@@ -169,8 +169,8 @@ class FakeHA:
         return json.dumps({"service_response": {"todo.alarms": {"items": [
             {"summary": "Timer 1 minute", "due": soon, "status": "needs_action"}, {"summary": "no due"}, {"summary": "old", "due": "2001-01-01T00:00:00"}]}}}).encode(), ""
 fha = FakeHA()
-feed = ss.AllegraFeed(fha, {"mute": "switch.other", "alarm": "", "music": "bad"})
-assert feed.entities["mute"] == "switch.other" and feed.entities["alarm"].startswith("input_boolean") and feed.entities["music"].startswith("media_player")
+feed = ss.AllegraFeed(fha, {"mute": "switch.other", "alarm": "", "music": "bad"})   # unknown keys (music is now a rule, not an entity) are ignored
+assert feed.entities["mute"] == "switch.other" and feed.entities["alarm"].startswith("input_boolean") and "music" not in feed.entities and feed.tv.startswith("media_player.")
 assert not feed.wanted() and feed.view()["sat"] is None and feed.wanted()
 _get = fha.get
 fha.get = lambda path, limit=0: (b'{"time_zone": "UTC"}', "") if path == "/api/config" else _get(path, limit)

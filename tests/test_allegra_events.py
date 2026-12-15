@@ -48,6 +48,18 @@ ha.s[sat] = "idle"; feed_g.poll(); assert [e["name"] for e in feed_g.bus.view()]
 feed_g.poll(); assert len(feed_g.bus.view()) == 1, "once"
 assert set(feed_g.view()) >= {"sat", "events", "timers", "night"} and "token" not in json.dumps(feed_g.view()).lower()
 
+# --- music rule: TV on AND something plays at home
+class MHA(HA):
+    def get(self, path, limit=0):
+        if path.startswith("/api/states/media_player."): return json.dumps({"state": self.s.get(path[12:], "idle")}).encode(), ""
+        return HA.get(self, path, limit)
+mh = MHA(); mf = ss.AllegraFeed(mh, now=clk, bus=ss.EventBus(now=clk))
+mh.s["media_player.on_the_go_speaker"] = "playing"; mh.s["media_player.tv_2"] = "off"; mf.poll(); assert mf.view()["music"] == "idle", "TV off: no music pose"
+mh.s["media_player.tv_2"] = "idle"; mf.poll(); assert mf.view()["music"] == "playing", "TV on and a speaker plays"
+mh.s["media_player.on_the_go_speaker"] = "idle"; mf.poll(); assert mf.view()["music"] == "idle"
+mh.s["media_player.home_assistant_voice_0ad65f_media_player"] = "playing"; mf.poll(); assert mf.view()["music"] == "idle", "her own voice player does not count"
+mh.s["media_player.tv_2"] = "playing"; mf.poll(); assert mf.view()["music"] == "playing", "the TV itself playing counts"
+
 # --- the /event door
 class L:
     photos = []
