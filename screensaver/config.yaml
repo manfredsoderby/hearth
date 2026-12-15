@@ -1,5 +1,5 @@
 name: Screensaver photos
-version: "0.3.6"
+version: "0.3.7"
 slug: screensaver
 description: "Photo screensaver for the Hearth TV app. Once a day it reads one photo collection from the Unsplash API (key stays on the hub) and serves the photo list and the screensaver page on the home network. Photos load straight from Unsplash, with the photographer's credit on screen. Also shows a now-playing card for the chosen media players."
 url: https://github.com/manfredsoderby/hearth

@@ -6,6 +6,7 @@
 <title>Hearth screensaver</title>
 <style>
   /* Light on purpose: two still images and an opacity fade. No animation loop, no blur, no filters, no movement. */
+  @font-face { font-family: "Xmind"; src: url(fonts/Xmind-Regular.woff2) format("woff2"); font-weight: 400; font-display: block; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
   .photo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0;
            transition: opacity var(--fade, 3s) ease-in-out; }
@@ -19,6 +20,11 @@
   body.night #credit.on { opacity: .5; }
   #credit a { color: inherit; text-decoration: none; }
   #credit a.who { font-weight: 700; }
+  /* quiet clock, bottom right (the photo credit is bottom left); drifts a few px like the card; no box over the photo */
+  #sclock { position: fixed; right: 2.4vw; bottom: 2.2vh; font: 400 6.4vh/1 Xmind, system-ui, sans-serif; letter-spacing: .03em;
+            font-variant-numeric: tabular-nums; color: rgba(255,255,255,.88); white-space: nowrap; pointer-events: none;
+            text-shadow: 0 0 .6vh rgba(0,0,0,.85), 0 .2vh 1.4vh rgba(0,0,0,.6); transition: transform 4s ease-in-out; }
+  body.night #sclock { color: rgba(205,191,159,.7); }
   #npbox { position: fixed; left: 2.2vw; top: 3.5vh; display: flex; justify-content: flex-start; pointer-events: none; }
   #npbox .np { position: relative; }
 </style>
@@ -28,6 +34,7 @@
 <img class="photo" id="b" alt="">
 <div id="credit"></div>
 <div id="npbox"></div>
+<div id="sclock"></div>
 <script src="nowplaying.js"></script>
 <script>
 (function () {
@@ -157,6 +164,24 @@
   try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.29) }); } catch (e) { log("card failed " + e); }
   var oldStop = window.hearthStop;
   window.hearthStop = function () { if (np) np.stop(); oldStop(); };
+
+  // Clock: local time, 24 h, once a minute on the minute; drifts within 6 px every 3 min (burn-in guard).
+  var clockEl = document.getElementById("sclock"), clockT = null, clockDriftT = null;
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function clock() {
+    if (stopped) return;
+    var d = new Date();
+    clockEl.textContent = two(d.getHours()) + ":" + two(d.getMinutes());
+    clockT = setTimeout(clock, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
+  }
+  function clockDrift() {
+    if (stopped) return;
+    clockEl.style.transform = "translate(" + Math.round(Math.random() * -12 + 6) + "px," + Math.round(Math.random() * -12 + 6) + "px)";
+    clockDriftT = setTimeout(clockDrift, 180000);
+  }
+  clock(); clockDriftT = setTimeout(clockDrift, 180000);
+  var oldStop2 = window.hearthStop;
+  window.hearthStop = function () { clearTimeout(clockT); clearTimeout(clockDriftT); clockEl.textContent = ""; oldStop2(); };
 
   loadList();
 })();
