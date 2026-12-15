@@ -13,12 +13,17 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const errs = []; pg.on("pageerror", e => errs.push(String(e)));
   await pg.route("**/photos.json", r => r.fulfill({ json: { settings: { seconds: 60, fade: 1, fit: "fill" }, photos: [{ id: "x", src: "https://images.unsplash.com/p.png", name: "Ada Photographer", profile: "https://unsplash.com/@ada?utm_source=hearth", link: "https://unsplash.com/photos/x", color: "#000000", alt: "" }] } }));
   await pg.route("https://images.unsplash.com/**", r => r.fulfill({ body: PNG, contentType: "image/png" }));
-  await pg.route("**/nowplaying.json", r => r.fulfill({ json: { state: "playing", title: "Song title", artist: "An Artist", position: 10, duration: 200, night: 0 } }));
+  const t00 = Date.now();
+  await pg.route("**/nowplaying.json", r => r.fulfill({ json: { state: "playing", title: "Song title", artist: "An Artist", position: Math.floor(10 + (Date.now() - t00) / 1000), age: 0.4, duration: 200, night: 0 } }));
   await pg.goto(`http://127.0.0.1:${PORT}/saver`); await sleep(3000);
   const cr = await pg.$eval("#credit", e => ({ t: e.textContent, who: e.querySelector("a.who") && e.querySelector("a.who").textContent, href: e.querySelector("a.who") && e.querySelector("a.who").href, r: e.getBoundingClientRect().toJSON() }));
   assert.strictEqual(cr.t, "Photo by Ada Photographer on Unsplash"); assert.strictEqual(cr.who, "Ada Photographer"); assert.ok(cr.href.includes("utm_source=hearth"));
   const np = await pg.$eval(".np", e => ({ r: e.getBoundingClientRect().toJSON(), on: e.classList.contains("on") }));
   assert.ok(np.on, "card visible while playing");
+  // the song clock counts every second, steadily, between polls (server says position 10 and is 0 s old)
+  const secs = async () => { const t = await pg.$eval(".np .t0", e => e.textContent); const m = t.split(":"); return +m[0] * 60 + +m[1]; };
+  const a = await secs(); await new Promise(r => setTimeout(r, 2300)); const c = await secs();
+  assert.ok(c - a >= 2 && c - a <= 3, "song clock counted " + a + " -> " + c);
   assert.ok(np.r.left < 100 && np.r.top < 100, "card is top left: " + JSON.stringify(np.r));
   assert.ok(np.r.width <= 1920 * 0.32 && np.r.height <= 1080 * 0.3, "card is small: " + np.r.width + "x" + np.r.height);
   assert.ok(cr.r.top > np.r.bottom, "credit and card do not collide");

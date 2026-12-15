@@ -51,13 +51,20 @@ assert set(feed_g.view()) >= {"sat", "events", "timers", "night"} and "token" no
 # --- music rule: TV on AND something plays at home
 class MHA(HA):
     def get(self, path, limit=0):
-        if path.startswith("/api/states/media_player."): return json.dumps({"state": self.s.get(path[12:], "idle")}).encode(), ""
+        if path.startswith("/api/states/media_player."): return json.dumps({"state": self.s.get(path[12:], "idle"), "attributes": getattr(self, "a", {}).get(path[12:], {})}).encode(), ""
         return HA.get(self, path, limit)
 mh = MHA(); mf = ss.AllegraFeed(mh, now=clk, bus=ss.EventBus(now=clk))
 mh.s["media_player.on_the_go_speaker"] = "playing"; mh.s["media_player.tv_2"] = "off"; mf.poll(); assert mf.view()["music"] == "idle", "TV off: no music pose"
 mh.s["media_player.tv_2"] = "idle"; mf.poll(); assert mf.view()["music"] == "playing", "TV on and a speaker plays"
 mh.s["media_player.on_the_go_speaker"] = "idle"; mf.poll(); assert mf.view()["music"] == "idle"
 mh.s["media_player.home_assistant_voice_0ad65f_media_player"] = "playing"; mf.poll(); assert mf.view()["music"] == "idle", "her own voice player does not count"
+mh.a = {"media_player.home_assistant_voice_0ad65f": {"media_content_type": "music", "media_title": "VOGUE"}}
+mh.s["media_player.home_assistant_voice_0ad65f"] = "playing"; mf.poll(); assert mf.view()["music"] == "playing", "Music Assistant music on the voice speaker counts"
+mh.s["media_player.home_assistant_voice_0ad65f"] = "idle"; mf.poll(); assert mf.view()["music"] == "idle"
+mh.a["media_player.tv_3"] = {"media_content_type": "music"}; mh.s["media_player.tv_3"] = "playing"; mf.poll(); assert mf.view()["music"] == "playing", "a Music Assistant player not in the app's list still counts"
+mh.s["media_player.tv_3"] = "idle"
+mh.a["media_player.tv_2"] = {"media_content_type": "movie"}; mh.s["media_player.tv_2"] = "playing"; mf.poll(); assert mf.view()["music"] == "idle", "a film on the TV is not music"
+mh.a["media_player.tv_2"] = {"app_name": "Spotify"}; mf.poll(); assert mf.view()["music"] == "playing", "the TV's own Spotify counts"
 mh.s["media_player.tv_2"] = "playing"; mf.poll(); assert mf.view()["music"] == "playing", "the TV itself playing counts"
 
 # --- her words from the Phrasebook day file (reply text only, fresh only)

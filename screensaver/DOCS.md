@@ -11,6 +11,7 @@ The key stays in this app's settings on the hub. It is never sent to the TV or w
 
 ## Settings
 - `refresh_hours`: how often the collection is read (default 24).
+- `photo_lists`: more collections, each `link` with an optional `when`. See "Photo lists" below.
 - `max_photos`: how many photos to keep (landscape only; Unsplash+ photos are left out).
 - `seconds_per_photo`, `fade_seconds`: how long each photo shows and how long the fade takes.
 - `fit`: `fill` fills the screen (Unsplash's own crop to 16:9), `fit` shows the whole photo with black bars.
@@ -38,3 +39,9 @@ With no `event_key` set the door is shut. The key is an app option (password fie
 
 **Her words** come from the Phrasebook: the newest line of today's file in `/share/phrasebook-hub` (the replies of requests that went to Claude). Only the reply text is shown, for 30 s, and only if the file changed in the last 25 s. `POST /reply` (same key as `/event`) can also send text.
 **Home stats** (`/stats.json`) lists real Home Assistant readings only: temperature, humidity, CO2, particles, air quality sensors, with the time of the last change. No sensors, no rows.
+
+## Photo lists
+`collection` (always) and `collection_night` (night) still work. `photo_lists` adds more: each row has a `link` (collection link or id) and a `when`.
+`when` can combine, all must hold: `day` or `night` (from the sun, like the night look), hours like `06-11` (06:00 to 10:59), dates like `12-01..12-26` (may wrap the new year), or `christmas` (first Sunday of Advent to 31 December, worked out for each year).
+Empty or `always` = no condition. Every minute-of-the-day the most specific lists that are active are mixed: a holiday range counts most, then day/night/hours, then always.
+If nothing is active, all lists are used. All lists share one Unsplash request budget (40 an hour). Credits show the photographer for every photo.

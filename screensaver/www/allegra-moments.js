@@ -40,16 +40,17 @@
         if (["listening", "nod", "speaking", "interrupted", "sleep"].indexOf(prev) < 0 && now >= nodUntil + 1500) { nodUntil = now + 320; recheck(340); }
         if (now < nodUntil) st = "nod";
       } else if (sat === "processing") st = "thinking";
-      else if (sat === "responding" && S.alarm !== "on") st = "speaking";
+      // M, 15 Dec: the signature poses (a ringing alarm or timer, then a running timer) outrank speaking. Her words still show beside her.
+      else if (S.alarm === "on" || ctx.ring) st = "alarm";
+      else if (ctx.timer) st = "timer";
+      else if (sat === "responding") st = "speaking";
       else if (now < (ctx.hold || 0)) st = "speaking";
       else if (now < until.done) { st = until.done - now > 650 ? "done" : ctx.rest; if (st === ctx.rest) recheck(until.done - now + 20); }
-      else if (S.alarm === "on" || ctx.ring) st = "alarm";   // a ringing alarm outranks every one-off moment (the plant page ranks it lower; ringing matters more)
       else if (now < until.confused) st = "confused";
       else if (now < until.sorry) st = "sorry";
       else if (now < until.delight) st = "delight";
       else if (now < until.forgetting) st = "forgetting";
       else if (now < until.pinwheel) st = "pinwheel";
-      else if (ctx.timer) st = "timer";
       else if (S.music === "playing") st = "music";
       else if (S.mute === "on" && known) st = "muted";
       else if (S.mute === "on" || !known) st = "sleep";

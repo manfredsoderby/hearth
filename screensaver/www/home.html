@@ -476,6 +476,8 @@
     var now = Date.now();
     var st = moments.decide({ S: S, rest: restLook(), prev: state, hold: holdUntil, timer: !!(big && big.kind === "timer" && big.left > 0), ring: !!(big && big.kind === "timer" && big.left <= 0) });
     if (st !== state) {
+      // the clock's hands and the end-of-timer shake run over S.timerDur: give the plant the time left, so they last as long as the timer does
+      if (st === "timer" && big && big.left > 0) { var tw = plant(); if (tw) try { tw.allegra.S.timerDur = Math.max(5, big.left); } catch (e) {} }
       state = st; hubEl.className = (st === "idle" || st === "quiet" || st === "budding" || st === "sunlean" || st === "signature") ? "" : st; pushAllegra();
       try { window.dispatchEvent(new CustomEvent("allegra-state", { detail: st })); } catch (e) {}
     }
@@ -513,7 +515,8 @@
       if (d) {
         lastOk = Date.now();
         if (lastSat === "responding" && d.sat !== "responding" && d.alarm !== "on") holdUntil = Date.now() + 900;   // keep speaking briefly (interrupt)
-        timers = Array.isArray(d.timers) ? d.timers.filter(function (t) { return t && typeof t.due === "number"; }) : []; drawTimers();
+        var nt = Array.isArray(d.timers) ? d.timers.filter(function (t) { return t && typeof t.due === "number"; }) : [], sig = JSON.stringify(nt);
+        if (sig !== timersSig || d.alarm !== lastAlarm) { lastAlarm = d.alarm; timersSig = sig; timers = nt; drawTimers(); }   // redraw only when the list changed: the countdown runs on its own steady 1 s beat
         var nl = Math.max(0, Math.min(1, +d.night || 0));
         if (Math.abs(nl - nightLv) >= 0.01) { nightLv = nl; document.body.classList.toggle("night", nl >= 0.5); var pw = plant(); if (pw) try { pw.allegra.setNight(nl); } catch (e) {} }
         moments.ingest(d.events);
@@ -531,28 +534,28 @@
     };
     x.send();
   }
-  function next() { clearTimeout(feedT); clearTimeout(timersT); if (!stopped) feedT = setTimeout(pollFeed, lowPwr ? 5000 : 1000); }
+  function next() { clearTimeout(feedT); if (!stopped) feedT = setTimeout(pollFeed, lowPwr ? 5000 : 1000); }
 
   // Timers and alarms (todo.alarms via the hub): a chip per pending item, centred at the top. Minutes left under 1 h, else the clock time.
-  var timers = [], timersT = null, big = null, bigEl = document.getElementById("big");
+  var timers = [], timersSig = "", lastAlarm = null, lastChips = "", timersT = null, big = null, bigEl = document.getElementById("big");
   // The soonest running timer (label starts with "Timer") gets the big countdown; an alarm gets the big time of day when it is within an hour
   // or ringing. Everything else stays a chip. When a timer reaches zero, decide() hands the plant to the alarm pose.
   function drawTimers() {
     clearTimeout(timersT);
     var box = document.getElementById("timers"), nowS = Date.now() / 1000, html = [], pick = null;
     timers.forEach(function (t) {
-      var left = Math.round(t.due - nowS), isTimer = /^\s*timer/i.test(t.label || "");
+      var left = Math.ceil(t.due - nowS), isTimer = /^\s*timer/i.test(t.label || "");
       if (isTimer ? left > -180 : left < 3600) { if (!pick || t.due < pick.t.due) pick = { t: t, left: left, kind: isTimer ? "timer" : "alarm" }; }
     });
     timers.forEach(function (t) {
       if (pick && t === pick.t) return;
-      var left = Math.round(t.due - nowS), txt;
+      var left = Math.ceil(t.due - nowS), txt;
       if (left <= 0) txt = "now";
       else if (left < 3600) txt = Math.floor(left / 60) + ":" + two(left % 60);
       else { var d = new Date(t.due * 1000); txt = two(d.getHours()) + ":" + two(d.getMinutes()); }
       html.push('<div class="tm"><small>' + String(t.label || "").replace(/[<>&]/g, "") + '</small>' + txt + '</div>');
     });
-    box.innerHTML = html.join("");
+    var htm = html.join(""); if (htm !== lastChips) { lastChips = htm; box.innerHTML = htm; }
     big = pick;
     if (pick) {
       var txt2;
@@ -564,7 +567,8 @@
     } else bigEl.className = "";
     setLayout(pick ? "parting" : null);   // the readout fills the left half: the plant slides right (her own physics, no drawn wash)
     decide();
-    if (timers.length && !stopped) timersT = setTimeout(drawTimers, lowPwr ? 5000 : 1000);
+    // next beat: just after the next whole second of the soonest timer, so the digits step once a second at an even pace
+    if (timers.length && !stopped) timersT = setTimeout(drawTimers, lowPwr ? 5000 : (pick ? (((pick.t.due - Date.now() / 1000) % 1) + 1) % 1 * 1000 + 40 : 1000));
   }
   function two(n) { return n < 10 ? "0" + n : "" + n; }
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

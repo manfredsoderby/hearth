@@ -1,5 +1,5 @@
 /* Hearth now-playing card. The same card for the TV home screen and the screensaver.
-   Static: nothing animates except a fade in/out, the progress bar (moves every 5 s) and a slow burn-in drift.
+   Static: nothing animates except a fade in/out, the progress bar and times (count every second) and a slow burn-in drift.
    Spotify rules followed (Design & Branding Guidelines, read 10 Dec 2026):
    - cover exactly as given: not cropped (contain), nothing on top, corners 8 px (large device)
    - Spotify icon (M's colours: brown circle, cream waves) with clear space; metadata as given, truncated with the full text in a title
@@ -81,12 +81,19 @@
     parent.appendChild(el);
     var q = function (c) { return el.querySelector("." + c); };
     var ic = q("ic"), cv = q("cv"), tt = q("tt"), ar = q("ar"), fi = q("fi"), t0 = q("t0"), t1 = q("t1"), pp = q("pp"), pl = q("pl"), ls = q("ls");
-    var cur = null, got = 0, hideAt = 0, timer = null, tickT = null, driftT = null, stopped = false, lastArt = "";
+    var cur = null, got = 0, anchorKey = "", shown = null, hideAt = 0, timer = null, tickT = null, driftT = null, stopped = false, lastArt = "";
 
     function show(on) { el.classList.toggle("on", on); }
 
     function apply(d) {
-      cur = d; got = Date.now();
+      // The progress clock: position + age is where the song is NOW; from there the page counts on its own, once a second.
+      // A new poll only moves the clock if the song changed or it is off by more than 2 s (a seek), so the bar never jumps back and forth.
+      var key = (d.title || "") + "|" + (d.duration || "") + "|" + d.state;
+      var est = d.position != null ? d.position + (d.state === "playing" ? (+d.age || 0) : 0) : null;
+      var old = cur, keep = old && key === anchorKey && est != null && shown != null && Math.abs(est - shown) < 2;
+      if (keep) cur = dcopy(d, old.position);          // same song, same place: keep counting from the old anchor (got unchanged)
+      else { got = Date.now(); cur = dcopy(d, est); }
+      anchorKey = key;
       var spot = !!d.spotify;
       ic.classList.toggle("hide", !spot); ls.classList.toggle("hide", !spot || !d.link);
       pl.classList.toggle("hide", !spot);   // "+" shows only for Spotify content
@@ -100,11 +107,14 @@
       tick();
     }
 
+    function dcopy(d, pos) { var o = {}; for (var k in d) o[k] = d[k]; o.position = pos; return o; }
+
     function tick() {
       if (!cur) return;
       var p = cur.position, dur = cur.duration;
       if (p != null && cur.state === "playing") p += (Date.now() - got) / 1000;
       if (dur && p != null) p = Math.min(p, dur);
+      shown = p;
       fi.style.width = dur && p != null ? (100 * p / dur).toFixed(2) + "%" : "0";
       t0.textContent = fmt(p); t1.textContent = fmt(dur);
       var br = q("br"); br.style.visibility = dur ? "visible" : "hidden";
@@ -138,7 +148,7 @@
       driftT = setTimeout(drift, 180000);
     }
 
-    tickT = setInterval(tick, 5000);
+    tickT = setInterval(tick, 1000);
     if (opts.drift !== false) driftT = setTimeout(drift, 180000);
     poll();
     return {

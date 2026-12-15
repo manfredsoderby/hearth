@@ -246,7 +246,10 @@ class NowPlaying:
 
     def view(self):
         with self.lock:
-            return dict(self.current)
+            d = dict(self.current)
+        if d.get("at"):
+            d["age"] = round(max(0.0, self.now() - d["at"]), 2)   # seconds since "position" was worked out: the page adds it
+        return d
 
     def cover(self, key):
         with self.lock:
@@ -462,14 +465,37 @@ class AllegraFeed:
         except Exception:
             return None
 
+    # Always checked on top of the app option (the option only ever added to the built-in list): the Music Assistant players and the
+    # voice satellite's speaker. These also carry spoken replies and video, so they count only when they play MUSIC.
+    EXTRA_PLAYERS = ["media_player.home_assistant_voice_0ad65f", "media_player.home_assistant_voice_0ad65f_media_player", "media_player.tv_3"]
+    MUSIC_TYPES = ("music", "track", "playlist", "album", "artist", "podcast", "episode")
+
+    def _music_playing(self, eid):
+        try:
+            body, _ = self.ha.get("/api/states/" + eid)
+            st = json.loads(body)
+        except Exception:
+            return False
+        if st.get("state") != "playing":
+            return False
+        a = st.get("attributes") or {}
+        kind = str(a.get("media_content_type") or "").lower()
+        if eid == self.tv or a.get("device_class") == "tv":
+            return kind not in ("video", "movie", "tvshow", "tv_show", "channel", "app")   # the TV's own Spotify counts; a film does not
+        if eid not in self.EXTRA_PLAYERS:
+            return True
+        app = (str(a.get("app_name") or "") + " " + str(a.get("source") or "")).lower()
+        return kind in self.MUSIC_TYPES or any(w in app for w in ("spotify", "music", "jam"))
+
     def _music(self):
-        """'playing' only if the TV is on and any listed player plays; else 'idle'. None if the TV state cannot be read."""
+        """'playing' only if the TV is on and any listed player plays music; else 'idle'. None if the TV state cannot be read."""
         tv = self._state(self.tv)
         if tv is None:
             return None
         if tv in ("off", "unavailable", "unknown"):
             return "idle"
-        return "playing" if any(self._state(p) == "playing" for p in self.players) else "idle"
+        names = list(dict.fromkeys(list(self.players) + self.EXTRA_PLAYERS))
+        return "playing" if any(self._music_playing(p) for p in names) else "idle"
 
     def _derive(self, got):
         """Moments the feed can tell by itself. Anything it cannot tell is left to POST /event."""
@@ -931,6 +957,106 @@ class Library:
         }
 
 
+def advent_start(year):
+    """(month, day) of the first Sunday of Advent: the fourth Sunday before 25 December (2026: 29 Nov)."""
+    from datetime import date, timedelta
+    xmas = date(year, 12, 25)
+    last_sunday = xmas - timedelta(days=((xmas.weekday() + 1) % 7) or 7)   # the Sunday before Christmas Day (Advent 4)
+    d = last_sunday - timedelta(days=21)
+    return (d.month, d.day)
+
+
+def parse_when(text):
+    """'night', 'day', '06-11' (hours) and '12-01..12-26' (dates, may wrap the new year), 'christmas' (first Sunday of Advent to 31 Dec), in any mix -> (conditions, unknown words).
+    Every condition must hold for the list to be active."""
+    cond, bad = {}, []
+    for tok in re.split(r"[\s,;]+", (text or "").strip().lower()):
+        if not tok or tok in ("always", "any", "all"):
+            continue
+        m = re.fullmatch(r"(\d{1,2})-(\d{1,2})\.\.(\d{1,2})-(\d{1,2})", tok)
+        h = re.fullmatch(r"(\d{1,2})-(\d{1,2})", tok)
+        if tok in ("day", "night"):
+            cond["sun"] = tok
+        elif tok == "christmas":
+            cond["dates"] = "christmas"       # first Sunday of Advent to 31 December, worked out for each year
+        elif m and 1 <= int(m[1]) <= 12 and 1 <= int(m[3]) <= 12 and 1 <= int(m[2]) <= 31 and 1 <= int(m[4]) <= 31:
+            cond["dates"] = ((int(m[1]), int(m[2])), (int(m[3]), int(m[4])))
+        elif h and int(h[1]) <= 24 and int(h[2]) <= 24 and not m:
+            cond["hours"] = (int(h[1]), int(h[2]))
+        else:
+            bad.append(tok)
+    return cond, bad
+
+
+class PhotoSets:
+    """Several Unsplash collections, each with a 'when'. The most specific lists that are active right now are mixed.
+    Specific wins: a holiday date range counts most, then day/night or hours, so holiday + night beats holiday beats night/day/hours beats always. Nothing active = every list."""
+
+    def __init__(self, entries, night=None, now=time.time):
+        # entries: [(Library, when_text)]
+        self.entries, self.night, self.now = [], night, now
+        self.warnings = []
+        for lib, when in entries:
+            cond, bad = parse_when(when)
+            if bad:
+                self.warnings.append(f"{lib.collection}: not understood: {' '.join(bad)}")
+            self.entries.append((lib, when or "always", cond))
+        self.libs = [e[0] for e in self.entries]
+
+    def _local(self):
+        from datetime import datetime
+        tz = getattr(self.night, "tz", None)
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.fromtimestamp(self.now(), ZoneInfo(tz) if tz else None)
+        except Exception:
+            return datetime.fromtimestamp(self.now())
+
+    def _holds(self, cond, lv, t):
+        if "sun" in cond and (lv >= 0.5) != (cond["sun"] == "night"):
+            return False
+        if "hours" in cond:
+            a, b = cond["hours"]
+            if not (a <= t.hour < b if a <= b else (t.hour >= a or t.hour < b)):
+                return False
+        if cond.get("dates") == "christmas":
+            if not (advent_start(t.year) <= (t.month, t.day) <= (12, 31)):
+                return False
+        elif "dates" in cond:
+            (m1, d1), (m2, d2) = cond["dates"]
+            md = (t.month, t.day)
+            if not ((m1, d1) <= md <= (m2, d2) if (m1, d1) <= (m2, d2) else (md >= (m1, d1) or md <= (m2, d2))):
+                return False
+        return True
+
+    @staticmethod
+    def _weight(cond):
+        return 4 * ("dates" in cond) + 2 * ("sun" in cond) + 2 * ("hours" in cond)
+
+    def active(self, lv=None):
+        lv = (self.night.level() if self.night else 0.0) if lv is None else lv
+        t = self._local()
+        have = [e for e in self.entries if e[0].photos]
+        ok = [e for e in have if self._holds(e[2], lv, t)]
+        if not ok:
+            return [e[0] for e in have]
+        top = max(self._weight(e[2]) for e in ok)
+        return [e[0] for e in ok if self._weight(e[2]) == top]
+
+    def public(self, lv=None):
+        use = self.active(lv)
+        photos, seen = [], set()
+        for lib in use:
+            for p in lib.public()["photos"]:
+                if p["id"] not in seen:
+                    seen.add(p["id"]); photos.append(p)
+        base = (use[0] if use else self.libs[0]).public()
+        return {"settings": base["settings"], "photos": photos}
+
+    def status(self):
+        return [dict(lib.status(), when=when) for lib, when, _ in self.entries]
+
+
 CREDITS = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Screensaver</title><style>body{{font:15px system-ui;margin:24px;max-width:760px;color:#222}}
 li{{margin:4px 0}}.err{{color:#b00}}small{{color:#666}}</style></head><body>
@@ -961,7 +1087,7 @@ document.getElementById("up").onclick = function () {{
 </body></html>"""
 
 
-def credits_page(lib):
+def credits_page(lib, sets=None):
     s = lib.status()
     if not s["key_set"]:
         st = '<span class="err">No Access Key yet: Settings → Apps → Screensaver photos → Configuration.</span>'
@@ -976,11 +1102,14 @@ def credits_page(lib):
         f'<li><a href="{escape(p["link"])}" target="_blank" rel="noopener">Photo</a> by '
         f'<a href="{escape(p["profile"])}" target="_blank" rel="noopener">{escape(p["name"])}</a> on '
         f'<a href="https://unsplash.com/?{UTM}" target="_blank" rel="noopener">Unsplash</a></li>'
-        for p in lib.public()["photos"])
+        for p in (sets.public() if sets else lib.public())["photos"])
+    if sets:
+        rows = "".join(f'<li>{escape(str(x["when"]))}: {x["photos"]} photos' + (f' <span class="err">{escape(x["error"])}</span>' if x["error"] else "") + "</li>" for x in sets.status())
+        st += "<ul>" + rows + "</ul>" + "".join(f'<div class="err">{escape(w)}</div>' for w in sets.warnings)
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None, sets=None):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
     card_path = os.path.join(data_dir, "card.webp")
@@ -1016,6 +1145,9 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             path = urllib.parse.urlparse(self.path).path
             if path.endswith("/photos.json"):
                 lv = night.level() if night else 0.0
+                if sets is not None:
+                    self._send(200, json.dumps(dict(sets.public(lv), night=lv)), "application/json")
+                    return
                 use = lib_night if (lib_night is not None and lv >= 0.5 and lib_night.photos) else lib   # night set only once it has photos
                 self._send(200, json.dumps(dict(use.public(), night=lv)), "application/json")
             elif "/fonts/" in path and path.rsplit("/", 1)[-1] in fonts:
@@ -1048,7 +1180,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             elif path.endswith("/status.json"):
                 self._send(200, json.dumps(lib.status()), "application/json")
             elif path.endswith("/credits") or self.headers.get("X-Ingress-Path") and path.rstrip("/") in ("", "/"):
-                self._send(200, credits_page(lib), "text/html; charset=utf-8")
+                self._send(200, credits_page(lib, sets), "text/html; charset=utf-8")
             elif path.endswith("/allegra"):
                 try:
                     with open(allegra_page or ALLEGRA_PAGE, "rb") as f:
@@ -1141,21 +1273,33 @@ def main():
     print(f"Screensaver photos: key {'set' if key else 'NOT set'}, collection {coll or 'NOT set'}, "
           f"{len(lib.photos)} photos from last time", flush=True)
 
-    # Night photos: a second collection with its own list, sharing the Unsplash rate budget. Empty = day photos all night.
-    night_lib = None
-    raw_night = opts.get("collection_night") or ""
-    ncoll = parse_collection(raw_night)
-    if raw_night and not ncoll:
-        print("collection_night setting not understood: paste the collection's link from unsplash.com", flush=True)
-    if key and ncoll:
-        ndir = os.path.join(DATA, "night")
-        os.makedirs(ndir, exist_ok=True)
-        night_lib = Library(lib.client, ncoll, opts, data_dir=ndir, budget=lib.budget)
-        print(f"Night photos: collection {ncoll}, {len(night_lib.photos)} photos from last time", flush=True)
+    # More lists: photo_lists = [{link, when}], plus the older collection (always) and collection_night (night).
+    # Each list has its own folder under DATA/lists; all share one Unsplash rate budget.
+    entries = []
+    if coll:
+        entries.append((lib, "always"))
+    seen_ids = {coll} if coll else set()
+    extra = [(parse_collection(x.get("link")), x.get("when") or "") for x in (opts.get("photo_lists") or []) if isinstance(x, dict)]
+    extra.append((parse_collection(opts.get("collection_night") or ""), "night"))
+    for cid, when in extra:
+        if not cid or cid in seen_ids or not key:
+            continue
+        seen_ids.add(cid)
+        d = os.path.join(DATA, "lists", cid)
+        os.makedirs(d, exist_ok=True)
+        entries.append((Library(lib.client, cid, opts, data_dir=d, budget=lib.budget), when))
+    for raw in [x.get("link") for x in (opts.get("photo_lists") or []) if isinstance(x, dict)] + [opts.get("collection_night")]:
+        if raw and not parse_collection(raw):
+            print("a photo list link was not understood: paste the collection's link from unsplash.com", flush=True)
+    sets = PhotoSets(entries) if entries and (len(entries) > 1 or entries[0][0] is not lib) else None
+    all_libs = [e[0] for e in entries] or [lib]
+    print(f"Photo lists: {len(entries)}", flush=True)
 
     players = opts.get("media_players") or []
     token = os.environ.get("SUPERVISOR_TOKEN", "")
     night = NightLevel(HomeAssistant(token), opts.get("sun_entity") or "sun.sun") if token else None
+    if sets:
+        sets.night = night
 
     def night_loop():
         while True:
@@ -1211,24 +1355,18 @@ def main():
     def loop():
         while True:
             try:
-                if lib.due():
-                    lib.refresh_now()
-                    if lib.error:
-                        print(f"refresh failed: {lib.error}", flush=True)
-                lib.ping_one()
-                if night_lib:
-                    if night_lib.due():
-                        night_lib.refresh_now()
-                        if night_lib.error:
-                            print(f"night refresh failed: {night_lib.error}", flush=True)
-                    night_lib.ping_one()
+                for L in all_libs:
+                    if L.due():
+                        L.refresh_now()
+                        if L.error:
+                            print(f"refresh failed ({L.collection}): {L.error}", flush=True)
+                    L.ping_one()
             except Exception as e:  # never die: log and go on
                 print(f"loop error: {type(e).__name__}", flush=True)
             time.sleep(10)
 
     threading.Thread(target=loop, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, lib_night=night_lib,
-                                          event_key=(opts.get("event_key") or "").strip(), stats=stats)).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, event_key=(opts.get("event_key") or "").strip(), stats=stats, sets=sets)).serve_forever()
 
 
 if __name__ == "__main__":
