@@ -17,6 +17,7 @@ Unsplash API rules followed (help.unsplash.com, API guidelines, read 10 Dec 2026
   - Demo limit is 50 API requests per hour: this app never makes more than REQUEST_BUDGET per hour.
 """
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -40,6 +41,8 @@ PING_EVERY = 120             # seconds between download pings (30 new photos = 1
 RETRY_AFTER_ERROR = 3600     # seconds before a failed refresh is tried again
 MAX_BYTES = 3_000_000
 DATA = os.environ.get("SCREENSAVER_DATA", "/data")
+# The Allegra page holds M's watercolour art, so it is NOT in this public repo: M puts it in the hub's share folder.
+ALLEGRA_PAGE = os.environ.get("SCREENSAVER_ALLEGRA", "/share/hearth-tv/allegra.html")
 WWW = os.environ.get("SCREENSAVER_WWW", os.path.join(os.path.dirname(os.path.abspath(__file__)), "www"))
 
 
@@ -157,6 +160,16 @@ class HomeAssistant:
             return body, r.headers.get("Content-Type", "")
 
 
+    def post(self, path, data, limit=200_000):
+        req = urllib.request.Request(self.base + path, data=json.dumps(data).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + self._token, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            body = r.read(limit + 1)
+            if len(body) > limit:
+                raise ValueError("answer larger than limit")
+            return body, r.headers.get("Content-Type", "")
+
+
 class NowPlaying:
     """What plays now, from a short list of media players. Only plain fields leave this class."""
 
@@ -239,6 +252,192 @@ class NowPlaying:
             return (self.art, self.art_type) if key and key == self.art_key else (b"", "")
 
 
+class NightLevel:
+    """How dark the TV should be, 0 (day) to 1 (night), from the sun entity in Home Assistant (sunset and sunrise at the hub's location).
+    Eases through twilight: sun 2 degrees above the horizon = day, 6 below = night. If the sun entity cannot be read,
+    fixed hours are used (night 21:00 to 07:00, hub time zone)."""
+
+    def __init__(self, ha, entity="sun.sun", now=time.time, fallback=(21, 7)):
+        self.ha, self.entity, self.now, self.fallback = ha, entity or "sun.sun", now, fallback
+        self.tz, self.value, self.at, self.source = None, 0.0, 0.0, "none"
+
+    @staticmethod
+    def from_elevation(e):
+        return max(0.0, min(1.0, (2.0 - e) / 8.0))
+
+    def _fallback(self):
+        from datetime import datetime
+        try:
+            from zoneinfo import ZoneInfo
+            h = datetime.fromtimestamp(self.now(), ZoneInfo(self.tz or "UTC")).hour
+        except Exception:
+            h = datetime.utcfromtimestamp(self.now()).hour
+        a, b = self.fallback
+        return 1.0 if (h >= a or h < b) else 0.0
+
+    def poll(self):
+        try:
+            if self.tz is None:
+                cfg, _ = self.ha.get("/api/config")
+                self.tz = json.loads(cfg).get("time_zone") or ""
+        except Exception:
+            pass
+        try:
+            body, _ = self.ha.get("/api/states/" + self.entity)
+            st = json.loads(body)
+            elev = (st.get("attributes") or {}).get("elevation")
+            if elev is not None:
+                self.value, self.source = self.from_elevation(float(elev)), "sun"
+            elif st.get("state") in ("above_horizon", "below_horizon"):
+                self.value, self.source = (1.0 if st["state"] == "below_horizon" else 0.0), "sun"
+            else:
+                raise ValueError("no sun data")
+        except Exception:
+            self.value, self.source = self._fallback(), "hours"
+        self.at = self.now()
+
+    def level(self):
+        return round(self.value, 3)
+
+
+class EventBus:
+    """One-off moments for the Allegra page (confused, sorry, delight ...). Sources: the feed's own derivations and the
+    POST /event door (Home Assistant automations). Each name has a default length, a cap and a minimum gap, so the
+    rare ones stay rare even if something calls them often. Only plain words and numbers leave this class."""
+
+    #        name      default max  min_gap_s
+    SPEC = {"confuse": (4, 10, 2), "sorry": (8, 15, 5), "delight": (3, 6, 600),
+            "forget": (9, 20, 30), "gust": (6, 10, 10800), "done": (0, 0, 2)}
+
+    def __init__(self, now=time.time):
+        self.now = now
+        self.seq = int(now())          # keeps growing across restarts
+        self.items, self.last = deque(maxlen=20), {}
+        self.lock = threading.Lock()
+
+    def emit(self, name, sec=None):
+        spec = self.SPEC.get(name)
+        if not spec:
+            return False
+        t = self.now()
+        with self.lock:
+            if t - self.last.get(name, -1e12) < spec[2]:
+                return False
+            self.last[name] = t
+            try:
+                n = float(sec) if sec is not None else spec[0]
+            except (TypeError, ValueError):
+                n = spec[0]
+            n = 0 if spec[1] == 0 else max(1, min(spec[1], round(n)))
+            self.seq += 1
+            self.items.append({"seq": self.seq, "name": name, "sec": n, "t": t})
+            return True
+
+    def view(self):
+        t = self.now()
+        with self.lock:
+            return [{"seq": e["seq"], "name": e["name"], "sec": e["sec"], "ago": round(t - e["t"], 1)}
+                    for e in self.items if t - e["t"] < 120]
+
+
+class AllegraFeed:
+    """Plain states of the voice satellite, mute switch, alarm flag and music player, for the TV home page.
+    Polls Home Assistant once a second, but only while the TV page asked in the last 15 s (idle hub = no calls).
+    Only the four state words leave this class: no token, no addresses."""
+
+    DEFAULTS = {
+        "sat": "assist_satellite.home_assistant_voice_0ad65f_assist_satellite",
+        "mute": "switch.home_assistant_voice_0ad65f_mute",
+        "alarm": "input_boolean.alarm_ringing",
+        "music": "media_player.living_room_speaker",
+    }
+    ACTIVE_FOR = 15
+    ALARMS = "todo.alarms"   # alarms and timers-by-alarm live here (voice notes, 7 Dec)
+
+    GUST_EVERY = 600           # on average one try per 10 minutes of watched calm (and never within the bus gap of 3 h)
+
+    def __init__(self, ha, entities=None, now=time.time, night=None, bus=None, rng=random.random):
+        self.ha, self.now, self.night = ha, now, night
+        self.bus, self.rng = bus or EventBus(now), rng
+        self._resp_since = None
+        self.entities = dict(self.DEFAULTS)
+        for k, v in (entities or {}).items():
+            if k in self.entities and isinstance(v, str) and "." in v:
+                self.entities[k] = v.strip()
+        self.lock = threading.Lock()
+        self.state = {k: None for k in self.entities}
+        self.timers, self.tz, self.asked, self.timers_at = None, None, 0.0, 0.0
+
+    def wanted(self):
+        return self.now() - self.asked < self.ACTIVE_FOR
+
+    def poll(self):
+        got = {}
+        for k, eid in self.entities.items():
+            try:
+                body, _ = self.ha.get("/api/states/" + eid)
+                got[k] = str(json.loads(body).get("state"))[:30]
+            except Exception:
+                got[k] = None
+        timers = self.timers
+        if self.now() - self.timers_at >= 5:   # the list changes rarely: every 5 s is plenty
+            self.timers_at = self.now()
+            try:
+                if self.tz is None:
+                    cfg, _ = self.ha.get("/api/config")
+                    self.tz = json.loads(cfg).get("time_zone") or ""
+                body, _ = self.ha.post("/api/services/todo/get_items?return_response",
+                                       {"entity_id": self.ALARMS, "status": "needs_action"})
+                items = ((json.loads(body).get("service_response") or {}).get(self.ALARMS) or {}).get("items") or []
+                timers = sorted((t for t in (self._item(i) for i in items) if t), key=lambda t: t["due"])[:4]
+            except Exception:
+                timers = None
+        with self.lock:
+            self.state = got
+            self.timers = timers
+        self._derive(got)
+
+    def _derive(self, got):
+        """Moments the feed can tell by itself. Anything it cannot tell is left to POST /event."""
+        t, sat = self.now(), got.get("sat")
+        if sat == "responding":
+            if self._resp_since is None:
+                self._resp_since = t
+        elif self._resp_since is not None:
+            short = t - self._resp_since <= 2.5
+            self._resp_since = None
+            if short and got.get("alarm") != "on" and got.get("mute") != "on":
+                self.bus.emit("done")             # a short spoken reply (the "Done" of timed lights and on/off)
+        calm = sat == "idle" and got.get("music") != "playing" and got.get("mute") != "on" and got.get("alarm") != "on"
+        night = self.night.level() if self.night else 0.0
+        if calm and night < 0.5 and self.rng() < 1.0 / self.GUST_EVERY:
+            self.bus.emit("gust")                 # rare, cute: the bus allows one per 3 hours at most
+
+    def _item(self, i):
+        """One pending alarm/timer as {label, due (epoch seconds)}; anything without a readable due time is skipped."""
+        due = i.get("due")
+        if not due:
+            return None
+        try:
+            from datetime import datetime
+            d = datetime.fromisoformat(str(due))
+            if d.tzinfo is None:
+                from zoneinfo import ZoneInfo
+                d = d.replace(tzinfo=ZoneInfo(self.tz or "UTC"))
+            ts = d.timestamp()
+        except Exception:
+            return None
+        if ts < self.now() - 180 or ts > self.now() + 48 * 3600:
+            return None
+        return {"label": str(i.get("summary") or "")[:40], "due": ts}
+
+    def view(self):
+        self.asked = self.now()
+        with self.lock:
+            return dict(self.state, timers=self.timers or [], night=self.night.level() if self.night else 0.0, at=self.now(),
+                        events=self.bus.view())
+
+
 class Unsplash:
     """Real network access. Tests replace it. The key goes in a header, never in a url."""
 
@@ -268,7 +467,7 @@ class Unsplash:
 
 
 class Library:
-    def __init__(self, client, collection, opts, data_dir=DATA, now=time.time):
+    def __init__(self, client, collection, opts, data_dir=DATA, now=time.time, budget=None):
         self.client, self.collection, self.now, self.data_dir = client, collection, now, data_dir
         self.fit = opts.get("fit", "fill")
         self.max_photos = int(opts.get("max_photos", 60))
@@ -278,7 +477,7 @@ class Library:
             "fade": int(opts.get("fade_seconds", 3)),
             "fit": self.fit,
         }
-        self.budget = RateBudget(now=now)
+        self.budget = budget or RateBudget(now=now)   # the day and night sets share one budget (one key, one limit)
         self.lock = threading.Lock()
         self.photos, self.pinged, self.queue = [], set(), deque()
         self.last_try = self.last_ok = 0.0
@@ -466,12 +665,16 @@ def credits_page(lib):
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key=""):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
     card_path = os.path.join(data_dir, "card.webp")
     with open(os.path.join(www, "nowplaying.js"), "rb") as f:
         npjs = f.read()
+    with open(os.path.join(www, "home.html"), "rb") as f:
+        homepage = f.read()
+    with open(os.path.join(www, "allegra-moments.js"), "rb") as f:
+        momentsjs = f.read()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -490,11 +693,18 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA):
         def do_GET(self):
             path = urllib.parse.urlparse(self.path).path
             if path.endswith("/photos.json"):
-                self._send(200, json.dumps(lib.public()), "application/json")
+                lv = night.level() if night else 0.0
+                use = lib_night if (lib_night is not None and lv >= 0.5 and lib_night.photos) else lib   # night set only once it has photos
+                self._send(200, json.dumps(dict(use.public(), night=lv)), "application/json")
+            elif path.endswith("/allegra-moments.js"):
+                self._send(200, momentsjs, "text/javascript; charset=utf-8")
             elif path.endswith("/nowplaying.js"):
                 self._send(200, npjs, "text/javascript; charset=utf-8")
             elif path.endswith("/nowplaying.json"):
-                self._send(200, json.dumps(nowplaying.view() if nowplaying else {"state": "idle"}), "application/json")
+                d = dict(nowplaying.view() if nowplaying else {"state": "idle"}, night=night.level() if night else 0.0)
+                self._send(200, json.dumps(d), "application/json")
+            elif path.endswith("/allegra.json"):
+                self._send(200, json.dumps(feed.view() if feed else {"sat": None, "mute": None, "alarm": None, "music": None}), "application/json")
             elif "/art/" in path:
                 data, ctype = nowplaying.cover(path.rsplit("/", 1)[-1]) if nowplaying else (b"", "")
                 if data:
@@ -512,12 +722,41 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA):
                 self._send(200, json.dumps(lib.status()), "application/json")
             elif path.endswith("/credits") or self.headers.get("X-Ingress-Path") and path.rstrip("/") in ("", "/"):
                 self._send(200, credits_page(lib), "text/html; charset=utf-8")
+            elif path.endswith("/allegra"):
+                try:
+                    with open(allegra_page or ALLEGRA_PAGE, "rb") as f:
+                        self._send(200, f.read(), "text/html; charset=utf-8")
+                except OSError:
+                    self._send(404, "no Allegra page in the share folder yet", "text/plain")
+            elif path.endswith("/home"):
+                self._send(200, homepage, "text/html; charset=utf-8")
             elif path in ("/", "/index.html") or path.endswith("/saver"):
                 self._send(200, page, "text/html; charset=utf-8")
             else:
                 self._send(404, "not found", "text/plain")
+        def _event(self):
+            """POST /event {"name": "sorry", "sec": 8}: lets a Home Assistant automation trigger a moment of Allegra's.
+            Needs the app option event_key in the X-Hearth-Key header (no key set = the door is shut). Names are a fixed list."""
+            got = self.headers.get("X-Hearth-Key") or ""
+            if not event_key or not hmac.compare_digest(got.encode(), event_key.encode()):
+                self._send(403, "event key missing or wrong", "text/plain")
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if 0 < n <= 500 else None
+                name = body.get("name") if isinstance(body, dict) else None
+            except (ValueError, TypeError):
+                name = body = None
+            if not feed or name not in EventBus.SPEC:
+                self._send(400, "unknown event name; allowed: " + ", ".join(sorted(EventBus.SPEC)), "text/plain")
+                return
+            self._send(200, "ok" if feed.bus.emit(name, body.get("sec")) else "too soon (kept rare)", "text/plain")
+
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path.endswith("/event"):
+                self._event()
+                return
             # Only through Home Assistant's sidebar (ingress = signed-in admin), never from the home network port.
             if not path.endswith("/card") or not self.headers.get("X-Ingress-Path"):
                 self._send(403, "upload only from the Home Assistant sidebar page", "text/plain")
@@ -555,8 +794,32 @@ def main():
     print(f"Screensaver photos: key {'set' if key else 'NOT set'}, collection {coll or 'NOT set'}, "
           f"{len(lib.photos)} photos from last time", flush=True)
 
+    # Night photos: a second collection with its own list, sharing the Unsplash rate budget. Empty = day photos all night.
+    night_lib = None
+    raw_night = opts.get("collection_night") or ""
+    ncoll = parse_collection(raw_night)
+    if raw_night and not ncoll:
+        print("collection_night setting not understood: paste the collection's link from unsplash.com", flush=True)
+    if key and ncoll:
+        ndir = os.path.join(DATA, "night")
+        os.makedirs(ndir, exist_ok=True)
+        night_lib = Library(lib.client, ncoll, opts, data_dir=ndir, budget=lib.budget)
+        print(f"Night photos: collection {ncoll}, {len(night_lib.photos)} photos from last time", flush=True)
+
     players = opts.get("media_players") or []
     token = os.environ.get("SUPERVISOR_TOKEN", "")
+    night = NightLevel(HomeAssistant(token), opts.get("sun_entity") or "sun.sun") if token else None
+
+    def night_loop():
+        while True:
+            try:
+                night.poll()
+            except Exception as e:
+                print(f"night level error: {type(e).__name__}", flush=True)
+            time.sleep(60)
+
+    if night:
+        threading.Thread(target=night_loop, daemon=True).start()
     np = NowPlaying(HomeAssistant(token), players) if token and players and opts.get("now_playing", True) else None
     print(f"Now playing: {len(players) if np else 0} media players", flush=True)
 
@@ -571,6 +834,20 @@ def main():
     if np:
         threading.Thread(target=np_loop, daemon=True).start()
 
+    feed = AllegraFeed(HomeAssistant(token), {k: opts.get("allegra_" + k) for k in AllegraFeed.DEFAULTS}, night=night) if token else None
+
+    def feed_loop():
+        while True:
+            try:
+                if feed.wanted():
+                    feed.poll()
+            except Exception as e:
+                print(f"allegra feed error: {type(e).__name__}", flush=True)
+            time.sleep(1)
+
+    if feed:
+        threading.Thread(target=feed_loop, daemon=True).start()
+
     def loop():
         while True:
             try:
@@ -579,12 +856,19 @@ def main():
                     if lib.error:
                         print(f"refresh failed: {lib.error}", flush=True)
                 lib.ping_one()
+                if night_lib:
+                    if night_lib.due():
+                        night_lib.refresh_now()
+                        if night_lib.error:
+                            print(f"night refresh failed: {night_lib.error}", flush=True)
+                    night_lib.ping_one()
             except Exception as e:  # never die: log and go on
                 print(f"loop error: {type(e).__name__}", flush=True)
             time.sleep(10)
 
     threading.Thread(target=loop, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np)).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, lib_night=night_lib,
+                                          event_key=(opts.get("event_key") or "").strip())).serve_forever()
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """Screensaver photos app: collection parsing, filtering, budget, pings, key never leaks. Run: python tests/test_screensaver.py"""
-import json, os, re, sys, tempfile, threading, urllib.error, urllib.request
+import json, os, re, sys, tempfile, time, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, "screensaver")
 import screensaver as ss
@@ -156,6 +156,69 @@ assert TOKEN not in body and "abc123" not in body and json.loads(body)["title"] 
 with urllib.request.urlopen(base + "/" + json.loads(body)["art"]) as r:
     assert r.read() == WEBP and r.headers["Content-Type"] == "image/webp"
 assert "HearthNowPlaying" in get("/nowplaying.js")[1]
+class FakeHA:
+    def __init__(self): self.calls = []
+    def get(self, path, limit=0):
+        self.calls.append(path)
+        eid = path.rsplit("/", 1)[-1]
+        if eid == "boom.x": raise OSError("down")
+        return json.dumps({"state": {"assist_satellite.home_assistant_voice_0ad65f_assist_satellite": "listening"}.get(eid, "off")}).encode(), "application/json"
+    def post(self, path, data, limit=0):
+        assert path.startswith("/api/services/todo/get_items") and data["entity_id"] == "todo.alarms"
+        soon = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() + 90))
+        return json.dumps({"service_response": {"todo.alarms": {"items": [
+            {"summary": "Timer 1 minute", "due": soon, "status": "needs_action"}, {"summary": "no due"}, {"summary": "old", "due": "2001-01-01T00:00:00"}]}}}).encode(), ""
+fha = FakeHA()
+feed = ss.AllegraFeed(fha, {"mute": "switch.other", "alarm": "", "music": "bad"})
+assert feed.entities["mute"] == "switch.other" and feed.entities["alarm"].startswith("input_boolean") and feed.entities["music"].startswith("media_player")
+assert not feed.wanted() and feed.view()["sat"] is None and feed.wanted()
+_get = fha.get
+fha.get = lambda path, limit=0: (b'{"time_zone": "UTC"}', "") if path == "/api/config" else _get(path, limit)
+feed.poll(); v = feed.view()
+assert len(v["timers"]) == 1 and v["timers"][0]["label"] == "Timer 1 minute" and 60 < v["timers"][0]["due"] - time.time() < 120
+assert v["sat"] == "listening" and v["mute"] == "off" and "token" not in json.dumps(v).lower()
+feed.entities["alarm"] = "boom.x"; feed.poll(); assert feed.view()["alarm"] is None
+srv2 = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(lib, www="screensaver/www", feed=feed))
+threading.Thread(target=srv2.serve_forever, daemon=True).start()
+with urllib.request.urlopen(f"http://127.0.0.1:{srv2.server_port}/allegra.json") as r:
+    assert json.loads(r.read())["sat"] == "listening"
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{srv2.server_port}/allegra"); raise SystemExit("allegra page should be 404 without the file")
+except urllib.error.HTTPError as e:
+    assert e.code == 404
+ap = os.path.join(tempfile.mkdtemp(), "a.html"); open(ap, "w").write("<html>plant</html>")
+srv3 = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(lib, www="screensaver/www", allegra_page=ap))
+threading.Thread(target=srv3.serve_forever, daemon=True).start()
+with urllib.request.urlopen(f"http://127.0.0.1:{srv3.server_port}/allegra") as r:
+    assert r.read() == b"<html>plant</html>"
+class SunHA:
+    def __init__(self, elev=None, state="below_horizon", fail=False): self.elev, self.state, self.fail = elev, state, fail
+    def get(self, path, limit=0):
+        if path == "/api/config": return b'{"time_zone": "Europe/Stockholm"}', ""
+        if self.fail: raise OSError("down")
+        attrs = {} if self.elev is None else {"elevation": self.elev}
+        return json.dumps({"state": self.state, "attributes": attrs}).encode(), ""
+for elev, want in ((30, 0.0), (2, 0.0), (-2, 0.5), (-6, 1.0), (-20, 1.0)):
+    nl = ss.NightLevel(SunHA(elev)); nl.poll(); assert nl.level() == want and nl.source == "sun", (elev, nl.level())
+nl = ss.NightLevel(SunHA(None, "below_horizon")); nl.poll(); assert nl.level() == 1.0
+nl = ss.NightLevel(SunHA(None, "above_horizon")); nl.poll(); assert nl.level() == 0.0
+noon = 1766404800  # 2025-12-22 12:00 UTC = 13:00 Stockholm
+nl = ss.NightLevel(SunHA(fail=True), now=lambda: noon); nl.poll(); assert nl.level() == 0.0 and nl.source == "hours"
+nl = ss.NightLevel(SunHA(fail=True), now=lambda: noon + 10 * 3600); nl.poll(); assert nl.level() == 1.0   # 23:00 Stockholm
+class FakeLib:
+    def __init__(self, tag): self.photos = [tag]; self.tag = tag
+    def public(self): return {"photos": [self.tag], "settings": {}}
+nlv = ss.NightLevel(SunHA(-10)); nlv.poll()
+srv4 = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(FakeLib("day"), www="screensaver/www", night=nlv, lib_night=FakeLib("night")))
+threading.Thread(target=srv4.serve_forever, daemon=True).start()
+with urllib.request.urlopen(f"http://127.0.0.1:{srv4.server_port}/photos.json") as r:
+    d = json.loads(r.read()); assert d["photos"] == ["night"] and d["night"] == 1.0
+nlv2 = ss.NightLevel(SunHA(20)); nlv2.poll()
+srv5 = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(FakeLib("day"), www="screensaver/www", night=nlv2, lib_night=FakeLib("night")))
+threading.Thread(target=srv5.serve_forever, daemon=True).start()
+with urllib.request.urlopen(f"http://127.0.0.1:{srv5.server_port}/photos.json") as r:
+    d = json.loads(r.read()); assert d["photos"] == ["day"] and d["night"] == 0.0
+assert "data-pill" in get("/home")[1] and "hearthStop" in get("/home")[1]
 def post(path, data, headers=None):
     req = urllib.request.Request(base + path, data=data, method="POST", headers=headers or {})
     try:

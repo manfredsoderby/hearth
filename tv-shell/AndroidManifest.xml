@@ -15,6 +15,8 @@
     <queries>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="spotify" /></intent>
         <package android:name="com.spotify.tv.android" />
+        <!-- 0.0.8: the home screen lists launchable apps. -->
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent>
     </queries>
 
     <application

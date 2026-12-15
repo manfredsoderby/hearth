@@ -25,3 +25,13 @@ Port 8098 on the home network: `/` the screensaver page, `/photos.json` the publ
 - `media_players`: the media players to show (for example the Spotify one). `now_playing`: on/off.
 - Card art: upload it on the sidebar page (stays on the hub, in this app's data). The same card is used on the TV home screen and the screensaver.
 - The card follows Spotify's design guidelines: cover exactly as given with 8 px corners, play/pause and + only, LISTEN ON SPOTIFY opens the Spotify app on the TV.
+
+## Allegra moments (TV home page)
+
+The home page (`/home`) asks `allegra.json` once a second while the TV is on. Besides the four state words it carries `events`:
+one-off moments (confused, done, sorry, delight, forgetting, gust). The hub derives two itself: **done** (a spoken reply of 2.5 s or less)
+and **gust** (rare, only when she is calm in daytime, at most once per 3 hours). Anything else comes in through a small door:
+
+`POST /event` with header `X-Hearth-Key: <event_key>` and a body such as `{"name": "sorry", "sec": 8}`.
+Names: `confuse`, `sorry`, `delight`, `forget`, `gust`, `done`. Each has a length cap and a minimum gap, so rare ones stay rare.
+With no `event_key` set the door is shut. The key is an app option (password field) and is never served.

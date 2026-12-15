@@ -1,5 +1,5 @@
 name: Screensaver photos
-version: "0.2.0"
+version: "0.3.0"
 slug: screensaver
 description: "Photo screensaver for the Hearth TV app. Once a day it reads one photo collection from the Unsplash API (key stays on the hub) and serves the photo list and the screensaver page on the home network. Photos load straight from Unsplash, with the photographer's credit on screen. Also shows a now-playing card for the chosen media players."
 url: https://github.com/manfredsoderby/hearth
@@ -8,6 +8,9 @@ arch:
 init: false
 # Reads the chosen media players for the now-playing card. The token stays in this app; the TV never gets it.
 homeassistant_api: true
+# Reads the private Allegra page (M's art, not in this repo) from /share/hearth-tv/allegra.html.
+map:
+  - share:ro
 startup: application
 boot: auto
 # The sidebar page shows status and photo credits with working links.
@@ -31,6 +34,13 @@ options:
   fit: fill
   now_playing: true
   media_players: []
+  collection_night: ""
+  sun_entity: sun.sun
+  allegra_sat: ""
+  allegra_mute: ""
+  allegra_alarm: ""
+  allegra_music: ""
+  event_key: ""
 schema:
   access_key: password?
   collection: str?
@@ -42,3 +52,10 @@ schema:
   now_playing: bool
   media_players:
     - str?
+  allegra_sat: str?
+  allegra_mute: str?
+  allegra_alarm: str?
+  allegra_music: str?
+  event_key: password?
+  collection_night: str?
+  sun_entity: str?

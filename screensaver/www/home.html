@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth home</title>
+<style>
+  /* TV home screen, item 1 (skeleton). Static: no animation loop. Allegra is a placeholder until her page is wired in. */
+  html, body { margin: 0; height: 100%; background: #FBF8F1; color: #3a2214; overflow: hidden; cursor: none;
+               font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  #clock { position: fixed; right: 3vw; top: 3.2vh; text-align: right; }
+  #clock .t { font-size: 5.2vh; font-weight: 600; letter-spacing: .02em; }
+  #clock .d { font-size: 2.4vh; color: #8a7a62; margin-top: .4vh; }
+  #clock, #timers, #npbox, #wheel, #picker, #pills { z-index: 2; }
+  #allegra { z-index: 0; position: fixed; left: 0; top: 0; width: 100%; height: 88vh; border: 0; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+  #allegra.on { opacity: 1; }
+  #hub { position: fixed; left: 50%; top: 38%; width: 22vh; height: 22vh; margin: -11vh 0 0 -11vh; border-radius: 50%;
+         background: radial-gradient(circle at 40% 38%, #e0b864 0%, #8a5a1f 55%, #2a1a0a 100%); opacity: .9; }
+  #hub { transition: transform 1.2s ease, opacity 1.2s ease, box-shadow 1.2s ease; box-shadow: 0 0 0 rgba(224,184,100,0); }
+  /* placeholder disc, only until the plant is ready */
+  #hub.listening { transform: scale(1.15); opacity: 1; box-shadow: 0 0 6vh rgba(224,184,100,.35); }
+  #hub.thinking  { transform: scale(1.05); opacity: 1; box-shadow: 0 0 9vh rgba(224,184,100,.55); }
+  #hub.speaking  { transform: scale(1.25); opacity: 1; box-shadow: 0 0 12vh rgba(240,196,110,.7); }
+  #hub.music     { transform: scale(1.0);  opacity: .95; }
+  #hub.sleep     { transform: scale(.85);  opacity: .35; }
+  #timers { position: fixed; left: 0; right: 0; top: 3.2vh; display: flex; justify-content: center; gap: 1.6vw; }
+  .tm { font: 600 3vh system-ui, sans-serif; color: #3a2214; background: #efe4cc; border: .3vh solid #d9c7a0; border-radius: 99px; padding: .8vh 1.8vw; }
+  .tm small { font-weight: 400; font-size: 2vh; color: #8a7a62; margin-right: .8vw; }
+  /* big readout: a running timer counts down, an alarm shows its time of day. Left of the plant, clear of the clock, the card and the horn head. */
+  #big { position: fixed; left: 4vw; top: 34vh; width: 30vw; display: none; z-index: 2; }
+  #big.on { display: block; }
+  #big .n { font: 600 19vh/1 system-ui, "Segoe UI", Roboto, sans-serif; letter-spacing: .01em; font-variant-numeric: tabular-nums; color: #3a2214; white-space: nowrap; }
+  #big .l { font: 500 3.2vh system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8a7a62; margin-bottom: 1.6vh; }
+  #big.ring .n { color: #a8641a; transform-origin: 0 60%; animation: bigpulse 0.8s ease-in-out infinite; }   /* loud: 1.25 flashes a second, well under the 3 a second limit */
+  #big.ring .l { color: #a8641a; }
+  @keyframes bigpulse { 0%, 100% { transform: scale(1); color: #a8641a; opacity: 1; } 50% { transform: scale(1.14); color: #f0a22e; opacity: .55; } }
+  #pills { position: fixed; left: 0; right: 0; bottom: 4vh; display: flex; justify-content: center; gap: 2.2vw; }
+  .pill { font: 600 2.6vh system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #3a2214;
+          background: #efe4cc; border: .35vh solid #d9c7a0; border-radius: 99px; padding: 1.4vh 3.4vw; min-width: 9vw; text-align: center; }
+  .pill.f { background: #e0b864; color: #2a1a0a; border-color: #f0d28c; }
+  #npbox { position: fixed; left: 0; right: 2vw; bottom: 13vh; display: flex; justify-content: flex-end; pointer-events: none; }
+  #npbox .np { position: relative; }
+  #wheel { position: fixed; inset: 0; display: none; }
+  #wheel.on { display: block; }
+  .tile { position: absolute; width: 23vh; height: 13vh; margin: -6.5vh 0 0 -11.5vh; border-radius: 2.4vh; background: #efe4cc;
+          border: .35vh solid #d9c7a0; display: flex; align-items: center; justify-content: center; text-align: center;
+          font: 600 2.2vh system-ui, sans-serif; color: #3a2214; padding: 0 .8vh; box-sizing: border-box; overflow: hidden; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.hasimg { padding: 0; }
+  .tile.f { background: #e0b864; color: #2a1a0a; border-color: #f0d28c; }
+  .tile.add.f { color: #2a1a0a; }
+  .tile.add { font-size: 5vh; font-weight: 400; color: #8a7a62; }
+  .tile.rm::after { content: "removing"; position: absolute; bottom: .6vh; font-size: 1.5vh; }
+  #picker { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 40vw; max-height: 70vh; overflow: hidden;
+            background: #f6eedb; border: .35vh solid #d9c7a0; border-radius: 2vh; padding: 1.5vh; display: none; }
+  #picker.on { display: block; }
+  #picker div { font: 600 2.8vh system-ui, sans-serif; padding: 1.2vh 1.6vw; border-radius: 1vh; }
+  #picker div.f { background: #e0b864; color: #2a1a0a; }
+  /* night (hub says so from sunset): true black page, dim text, dim gold. The plant dims itself (shader). */
+  body { transition: background-color 4s ease, color 4s ease; }
+  body.night { background: #000; color: #cdbf9f; }
+  body.night #clock .d, body.night .tm small { color: #7a6c55; }
+  body.night .pill, body.night .tile, body.night .tm { background: #0b0805; border-color: #2a2116; color: #b8a98a; }
+  body.night .pill.f, body.night .tile.f { background: #6b5326; color: #f0e4c4; border-color: #8a6a2a; }
+  body.night .tile.add { color: #7a6c55; } body.night .tile.add.f { color: #f0e4c4; }
+  body.night #big .n { color: #8c7650; } body.night #big .l { color: #5a4c38; } body.night #big.ring .n { animation-name: bigpulse-n; } body.night #big.ring .l { color: #b08a48; }
+  @keyframes bigpulse-n { 0%, 100% { transform: scale(1); color: #8c7650; opacity: 1; } 50% { transform: scale(1.14); color: #d9a84e; opacity: .55; } }
+  body.night #picker { background: #0b0805; border-color: #2a2116; }
+  body.night #picker div.f { background: #6b5326; color: #f0e4c4; }
+</style>
+</head>
+<body>
+<div id="clock"><div class="t" id="ct"></div><div class="d" id="cd"></div></div>
+<iframe id="allegra" tabindex="-1" title="Allegra"></iframe>
+<div id="timers"></div>
+<div id="big"><div class="l"></div><div class="n"></div></div>
+<div id="hub"></div>
+<div id="npbox"></div>
+<div id="wheel"></div>
+<div id="picker"></div>
+<div id="pills"></div>
+<script src="nowplaying.js"></script>
+<script src="allegra-moments.js"></script>
+<script>
+(function () {
+  "use strict";
+  var PILLS = [
+    { id: "watch",  label: "Watch" },
+    { id: "listen", label: "Listen" },
+    { id: "play",   label: "Play" },
+    { id: "home",   label: "Home" }
+  ];
+  var focus = 1, stopped = false, np = null, clockT = null;
+  var bar = document.getElementById("pills"), els = [];
+
+  PILLS.forEach(function (p, i) {
+    var b = document.createElement("div");
+    b.className = "pill"; b.textContent = p.label; b.setAttribute("data-pill", p.id);
+    bar.appendChild(b); els.push(b);
+  });
+
+  function paint() { els.forEach(function (e, i) { e.classList.toggle("f", i === focus); }); }
+
+  // ---- App wheel (item 3) ----
+  // The shell (item 4) will provide window.HearthTV = { apps(): JSON [{pkg,label}], open(pkg) }. Without it (desk browser) a fake list is used.
+  // [package, label]. package null = placeholder tile (feature not built yet): OK does nothing.
+  // Package names are best guesses; the shell falls back to matching the label among installed apps.
+  var DEFAULTS = {
+    watch:  [["se.svt.svti.android.svtplay", "SVT Play"], ["com.netflix.ninja", "Netflix"], ["com.google.android.youtube.tv", "YouTube"],
+             ["com.disney.disneyplus", "Disney+"], ["com.wbd.stream", "HBO Max"]],
+    listen: [[null, "Allegra narrator"], [null, "Radio"], ["com.spotify.tv.android", "Spotify"]],
+    play:   [[null, "Games made"]],
+    home:   [[null, "Home controls"], [null, "Home stats"], [null, "Modes"]]
+  };
+  var FAKE = [["com.netflix.ninja", "Netflix"], ["com.google.android.youtube.tv", "YouTube"], ["com.spotify.tv.android", "Spotify"],
+              ["com.disney.disneyplus", "Disney+"], ["com.amazon.amazonvideo.livingroom", "Prime Video"], ["org.example.games", "Games"]];
+  var HOLD_MS = 600;
+  var wheel = document.getElementById("wheel"), picker = document.getElementById("picker");
+  var okInWheel = false, mode = "bar", cur = null, wi = 0, pickItems = [], pi = 0, downAt = 0, holdT = null, held = false;
+
+  function load(id) {
+    try { var v = JSON.parse(localStorage.getItem("hearth-wheel-" + id)); if (v && v.length != null) return v; } catch (e) {}
+    return DEFAULTS[id].slice();
+  }
+  function save(id, list) { try { localStorage.setItem("hearth-wheel-" + id, JSON.stringify(list)); } catch (e) {} }
+  function installed() {
+    try { if (window.HearthTV && HearthTV.apps) return JSON.parse(HearthTV.apps()).map(function (a) { return [a.pkg, a.label]; }); } catch (e) {}
+    return FAKE;
+  }
+  var icons = {};
+  function icon(pkg) {   // banner from the shell, cached here; "" = no icon (name tile)
+    if (icons[pkg] != null) return icons[pkg];
+    var v = "";
+    try { if (window.HearthTV && HearthTV.icon) v = HearthTV.icon(pkg) || ""; } catch (e) {}
+    return (icons[pkg] = v);
+  }
+  function launch(pkg, label) {
+    if (!pkg) return;   // placeholder tile
+    try { if (window.HearthTV && HearthTV.open) { HearthTV.open(pkg, label || ""); return; } } catch (e) {}
+    console.log("open " + pkg);
+  }
+
+  // Ring slots: first at 3 o'clock, second at 9, then pairs above and below, alternating right/left.
+  var ANG = [0, 180, -32, 212, 32, 148, -62, 242, 62, 118];   // degrees, screen coordinates, 0 = 3 o'clock, negative = up
+  function layout(n) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var a = ANG[i] * Math.PI / 180;
+      out.push({ x: 50 + 27 * Math.cos(a), y: 38 + 27 * Math.sin(a) });
+    }
+    return out;
+  }
+  function openWheel(id) {
+    cur = { id: id, list: load(id) };
+    mode = "wheel"; wi = 0; cur.start = true;
+    document.getElementById("npbox").style.opacity = 0;
+    drawWheel();
+  }
+  function drawWheel() {
+    var items = cur.list.map(function (a) { return { label: a[1], pkg: a[0] }; });
+    if (items.length < ANG.length) items.push({ label: "+", add: true });
+    var pos = layout(items.length);
+    // Navigation order = clockwise by angle, so Left/Right walks round the ring.
+    var order = items.map(function (_, i) { return i; }).sort(function (p, q) {
+      return Math.atan2(pos[p].y - 38, pos[p].x - 50) - Math.atan2(pos[q].y - 38, pos[q].x - 50);
+    });
+    cur.order = order; cur.items = items;
+    if (cur.start) { wi = order.indexOf(0); cur.start = false; }   // first focus: the first app
+    if (wi >= order.length) wi = order.length - 1;
+    wheel.innerHTML = "";
+    items.forEach(function (it, i) {
+      var t = document.createElement("div");
+      t.className = "tile" + (it.add ? " add" : "") + (order[wi] === i ? " f" : "");
+      var ic = !it.add && it.pkg ? icon(it.pkg) : "";
+      if (ic) { var im = document.createElement("img"); im.src = ic; im.alt = it.label; t.appendChild(im); t.classList.add("hasimg"); }
+      else t.textContent = it.label;
+      t.style.left = pos[i].x + "vw"; t.style.top = pos[i].y + "vh";
+      wheel.appendChild(t);
+    });
+    wheel.classList.add("on");
+  }
+  function closeWheel() {
+    mode = "bar"; wheel.classList.remove("on"); wheel.innerHTML = ""; picker.classList.remove("on");
+    document.getElementById("npbox").style.opacity = 1;
+  }
+  function openPicker() {
+    var have = {}; cur.list.forEach(function (a) { have[a[0]] = 1; });
+    pickItems = installed().filter(function (a) { return !have[a[0]]; }); pi = 0; mode = "pick"; drawPicker();
+  }
+  function drawPicker() {
+    picker.innerHTML = "";
+    if (!pickItems.length) picker.textContent = "No more apps to add";
+    pickItems.forEach(function (a, i) {
+      var d = document.createElement("div"); d.textContent = a[1]; if (i === pi) d.className = "f"; picker.appendChild(d);
+    });
+    picker.classList.add("on");
+  }
+  function wheelKey(k) {
+    var n = cur.order.length;
+    if (k === "ArrowRight" || k === "ArrowDown") { wi = (wi + 1) % n; drawWheel(); }
+    else if (k === "ArrowLeft" || k === "ArrowUp") { wi = (wi + n - 1) % n; drawWheel(); }
+    else if (k === "Escape" || k === "Backspace" || k === "GoBack") closeWheel();
+  }
+  function wheelPress() {   // OK down on a tile: start the hold timer for removing
+    var it = cur.items[cur.order[wi]]; held = false;
+    if (it.add) return;
+    holdT = setTimeout(function () {
+      held = true;
+      cur.list.splice(cur.order[wi], 1); save(cur.id, cur.list); drawWheel();
+    }, HOLD_MS);
+  }
+  function wheelRelease() {
+    clearTimeout(holdT);
+    if (held) return;
+    var it = cur.items[cur.order[wi]];
+    if (it.add) openPicker(); else launch(it.pkg, it.label);
+  }
+  function pickKey(k) {
+    if (k === "ArrowDown" || k === "ArrowRight") { pi = Math.min(pickItems.length - 1, pi + 1); drawPicker(); }
+    else if (k === "ArrowUp" || k === "ArrowLeft") { pi = Math.max(0, pi - 1); drawPicker(); }
+    else if (k === "Enter" || k === " ") {
+      if (pickItems[pi]) { cur.list.push(pickItems[pi]); save(cur.id, cur.list); }
+      picker.classList.remove("on"); mode = "wheel"; drawWheel();
+    } else if (k === "Escape" || k === "Backspace" || k === "GoBack") { picker.classList.remove("on"); mode = "wheel"; }
+  }
+
+  // Back key (the shell asks the page first): close the picker, then the wheel; otherwise the app closes.
+  window.hearthBack = function () {
+    if (mode === "pick") { picker.classList.remove("on"); mode = "wheel"; return true; }
+    if (mode === "wheel") { closeWheel(); return true; }
+    return false;
+  };
+  var isOK = function (e) { return e.key === "Enter" || e.key === " " || e.keyCode === 23; };
+  window.addEventListener("keydown", function (e) {
+    if (stopped) return;
+    var k = e.key;
+    if (mode === "bar") {
+      if (k === "ArrowLeft")  { focus = (focus + els.length - 1) % els.length; paint(); e.preventDefault(); }
+      else if (k === "ArrowRight") { focus = (focus + 1) % els.length; paint(); e.preventDefault(); }
+      else if (isOK(e)) { openWheel(PILLS[focus].id); e.preventDefault(); }
+    } else if (mode === "wheel") {
+      if (isOK(e)) { if (!e.repeat) { okInWheel = true; wheelPress(); } } else wheelKey(k);
+      e.preventDefault();
+    } else if (mode === "pick") {
+      pickKey(isOK(e) ? "Enter" : k); e.preventDefault();
+    }
+  });
+  window.addEventListener("keyup", function (e) {
+    // only a press that started inside the wheel counts: the OK that opened the wheel must not launch the first tile
+    if (!stopped && mode === "wheel" && isOK(e) && okInWheel) { okInWheel = false; wheelRelease(); } else if (isOK(e)) okInWheel = false;
+  });
+
+
+  // ---- Allegra state feed (item 5) ----
+  // The hub app serves allegra.json (four plain state words; the Home Assistant token stays on the hub).
+  // Same mapping as the Allegra page: listening, thinking, speaking (held 0.9 s after a reply), music, sleep, idle.
+  var hubEl = document.getElementById("hub"), feedT = null, lowPwr = false, state = "idle", lastSat = null, holdUntil = 0, lastOk = 0;
+  var S = { sat: null, mute: null, alarm: null, music: null };
+  // Resting look: follows the clock like her own page (morning bud, midday sun lean, afternoon classic, evening twelve petals);
+  // once the hub says it is night (the sun-based level that also darkens the page) she rests in the quiet pose until morning.
+  // Voice, alarm, timer, music and mute all take precedence over it (see decide).
+  function restLook() {
+    if (nightLv >= 0.5) return "quiet";
+    var h = new Date().getHours();
+    return (h >= 5 && h < 11) ? "budding" : (h >= 11 && h < 16) ? "sunlean" : (h >= 16 && h < 18) ? "idle" : "signature";
+  }
+  // The state choice lives in allegra-moments.js (same order as the plant page; also the one-off moments from the hub: confused, done, sorry, delight, forgetting, pinwheel).
+  var moments = HearthMoments.create({ recheck: function (ms) { setTimeout(decide, ms); } });
+  function decide() {
+    var now = Date.now();
+    var st = moments.decide({ S: S, rest: restLook(), prev: state, hold: holdUntil, timer: !!(big && big.kind === "timer" && big.left > 0) });
+    if (st !== state) {
+      state = st; hubEl.className = (st === "idle" || st === "quiet" || st === "budding" || st === "sunlean" || st === "signature") ? "" : st; pushAllegra();
+      try { window.dispatchEvent(new CustomEvent("allegra-state", { detail: st })); } catch (e) {}
+    }
+  }
+  // Sunflower Allegra: the private page (served by the hub from its share folder) runs in a frame behind the UI.
+  // Until it is ready (or if the file is missing) the placeholder disc stays. State and heat hooks are forwarded to it.
+  var nightLv = 0, frame = document.getElementById("allegra"), plantOn = false, plantT = null;
+  function plant() { try { var w = frame.contentWindow; return w && w.allegra && w.allegraSafe ? w : null; } catch (e) { return null; } }
+  var layoutNow = null;
+  function setLayout(m) { if (m !== layoutNow) { layoutNow = m; var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
+  function pushAllegra() { var w = plant(); if (w) { try { w.allegra.set(state); w.allegra.setNight(nightLv); if (w.allegra.layout) w.allegra.layout(layoutNow); } catch (e) {} } }
+  function watchPlant() {
+    if (stopped) return;
+    var w = plant();
+    if (w && !plantOn) { plantOn = true; frame.classList.add("on"); hubEl.style.display = "none"; pushAllegra(); if (lowPwr) try { w.hearthLowPower(true); } catch (e) {} }
+    if (!plantOn) plantT = setTimeout(watchPlant, 500);
+  }
+  frame.src = "allegra?tv&clean";
+  watchPlant();
+  function pollFeed() {
+    if (stopped) return;
+    var x = new XMLHttpRequest();
+    x.open("GET", "allegra.json", true); x.timeout = 4000;
+    x.onload = function () {
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (d) {
+        lastOk = Date.now();
+        if (lastSat === "responding" && d.sat !== "responding" && d.alarm !== "on") holdUntil = Date.now() + 900;   // keep speaking briefly (interrupt)
+        timers = Array.isArray(d.timers) ? d.timers.filter(function (t) { return t && typeof t.due === "number"; }) : []; drawTimers();
+        var nl = Math.max(0, Math.min(1, +d.night || 0));
+        if (Math.abs(nl - nightLv) >= 0.01) { nightLv = nl; document.body.classList.toggle("night", nl >= 0.5); var pw = plant(); if (pw) try { pw.allegra.setNight(nl); } catch (e) {} }
+        moments.ingest(d.events);
+        lastSat = d.sat; S = { sat: d.sat, mute: d.mute, alarm: d.alarm, music: d.music };
+        decide();
+      }
+      next();
+    };
+    x.onerror = x.ontimeout = function () {
+      if (Date.now() - lastOk > 10000 && state !== "idle") {   // fail-safe: no feed for 10 s -> calm idle
+        S = { sat: null, mute: null, alarm: null, music: null }; lastSat = null; holdUntil = 0; state = "idle"; hubEl.className = "";
+      }
+      next();
+    };
+    x.send();
+  }
+  function next() { clearTimeout(feedT); clearTimeout(timersT); if (!stopped) feedT = setTimeout(pollFeed, lowPwr ? 5000 : 1000); }
+
+  // Timers and alarms (todo.alarms via the hub): a chip per pending item, centred at the top. Minutes left under 1 h, else the clock time.
+  var timers = [], timersT = null, big = null, bigEl = document.getElementById("big");
+  // The soonest running timer (label starts with "Timer") gets the big countdown; an alarm gets the big time of day when it is within an hour
+  // or ringing. Everything else stays a chip. When a timer reaches zero, decide() hands the plant to the alarm pose.
+  function drawTimers() {
+    clearTimeout(timersT);
+    var box = document.getElementById("timers"), nowS = Date.now() / 1000, html = [], pick = null;
+    timers.forEach(function (t) {
+      var left = Math.round(t.due - nowS), isTimer = /^\s*timer/i.test(t.label || "");
+      if (isTimer ? left > -180 : left < 3600) { if (!pick || t.due < pick.t.due) pick = { t: t, left: left, kind: isTimer ? "timer" : "alarm" }; }
+    });
+    timers.forEach(function (t) {
+      if (pick && t === pick.t) return;
+      var left = Math.round(t.due - nowS), txt;
+      if (left <= 0) txt = "now";
+      else if (left < 3600) txt = Math.floor(left / 60) + ":" + two(left % 60);
+      else { var d = new Date(t.due * 1000); txt = two(d.getHours()) + ":" + two(d.getMinutes()); }
+      html.push('<div class="tm"><small>' + String(t.label || "").replace(/[<>&]/g, "") + '</small>' + txt + '</div>');
+    });
+    box.innerHTML = html.join("");
+    big = pick;
+    if (pick) {
+      var txt2;
+      if (pick.kind === "timer") { var l = Math.max(0, pick.left), h = Math.floor(l / 3600); txt2 = (h ? h + ":" + two(Math.floor(l % 3600 / 60)) : Math.floor(l / 60)) + ":" + two(l % 60); }
+      else { var dd = new Date(pick.t.due * 1000); txt2 = two(dd.getHours()) + ":" + two(dd.getMinutes()); }
+      bigEl.firstChild.textContent = String(pick.t.label || "").replace(/[<>&]/g, "");
+      bigEl.lastChild.textContent = txt2;
+      bigEl.className = "on" + (pick.left <= 0 || S.alarm === "on" ? " ring" : "");
+    } else bigEl.className = "";
+    setLayout(pick ? "parting" : null);   // the readout fills the left half: the plant slides right (her own physics, no drawn wash)
+    decide();
+    if (timers.length && !stopped) timersT = setTimeout(drawTimers, lowPwr ? 5000 : 1000);
+  }
+  function two(n) { return n < 10 ? "0" + n : "" + n; }
+  function clock() {
+    var d = new Date();
+    document.getElementById("ct").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
+    document.getElementById("cd").textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    clockT = setTimeout(clock, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);   // once a minute, on the minute
+  }
+
+  // Fail-safe hooks the TV shell calls (same names as the Allegra and screensaver pages).
+  window.hearthLowPower = function (on) { lowPwr = !!on; var w = plant(); if (w && w.hearthLowPower) try { w.hearthLowPower(!!on); } catch (e) {} };   // MODERATE heat: poll every 5 s instead of 1 s
+  window.hearthStop = function () { stopped = true; clearTimeout(plantT); var w = plant(); if (w && w.hearthStop) try { w.hearthStop(); } catch (e) {} frame.removeAttribute("src"); clearTimeout(clockT); clearTimeout(feedT); if (np) np.stop(); };
+
+  try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.34) }); } catch (e) { console.log("card failed " + e); }
+  paint(); clock(); pollFeed();
+  if (/^#wheel-/.test(location.hash)) openWheel(location.hash.slice(7));   // desk-browser check only
+})();
+</script>
+</body>
+</html>

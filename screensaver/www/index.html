@@ -10,11 +10,13 @@
   .photo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0;
            transition: opacity var(--fade, 3s) ease-in-out; }
   body.fit .photo { object-fit: contain; }
-  .photo.on { opacity: 1; }
+  .photo.on { opacity: var(--op, 1); }
+  body.night { --op: .55; }   /* night: photos at about half brightness (a proper brightness filter comes later) */
   #credit { position: fixed; left: 2.2vw; bottom: 2.4vh; font: 400 15px/1.3 system-ui, sans-serif;
             color: rgba(255,255,255,.62); text-shadow: 0 0 3px rgba(0,0,0,.8); opacity: 0;
             transition: opacity var(--fade, 3s) ease-in-out; white-space: nowrap; }
-  #credit.on { opacity: 1; }
+  #credit.on { opacity: .8; }
+  body.night #credit.on { opacity: .5; }
   #credit a { color: inherit; text-decoration: none; }
   #npbox { position: fixed; left: 0; right: 0; bottom: 9vh; display: flex; justify-content: center; pointer-events: none; }
   #npbox .np { position: relative; }
@@ -30,11 +32,11 @@
 (function () {
   "use strict";
   var UTM = "utm_source=hearth&utm_medium=referral";
-  var RETRY_MS = 10 * 60 * 1000, RELOAD_LIST_MS = 60 * 60 * 1000;
+  var RETRY_MS = 10 * 60 * 1000, RELOAD_LIST_MS = 10 * 60 * 1000;   // the hub swaps the day and night sets; a short local json
   var imgs = [document.getElementById("a"), document.getElementById("b")];
   var credit = document.getElementById("credit");
   var photos = [], order = [], pos = 0, front = 0, settings = { seconds: 60, fade: 3, fit: "fill" };
-  var timer = null, listTimer = null, stopped = false, frozen = false, failsInRow = 0;
+  var nightMode = false, listSig = "", timer = null, listTimer = null, stopped = false, frozen = false, failsInRow = 0;
 
   function log(s) { try { console.log("SAVER " + s); } catch (e) {} }
 
@@ -125,7 +127,9 @@
       document.documentElement.style.setProperty("--fade", settings.fade + "s");
       document.body.classList.toggle("fit", settings.fit === "fit");
       var first = !photos.length;
-      if (fresh.length) { photos = fresh; order = shuffle(photos.length); pos = 0; }
+      var isNight = (+d.night || 0) >= 0.5, sig = isNight + ":" + fresh.map(function (p) { return p.id; }).join(",");
+      document.body.classList.toggle("night", isNight); nightMode = isNight;
+      if (fresh.length && sig !== listSig) { listSig = sig; photos = fresh; order = shuffle(photos.length); pos = 0; }   // only when the set really changed
       log("list " + fresh.length + " photos");
       clearTimeout(listTimer); listTimer = setTimeout(loadList, RELOAD_LIST_MS);
       if (first) next();
