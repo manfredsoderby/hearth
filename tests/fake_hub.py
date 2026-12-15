@@ -9,13 +9,17 @@ class Lib:
     def public(self): return {"photos": [], "settings": {}}
     def status(self): return {}
 class Feed:
-    def __init__(self): self.bus = ss.EventBus()
+    def __init__(self): self.bus = ss.EventBus(); self.t0 = None
     def view(self):
-        return {"sat": "idle", "mute": "off", "alarm": "off", "music": "idle", "timers": [], "night": 0.0, "at": time.time(), "events": [],
-                "reply": {"seq": 1, "text": "Mozart wrote The Magic Flute in 1791.", "ago": 1}}
+        if self.t0 is None: self.t0 = time.time()
+        # a "Timer quick" that runs out 5 s after the page first asked, and is kept 60 s like the real hub does
+        late = time.time() - self.t0 > 7
+        v = {"sat": "idle", "mute": "off", "alarm": "off", "music": "idle", "timers": ([{"label": "Timer quick", "due": self.t0 + 5}] if __import__("os").environ.get("FAKE_TIMER", "1") == "1" else []), "night": float(__import__("os").environ.get("FAKE_NIGHT", "0")), "at": time.time(), "events": []}
+        if late: v["reply"] = {"seq": 1, "text": "Mozart wrote The Magic Flute in 1791.", "ago": 1}
+        return v
     def set_reply(self, t): return True
 class Stats:
     def view(self): return {"rows": [{"kind": "Temperature", "name": "Living room", "value": 21.5, "unit": "\u00b0C", "at": time.time() - 600},
                                       {"kind": "CO2", "name": "Living room", "value": 812.0, "unit": "ppm", "at": time.time() - 300}], "at": time.time()}
-srv = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ss.make_handler(Lib(), www="screensaver/www", feed=Feed(), stats=Stats()))
+srv = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ss.make_handler(Lib(), www="screensaver/www", feed=Feed(), stats=Stats(), allegra_page=(sys.argv[2] if len(sys.argv) > 2 else None)))
 srv.serve_forever()

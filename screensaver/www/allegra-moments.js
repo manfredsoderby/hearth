@@ -28,7 +28,7 @@
       if (max !== null) seen = max;
     }
 
-    // ctx: S {sat, mute, alarm, music}, rest (resting look), prev (state now shown), hold (ms timestamp: keep speaking), timer (a timer is running)
+    // ctx: S {sat, mute, alarm, music}, rest (resting look), prev (state now shown), hold (ms timestamp: keep speaking), timer (a timer is running), ring (a timer has just run out)
     function decide(ctx) {
       var now = clock(), S = ctx.S, prev = ctx.prev, st = ctx.rest;
       var sat = S.sat, known = !(sat == null || sat === "unavailable" || sat === "unknown");
@@ -43,7 +43,7 @@
       else if (sat === "responding" && S.alarm !== "on") st = "speaking";
       else if (now < (ctx.hold || 0)) st = "speaking";
       else if (now < until.done) { st = until.done - now > 650 ? "done" : ctx.rest; if (st === ctx.rest) recheck(until.done - now + 20); }
-      else if (S.alarm === "on") st = "alarm";   // a ringing alarm outranks every one-off moment (the plant page ranks it lower; ringing matters more)
+      else if (S.alarm === "on" || ctx.ring) st = "alarm";   // a ringing alarm outranks every one-off moment (the plant page ranks it lower; ringing matters more)
       else if (now < until.confused) st = "confused";
       else if (now < until.sorry) st = "sorry";
       else if (now < until.delight) st = "delight";

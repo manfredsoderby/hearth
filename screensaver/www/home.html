@@ -22,8 +22,8 @@
   #cog.f { background: #e0b864; border-color: #f0d28c; box-shadow: 0 0 0 .6vh #7a5516, 0 0 3vh rgba(224,184,100,.7); }
   #cog.f svg { stroke: #2a1a0a; }
   body.wheelopen #cog { opacity: .3; }
-  #wtitle { position: fixed; left: 0; right: 0; top: 1.4vh; text-align: center; z-index: 2; display: none; font: 500 2vh Xmind, system-ui, sans-serif; letter-spacing: .5em; text-transform: uppercase; color: #8a7a62; }
-  #hint { position: fixed; left: 0; right: 0; bottom: 1.6vh; text-align: center; z-index: 2; display: none; font: 400 2vh Xmind, system-ui, sans-serif; color: #8a7a62; }
+  #wtitle { position: fixed; left: 0; right: 0; top: 5vh; text-align: center; z-index: 2; display: none; font: 500 2vh Xmind, system-ui, sans-serif; letter-spacing: .5em; text-transform: uppercase; color: #8a7a62; }
+  #hint { position: fixed; left: 0; right: 0; bottom: 11.5vh; text-align: center; z-index: 2; display: none; font: 400 2vh Xmind, system-ui, sans-serif; color: #8a7a62; }
   body.wheelopen #wtitle, body.wheelopen #hint { display: block; }
   body.wheelopen #timers, body.wheelopen #clock { opacity: .3; }
   #info { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 46vw; display: none; z-index: 5; background: #f6eedb;
@@ -37,6 +37,9 @@
   #clock, #timers, #npbox, #wheel, #picker, #pills { z-index: 2; }
   #allegra { z-index: 0; position: fixed; left: 0; top: 0; width: 100%; height: 88vh; border: 0; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
   #allegra.on { opacity: 1; }
+  #allegra.still { opacity: 0; transition: none; }
+  #face { position: fixed; z-index: 1; display: none; pointer-events: none; }   /* a still of her, in the hole of an open wheel */
+  #face.on { display: block; }
   #hub { position: fixed; left: 50%; top: 38%; width: 22vh; height: 22vh; margin: -11vh 0 0 -11vh; border-radius: 50%;
          background: radial-gradient(circle at 40% 38%, #e0b864 0%, #8a5a1f 55%, #2a1a0a 100%); opacity: .9; }
   #hub { transition: transform 1.2s ease, opacity 1.2s ease, box-shadow 1.2s ease; box-shadow: 0 0 0 rgba(224,184,100,0); }
@@ -74,7 +77,7 @@
   .tile.f { background: #e0b864; color: #2a1a0a; border-color: #f0d28c; z-index: 3; transform: scale(1.12);
             box-shadow: 0 0 0 .7vh #f0d28c, 0 0 0 1.1vh #7a5516, 0 0 4vh rgba(224,184,100,.8); }   /* ring outside the banner, so a picture cannot hide the focus */
   #veil { position: fixed; inset: 0; z-index: 1; display: none; pointer-events: none;
-          background: radial-gradient(ellipse at 50% 38%, rgba(251,248,241,0) 14vh, rgba(251,248,241,.55) 42vh, rgba(251,248,241,.85) 95vh); }
+          background: radial-gradient(ellipse at 50% 40%, rgba(251,248,241,0) 14vh, rgba(251,248,241,.55) 42vh, rgba(251,248,241,.85) 95vh); }
   #veil.on { display: block; }
   #pills { transition: opacity .3s ease; } body.wheelopen #pills { opacity: .3; }
   #confirm { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 36vw; display: none; z-index: 4;
@@ -85,10 +88,11 @@
   #confirm .rw { font: 500 2.8vh Xmind, system-ui, sans-serif; padding: 1.2vh 2.6vw; border-radius: 99px; background: #efe4cc; border: .35vh solid #d9c7a0; }
   #confirm .rw.f { background: #e0b864; color: #2a1a0a; border-color: #f0d28c; box-shadow: 0 0 0 .6vh #7a5516; }
   /* what she says: black on white (the page) by day, white on black at night; it fades in letter by letter */
-  #words { position: fixed; left: 28vw; width: 44vw; top: 69vh; z-index: 2; text-align: center; color: #000; pointer-events: none;
-           font: 300 3.6vh/1.45 Xmind, system-ui, sans-serif; transition: opacity 1.5s ease; }
+  #words { position: fixed; left: 71vw; width: 26vw; top: 50vh; transform: translateY(-50%); z-index: 2; text-align: left; color: #000; pointer-events: none;
+           font: 300 3.4vh/1.45 Xmind, system-ui, sans-serif; transition: opacity 1.5s ease; }
   #words.out { opacity: 0; }
   body.wheelopen #words { display: none; }
+  body.parting #words { left: 4vw; width: 38vw; top: 64vh; transform: none; font-size: 3vh; }   /* big readout on the left, plant slid right: words go under the readout */
   #words span { opacity: 0; transition: opacity .5s ease; white-space: nowrap; }
   #words span.on { opacity: 1; }
   body.night #words { color: #fff; }
@@ -109,7 +113,7 @@
   body.night .pill, body.night .tile, body.night .tm { background: #0b0805; border-color: #2a2116; color: #b8a98a; }
   body.night .pill.f, body.night .tile.f { background: #6b5326; color: #f0e4c4; border-color: #8a6a2a; }
   body.night .tile.f { box-shadow: 0 0 0 .7vh #8a6a2a, 0 0 0 1.1vh #000, 0 0 4vh rgba(240,196,110,.5); }
-  body.night #veil { background: radial-gradient(ellipse at 50% 38%, rgba(0,0,0,0) 14vh, rgba(0,0,0,.6) 42vh, rgba(0,0,0,.88) 95vh); }
+  body.night #veil { background: radial-gradient(ellipse at 50% 40%, rgba(0,0,0,0) 14vh, rgba(0,0,0,.6) 42vh, rgba(0,0,0,.88) 95vh); }
   body.night #confirm { background: #0b0805; border-color: #2a2116; }
   body.night #confirm .rw { background: #0b0805; border-color: #2a2116; color: #b8a98a; }
   body.night #confirm .rw.f { background: #6b5326; color: #f0e4c4; border-color: #8a6a2a; }
@@ -133,6 +137,7 @@
 <div id="npbox"></div>
 <div id="words"></div>
 <div id="veil"></div>
+<img id="face" alt="">
 <div id="wheel"></div>
 <div id="picker"></div>
 <div id="confirm"></div>
@@ -208,7 +213,24 @@
     for (i = 0; i < t; i++) A.push(180 + 180 * (i + 1) / (t + 1));
     return A;
   }
-  var MAXN = 10, spinRun = 0, confSel = 1, confIdx = -1;
+  var MAXN = 8, spinRun = 0, confSel = 1, confIdx = -1;
+  // The middle of an open wheel shows a still of the sunflower (her own canvas, taken as the wheel opens: night dims it with the rest, nothing moves).
+  // The live page goes behind it; if the still cannot be taken the live plant simply stays where it was.
+  var faceEl = document.getElementById("face");
+  function snapFace() {
+    try {
+      var w = plant(); if (!w || !plantOn) return;
+      var c = w.document.getElementById("c"), r = c.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+      var url = c.toDataURL("image/jpeg", 0.88); if (!url || url.length < 2000) return;
+      faceEl.src = url;
+      faceEl.style.left = r.left + "px"; faceEl.style.top = r.top + "px"; faceEl.style.width = r.width + "px"; faceEl.style.height = r.height + "px";
+      var cx = W / 2 - r.left, cy = 0.40 * H - r.top;
+      var m = "radial-gradient(ellipse " + (0.30 * H) + "px " + (0.25 * H) + "px at " + cx + "px " + cy + "px,#000 55%,transparent 100%)";
+      faceEl.style.webkitMaskImage = m; faceEl.style.maskImage = m;
+      faceEl.className = "on"; frame.classList.add("still");
+    } catch (e) {}
+  }
+  function dropFace() { faceEl.className = ""; faceEl.removeAttribute("src"); frame.classList.remove("still"); }
   function openWheel(id) {
     cur = { id: id, list: load(id), off: 0, at: "right" };
     mode = "wheel";
@@ -216,6 +238,7 @@
     document.body.classList.add("wheelopen");
     document.getElementById("wtitle").textContent = id;
     document.getElementById("veil").classList.add("on");
+    snapFace();
     drawWheel();
   }
   function slotOf(k) { return ((k + cur.off) % cur.n + cur.n) % cur.n; }
@@ -225,9 +248,11 @@
     return 0;
   }
   function place() {
+    // Ring size from the real screen, so 16:9 and 4:3 both stay on screen (a tile is 23vh wide): horizontal radius leaves a margin for TV overscan.
+    var W = window.innerWidth, H = window.innerHeight, rx = Math.max(0.2 * H, 0.47 * W - 0.20 * H), ry = 0.24 * H;
     cur.tiles.forEach(function (t, k) {
       var a = cur.ang[k] * Math.PI / 180;
-      t.style.left = (50 + 27 * Math.cos(a)) + "vw"; t.style.top = (38 + 27 * Math.sin(a)) + "vh";
+      t.style.left = (W / 2 + rx * Math.cos(a)) + "px"; t.style.top = (H * 0.40 + ry * Math.sin(a)) + "px";
     });
   }
   function paintWheel() { var fk = focusK(); cur.tiles.forEach(function (t, k) { t.classList.toggle("f", k === fk); }); }
@@ -265,6 +290,7 @@
     mode = "bar"; wheel.classList.remove("on"); wheel.innerHTML = ""; picker.classList.remove("on"); confirmEl.classList.remove("on");
     document.getElementById("npbox").style.opacity = 1;
     document.body.classList.remove("wheelopen"); document.getElementById("veil").classList.remove("on");
+    dropFace();
   }
   function openPicker() {
     var have = {}; cur.list.forEach(function (a) { have[a[0]] = 1; });
@@ -415,7 +441,7 @@
     if (!stopped && mode === "wheel" && isOK(e) && okInWheel) { okInWheel = false; wheelRelease(); } else if (isOK(e)) okInWheel = false;
   });
 
-  // ---- Her words under her (the hub sends what she just said; black on white by day, white on black at night) ----
+  // ---- Her words beside her (the hub sends what she just said; black on white by day, white on black at night) ----
   var wordsEl = document.getElementById("words"), replySeq = 0, wordsT = null;
   function clearWords() { clearTimeout(wordsT); wordsEl.className = ""; wordsEl.innerHTML = ""; }
   function showReply(r) {
@@ -427,7 +453,7 @@
       wordsEl.appendChild(sp); if (i < all.length - 1) wordsEl.appendChild(document.createTextNode(" "));
     });
     setTimeout(function () { Array.prototype.forEach.call(wordsEl.querySelectorAll("span"), function (sp) { sp.classList.add("on"); }); }, 50);
-    var hold = Math.max(3000, (5 + r.text.length * 0.07) * 1000 - (r.ago || 0) * 1000);
+    var hold = Math.max(2500, (1.2 + r.text.length * 0.07) * 1000 - (r.ago || 0) * 1000);
     wordsT = setTimeout(function () { wordsEl.className = "out"; wordsT = setTimeout(clearWords, 1600); }, hold);
   }
 
@@ -448,7 +474,7 @@
   var moments = HearthMoments.create({ recheck: function (ms) { setTimeout(decide, ms); } });
   function decide() {
     var now = Date.now();
-    var st = moments.decide({ S: S, rest: restLook(), prev: state, hold: holdUntil, timer: !!(big && big.kind === "timer" && big.left > 0) });
+    var st = moments.decide({ S: S, rest: restLook(), prev: state, hold: holdUntil, timer: !!(big && big.kind === "timer" && big.left > 0), ring: !!(big && big.kind === "timer" && big.left <= 0) });
     if (st !== state) {
       state = st; hubEl.className = (st === "idle" || st === "quiet" || st === "budding" || st === "sunlean" || st === "signature") ? "" : st; pushAllegra();
       try { window.dispatchEvent(new CustomEvent("allegra-state", { detail: st })); } catch (e) {}
@@ -459,12 +485,21 @@
   var nightLv = 0, frame = document.getElementById("allegra"), plantOn = false, plantT = null;
   function plant() { try { var w = frame.contentWindow; return w && w.allegra && w.allegraSafe ? w : null; } catch (e) { return null; } }
   var layoutNow = null;
-  function setLayout(m) { if (m !== layoutNow) { layoutNow = m; var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
+  function setLayout(m) { if (m !== layoutNow) { layoutNow = m; document.body.classList.toggle("parting", m === "parting"); var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
   function pushAllegra() { var w = plant(); if (w) { try { w.allegra.set(state); w.allegra.setNight(nightLv); if (w.allegra.layout) w.allegra.layout(layoutNow); } catch (e) {} } }
+  // The plant's paper grain ends in a faint rectangle against the plain page. Feather the canvas edges (the mask follows the canvas when it slides for "parting").
+  function featherPlant(w) {
+    try {
+      var st = w.document.createElement("style");
+      st.textContent = "#c{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%,#000 96%,transparent 100%);" +
+        "-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%,#000 96%,transparent 100%);mask-composite:intersect}";
+      w.document.head.appendChild(st);
+    } catch (e) {}
+  }
   function watchPlant() {
     if (stopped) return;
     var w = plant();
-    if (w && !plantOn) { plantOn = true; frame.classList.add("on"); hubEl.style.display = "none"; pushAllegra(); if (lowPwr) try { w.hearthLowPower(true); } catch (e) {} }
+    if (w && !plantOn) { plantOn = true; featherPlant(w); frame.classList.add("on"); hubEl.style.display = "none"; pushAllegra(); if (lowPwr) try { w.hearthLowPower(true); } catch (e) {} }
     if (!plantOn) plantT = setTimeout(watchPlant, 500);
   }
   frame.src = "allegra?tv&clean";

@@ -12,13 +12,14 @@
   body.fit .photo { object-fit: contain; }
   .photo.on { opacity: var(--op, 1); }
   body.night { --op: .55; }   /* night: photos at about half brightness (a proper brightness filter comes later) */
-  #credit { position: fixed; left: 2.2vw; bottom: 2.4vh; font: 400 15px/1.3 system-ui, sans-serif;
-            color: rgba(255,255,255,.62); text-shadow: 0 0 3px rgba(0,0,0,.8); opacity: 0;
+  #credit { position: fixed; left: 2.2vw; bottom: 2.4vh; font: 400 2.5vh/1.3 system-ui, sans-serif;
+            color: rgba(255,255,255,.8); text-shadow: 0 0 3px rgba(0,0,0,.8); opacity: 0;
             transition: opacity var(--fade, 3s) ease-in-out; white-space: nowrap; }
   #credit.on { opacity: .8; }
   body.night #credit.on { opacity: .5; }
   #credit a { color: inherit; text-decoration: none; }
-  #npbox { position: fixed; left: 0; right: 0; bottom: 9vh; display: flex; justify-content: center; pointer-events: none; }
+  #credit a.who { font-weight: 700; }
+  #npbox { position: fixed; left: 2.2vw; top: 3.5vh; display: flex; justify-content: flex-start; pointer-events: none; }
   #npbox .np { position: relative; }
 </style>
 </head>
@@ -52,7 +53,7 @@
   function setCredit(p) {
     credit.textContent = "";
     credit.appendChild(document.createTextNode("Photo by "));
-    var who = document.createElement("a"); who.href = p.profile; who.textContent = p.name;
+    var who = document.createElement("a"); who.href = p.profile; who.className = "who"; who.textContent = p.name;
     credit.appendChild(who);
     credit.appendChild(document.createTextNode(" on "));
     var us = document.createElement("a"); us.href = "https://unsplash.com/?" + UTM; us.textContent = "Unsplash";
@@ -153,7 +154,7 @@
 
   // Now-playing card: the same card as on the home screen, bottom centre, 1100 px wide at 1920.
   var np = null;
-  try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.573) }); } catch (e) { log("card failed " + e); }
+  try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.29) }); } catch (e) { log("card failed " + e); }
   var oldStop = window.hearthStop;
   window.hearthStop = function () { if (np) np.stop(); oldStop(); };
 

@@ -13,6 +13,8 @@ assert.strictEqual(d({ sat: "idle" }, { hold: t + 500 }), "speaking", "held afte
 assert.strictEqual(d({ alarm: "on" }), "alarm");
 assert.strictEqual(d({}, { timer: true }), "timer");
 assert.strictEqual(d({ alarm: "on" }, { timer: true }), "alarm", "ringing beats a running timer");
+assert.strictEqual(d({}, { ring: true }), "alarm", "a timer that ran out rings (alarm pose) even without the alarm switch");
+assert.strictEqual(d({ music: "playing" }, { ring: true }), "alarm");
 assert.strictEqual(d({ music: "playing" }), "music");
 assert.strictEqual(d({ mute: "on" }), "muted");
 assert.strictEqual(d({ sat: null }), "sleep");

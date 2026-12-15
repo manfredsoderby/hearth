@@ -95,6 +95,22 @@ hs = ss.HomeStats(SHA(), now=clk); assert hs.view()["rows"] == []; hs.poll(); v 
 assert [r["kind"] for r in v] == ["Temperature", "CO2"] and v[0]["name"] == "Living room" and v[0]["value"] == 21.5 and v[1]["value"] == 812.0
 assert "person" not in json.dumps(v) and "someone" not in json.dumps(v)
 
+# --- timers from the Timers app: running, finished (rings 60 s), cancelled (vanishes early)
+app = {"running": [{"name": "quick", "seconds_left": 10, "length": 10}]}
+tf = ss.AllegraFeed(ha, now=clk, bus=ss.EventBus(now=clk), timers_url="http://x/api/timers", fetch=lambda u: app)
+tf.poll(); tl = tf.view()["timers"]
+assert len(tl) == 1 and tl[0]["label"] == "Timer quick" and 9 < tl[0]["due"] - clk.t < 11, tl
+due0 = tl[0]["due"]
+clk.t += 3; app["running"][0]["seconds_left"] = 7; tf.poll(); assert abs(tf.view()["timers"][0]["due"] - due0) < 0.5, "due stays steady"
+clk.t += 7.5; app["running"] = []; tf.poll(); tl = tf.view()["timers"]
+assert len(tl) == 1 and tl[0]["due"] <= clk.t and tl[0]["label"] == "Timer quick", "finished timer stays (left <= 0) so the page can ring"
+clk.t += 30; tf.poll(); assert len(tf.view()["timers"]) == 1
+clk.t += 31; tf.poll(); assert tf.view()["timers"] == [], "ringing ends after 60 s"
+app["running"] = [{"name": "tea", "seconds_left": 300}]; clk.t += 3; tf.poll(); assert tf.view()["timers"][0]["label"] == "Timer tea"
+clk.t += 3; app["running"] = []; tf.poll(); assert tf.view()["timers"] == [], "cancelled early: gone, no ring"
+def boom(u): raise OSError("down")
+tb = ss.AllegraFeed(ha, now=clk, bus=ss.EventBus(now=clk), timers_url="http://x", fetch=boom); tb.poll(); assert tb.view()["timers"] == [], "app down: no crash, no timers"
+
 # --- the /event door
 class L:
     photos = []

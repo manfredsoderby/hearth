@@ -124,6 +124,7 @@ class RateBudget:
         return True
 
 
+TIMERS_URL = os.environ.get("SCREENSAVER_TIMERS", "http://local-timers:8099/api/timers")
 SPOTIFY_URI = re.compile(r"^spotify:(track|episode|album|playlist|show|artist):([A-Za-z0-9]{10,40})$")
 CARD_MAX = 4_000_000
 ART_MAX = 2_000_000
@@ -359,10 +360,14 @@ class AllegraFeed:
 
     GUST_EVERY = 600           # on average one try per 10 minutes of watched calm (and never within the bus gap of 3 h)
 
-    def __init__(self, ha, entities=None, now=time.time, night=None, bus=None, rng=random.random, tv=None, players=None):
+    def __init__(self, ha, entities=None, now=time.time, night=None, bus=None, rng=random.random, tv=None, players=None, timers_url=None, fetch=None):
         self.ha, self.now, self.night = ha, now, night
         self.bus, self.rng = bus or EventBus(now), rng
         self._resp_since = None
+        # Named/quick timers live in the Timers app (not in todo.alarms): read its list, keep a finished one on screen for RING_FOR seconds.
+        self.timers_url = TIMERS_URL if timers_url is None else timers_url
+        self.fetch = fetch or self._fetch_json
+        self.todo_timers, self.app_timers, self.finished, self.app_seen, self.app_at = None, [], {}, {}, 0.0
         self.tv = tv if isinstance(tv, str) and tv.startswith("media_player.") else self.TV
         self.players = [p for p in (players or self.MUSIC_PLAYERS) if isinstance(p, str) and p.startswith("media_player.")]
         self.entities = dict(self.DEFAULTS)
@@ -374,12 +379,46 @@ class AllegraFeed:
         self.timers, self.tz, self.asked, self.timers_at = None, None, 0.0, 0.0
         self.reply, self.reply_at, self.reply_seq = "", 0.0, 0
 
+    RING_FOR = 60
+
+    @staticmethod
+    def _fetch_json(url):
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "HearthScreensaver"}), timeout=2) as r:
+            return json.loads(r.read(100_000))
+
+    def _poll_app(self):
+        """Running timers from the Timers app: [{name, seconds_left}] -> {label: "Timer <name>", due}. A timer that disappears at its
+        due time has finished (it rings); one that disappears early was cancelled."""
+        t = self.now()
+        if not self.timers_url or t - self.app_at < 2:
+            return
+        self.app_at = t
+        try:
+            running = self.fetch(self.timers_url).get("running") or []
+            cur = {}
+            for r in running:
+                name = str(r.get("name") or "")[:30]
+                due = t + float(r.get("seconds_left"))
+                old = self.app_seen.get(name)
+                cur[name] = old if old is not None and abs(old - due) < 3 else due     # steady due time, no jitter
+        except Exception:
+            self.app_timers = []
+            return
+        for name, due in self.app_seen.items():
+            if name not in cur and abs(due - t) <= 6:
+                self.finished[name] = due
+        self.app_seen = cur
+        self.finished = {n: d for n, d in self.finished.items() if t - d < self.RING_FOR}
+        self.app_timers = [{"label": ("Timer " + n).strip(), "due": d} for n, d in {**self.finished, **cur}.items()]
+
     REPLY_TTL = 30          # seconds a spoken reply stays on the TV
 
     def set_reply(self, text):
         """What Allegra just said, for the TV to show under her. Plain text only, short, gone after REPLY_TTL."""
         text = " ".join(str(text or "").split())[:300]
         with self.lock:
+            if text and text == self.reply and self.now() - self.reply_at < 3:
+                return True                  # the same words from two sources: show once
             self.reply, self.reply_at = text, self.now()
             self.reply_seq += 1
         return bool(text)
@@ -396,7 +435,8 @@ class AllegraFeed:
             except Exception:
                 got[k] = None
         got["music"] = self._music()
-        timers = self.timers
+        self._poll_app()
+        timers = self.todo_timers
         if self.now() - self.timers_at >= 5:   # the list changes rarely: every 5 s is plenty
             self.timers_at = self.now()
             try:
@@ -411,7 +451,8 @@ class AllegraFeed:
                 timers = None
         with self.lock:
             self.state = got
-            self.timers = timers
+            self.todo_timers = timers
+            self.timers = sorted((timers or []) + self.app_timers, key=lambda x: x["due"])[:4] if (timers is not None or self.app_timers) else None
         self._derive(got)
 
     def _state(self, eid):
@@ -473,6 +514,159 @@ class AllegraFeed:
             if self.reply and age < self.REPLY_TTL:
                 v["reply"] = {"seq": self.reply_seq, "text": self.reply, "ago": round(age, 1)}
             return v
+
+
+class MiniWebSocket:
+    """Just enough WebSocket (RFC 6455) for Home Assistant's websocket API, standard library only: one connection, one call at a time.
+    Text frames only; pings are answered; server messages that are not the answer to our call are skipped."""
+
+    def __init__(self, host="supervisor", port=80, path="/core/websocket", timeout=5):
+        self.host, self.port, self.path, self.timeout, self.sock, self.nid = host, port, path, timeout, None, 0
+
+    def open(self):
+        import base64, socket
+        self.close()
+        self.sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {self.path} HTTP/1.1\r\nHost: {self.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(1)
+            if not chunk:
+                raise OSError("closed during handshake")
+            head += chunk
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise OSError("websocket refused")
+
+    def close(self):
+        try:
+            if self.sock:
+                self.sock.close()
+        except OSError:
+            pass
+        self.sock = None
+
+    def _read(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise OSError("connection closed")
+            buf += chunk
+        return buf
+
+    def send(self, obj):
+        data = json.dumps(obj).encode()
+        mask = os.urandom(4)
+        n = len(data)
+        head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + n.to_bytes(2, "big") if n < 65536 else bytes([0x80 | 127]) + n.to_bytes(8, "big"))
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def recv(self):
+        """Next text message as a dict (pings answered, other frames skipped)."""
+        while True:
+            b1, b2 = self._read(2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = int.from_bytes(self._read(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self._read(8), "big")
+            if n > 4_000_000:
+                raise OSError("frame too large")
+            payload = self._read(n)
+            op = b1 & 0x0F
+            if op == 0x9:       # ping -> pong (masked, as clients must)
+                mask = os.urandom(4)
+                self.sock.sendall(bytes([0x8A, 0x80 | len(payload)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+            elif op == 0x8:
+                raise OSError("server closed")
+            elif op in (0x1, 0x0):
+                return json.loads(payload.decode("utf-8", "replace"))
+
+    def connect(self, token):
+        self.open()
+        if self.recv().get("type") != "auth_required":
+            raise OSError("unexpected greeting")
+        self.send({"type": "auth", "access_token": token})
+        if self.recv().get("type") != "auth_ok":
+            raise OSError("auth refused")
+
+    def call(self, payload):
+        self.nid += 1
+        self.send(dict(payload, id=self.nid))
+        while True:
+            m = self.recv()
+            if m.get("id") == self.nid and m.get("type") == "result":
+                if not m.get("success"):
+                    raise OSError("call failed: " + str((m.get("error") or {}).get("code")))
+                return m.get("result")
+
+
+CONFUSED = re.compile(r"didn'?t (quite )?(catch|understand|get)|did not (quite )?(catch|understand)|couldn'?t (quite )?(catch|understand)|not sure what you mean|say that again|could you repeat", re.I)
+SORRY = re.compile(r"^\W*(i'?m )?sorry\b|\bi (can'?t|cannot|couldn'?t|am unable to|'m unable to)\b|\bnot able to\b", re.I)
+THANKS = re.compile(r"\b(thanks|thank you|well done|good job|great job|nice one|you'?re the best|brilliant|awesome)\b", re.I)
+
+
+class SpokenReader:
+    """Everything Allegra says, from Home Assistant's Assist pipeline debug runs (the conversation answer of each run: local
+    replies like "Done" and Claude's answers alike). Also spots moments: a reply that says she did not catch it (confused), that she
+    cannot do it (sorry), and a request that thanks her (delight; the request text is only matched here, never stored or served).
+    A new run is read once its answer exists. The first read only marks what is already there, so a restart never replays old answers."""
+
+    def __init__(self, token, bus=None, ws=None):
+        self.token, self.bus = token, bus
+        self.ws = ws or MiniWebSocket()
+        self.pipeline, self.seen, self.ok, self.last_try = None, None, False, 0.0
+
+    def _ensure(self):
+        if self.ws.sock is None:
+            self.ws.connect(self.token)
+            lst = self.ws.call({"type": "assist_pipeline/pipeline/list"})
+            self.pipeline = lst.get("preferred_pipeline") or ((lst.get("pipelines") or [{}])[0].get("id"))
+
+    def poll(self, now=time.time):
+        """-> reply text of a new run, or None. Never raises; self.ok says whether the websocket works."""
+        try:
+            self._ensure()
+            runs = self.ws.call({"type": "assist_pipeline/pipeline_debug/list", "pipeline_id": self.pipeline}).get("pipeline_runs") or []
+            ids = [r.get("pipeline_run_id") for r in runs]
+            self.ok = True
+            if self.seen is None:
+                self.seen = set(ids)
+                return None
+            fresh = [i for i in ids if i not in self.seen]
+            self.seen.update(fresh[:-1])           # several new at once: only the newest is spoken, older ones are never replayed
+            for rid in fresh[-1:]:
+                ev = (self.ws.call({"type": "assist_pipeline/pipeline_debug/get", "pipeline_id": self.pipeline, "pipeline_run_id": rid}) or {}).get("events") or []
+                end = next((e for e in ev if e.get("type") == "intent-end"), None)
+                err = next((e for e in ev if e.get("type") == "error"), None)
+                if not end and not err:
+                    continue                      # still running: look again next time
+                self.seen.add(rid)
+                start = next((e for e in ev if e.get("type") == "intent-start"), None)
+                heard = str(((start or {}).get("data") or {}).get("intent_input") or "")
+                speech = ""
+                if end:
+                    out = ((end.get("data") or {}).get("intent_output") or {}).get("response") or {}
+                    speech = str((((out.get("speech") or {}).get("plain")) or {}).get("speech") or "").strip()
+                self._moments(heard, speech)
+                return speech or None
+            self.seen &= set(ids) | set()         # forget runs HA no longer lists
+        except Exception:
+            self.ok = False
+            self.ws.close()
+        return None
+
+    def _moments(self, heard, speech):
+        if not self.bus:
+            return
+        if THANKS.search(heard):
+            self.bus.emit("delight")
+        if CONFUSED.search(speech):
+            self.bus.emit("confuse")
+        elif SORRY.search(speech):
+            self.bus.emit("sorry")
 
 
 class PhraseReader:
@@ -988,9 +1182,11 @@ def main():
         threading.Thread(target=np_loop, daemon=True).start()
 
     feed = AllegraFeed(HomeAssistant(token), {k: opts.get("allegra_" + k) for k in AllegraFeed.DEFAULTS}, night=night,
-                       tv=opts.get("allegra_tv"), players=opts.get("allegra_music_players")) if token else None
+                       tv=opts.get("allegra_tv"), players=opts.get("allegra_music_players"),
+                       timers_url=opts.get("timers_url") if "timers_url" in opts else None) if token else None
 
     phrases = PhraseReader()
+    spoken = SpokenReader(token, bus=feed.bus) if token and feed else None
     stats = HomeStats(HomeAssistant(token)) if token else None
 
     def feed_loop():
@@ -998,7 +1194,9 @@ def main():
             try:
                 if feed.wanted():
                     feed.poll()
-                    said = phrases.poll()
+                    said = spoken.poll() if spoken else None
+                    if spoken is None or not spoken.ok:
+                        said = said or phrases.poll()        # fallback: Claude answers from the Phrasebook file
                     if said:
                         feed.set_reply(said)
                 if stats and stats.wanted():
