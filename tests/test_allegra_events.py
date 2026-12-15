@@ -87,5 +87,21 @@ assert post(b, {"name": "confuse", "sec": "x"}, "k-123")[0] == 200
 with urllib.request.urlopen(b + "/allegra.json") as r:
     d = json.loads(r.read()); assert [e["name"] for e in d["events"]] == ["sorry", "confuse"] and "k-123" not in json.dumps(d)
 with urllib.request.urlopen(b + "/allegra-moments.js") as r: assert b"HearthMoments" in r.read()
+# --- /reply (what she said, shown under her) and the fonts
+def post_to(base, path, body, key=None):
+    h = {"X-Hearth-Key": key} if key is not None else {}
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req) as r: return r.status
+    except urllib.error.HTTPError as e: return e.code
+assert post_to(b0, "/reply", {"text": "hi"}, "") == 403 and post_to(b, "/reply", {"text": "hi"}, "wrong") == 403
+assert post_to(b, "/reply", {"text": ""}, "k-123") == 400 and post_to(b, "/reply", {"text": 5}, "k-123") == 400
+assert post_to(b, "/reply", {"text": "Done.\n  Lights are on  " + "x" * 400}, "k-123") == 200
+with urllib.request.urlopen(b + "/allegra.json") as r:
+    rp = json.loads(r.read())["reply"]; assert rp["text"].startswith("Done. Lights are on x") and len(rp["text"]) == 300 and rp["ago"] < 5
+clk.t += 31
+with urllib.request.urlopen(b + "/allegra.json") as r: assert "reply" not in json.loads(r.read()), "a reply fades from the feed after 30 s"
+with urllib.request.urlopen(b + "/fonts/Xmind-Light.woff2") as r: assert r.read(4) == b"wOF2"
+with urllib.request.urlopen(b + "/fonts/OFL.txt") as r: assert b"Open Font License" in r.read()
 srv.shutdown(); srv0.shutdown()
 print("allegra events: all tests passed")

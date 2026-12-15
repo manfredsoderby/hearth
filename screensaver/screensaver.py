@@ -372,6 +372,17 @@ class AllegraFeed:
         self.lock = threading.Lock()
         self.state = {k: None for k in self.entities}
         self.timers, self.tz, self.asked, self.timers_at = None, None, 0.0, 0.0
+        self.reply, self.reply_at, self.reply_seq = "", 0.0, 0
+
+    REPLY_TTL = 30          # seconds a spoken reply stays on the TV
+
+    def set_reply(self, text):
+        """What Allegra just said, for the TV to show under her. Plain text only, short, gone after REPLY_TTL."""
+        text = " ".join(str(text or "").split())[:300]
+        with self.lock:
+            self.reply, self.reply_at = text, self.now()
+            self.reply_seq += 1
+        return bool(text)
 
     def wanted(self):
         return self.now() - self.asked < self.ACTIVE_FOR
@@ -456,8 +467,12 @@ class AllegraFeed:
     def view(self):
         self.asked = self.now()
         with self.lock:
-            return dict(self.state, timers=self.timers or [], night=self.night.level() if self.night else 0.0, at=self.now(),
-                        events=self.bus.view())
+            v = dict(self.state, timers=self.timers or [], night=self.night.level() if self.night else 0.0, at=self.now(),
+                     events=self.bus.view())
+            age = self.now() - self.reply_at
+            if self.reply and age < self.REPLY_TTL:
+                v["reply"] = {"seq": self.reply_seq, "text": self.reply, "ago": round(age, 1)}
+            return v
 
 
 class Unsplash:
@@ -697,6 +712,13 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
         homepage = f.read()
     with open(os.path.join(www, "allegra-moments.js"), "rb") as f:
         momentsjs = f.read()
+    fonts = {}        # Xmind (OFL): the three weights and the licence, served from memory
+    for fn in ("Xmind-Light.woff2", "Xmind-Regular.woff2", "Xmind-Medium.woff2", "OFL.txt"):
+        try:
+            with open(os.path.join(www, "fonts", fn), "rb") as f:
+                fonts[fn] = f.read()
+        except OSError:
+            pass
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -718,6 +740,9 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 lv = night.level() if night else 0.0
                 use = lib_night if (lib_night is not None and lv >= 0.5 and lib_night.photos) else lib   # night set only once it has photos
                 self._send(200, json.dumps(dict(use.public(), night=lv)), "application/json")
+            elif "/fonts/" in path and path.rsplit("/", 1)[-1] in fonts:
+                fn = path.rsplit("/", 1)[-1]
+                self._send(200, fonts[fn], "text/plain; charset=utf-8" if fn.endswith(".txt") else "font/woff2")
             elif path.endswith("/allegra-moments.js"):
                 self._send(200, momentsjs, "text/javascript; charset=utf-8")
             elif path.endswith("/nowplaying.js"):
@@ -774,10 +799,30 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 return
             self._send(200, "ok" if feed.bus.emit(name, body.get("sec")) else "too soon (kept rare)", "text/plain")
 
+        def _reply(self):
+            """POST /reply {"text": "..."}: what Allegra just said, to show under her on the TV. Same key and door as /event."""
+            got = self.headers.get("X-Hearth-Key") or ""
+            if not event_key or not hmac.compare_digest(got.encode(), event_key.encode()):
+                self._send(403, "event key missing or wrong", "text/plain")
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if 0 < n <= 2000 else None
+                text = body.get("text") if isinstance(body, dict) else None
+            except (ValueError, TypeError):
+                text = None
+            if not feed or not isinstance(text, str) or not feed.set_reply(text):
+                self._send(400, "send {\"text\": \"what she said\"}", "text/plain")
+                return
+            self._send(200, "ok", "text/plain")
+
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
             if path.endswith("/event"):
                 self._event()
+                return
+            if path.endswith("/reply"):
+                self._reply()
                 return
             # Only through Home Assistant's sidebar (ingress = signed-in admin), never from the home network port.
             if not path.endswith("/card") or not self.headers.get("X-Ingress-Path"):
