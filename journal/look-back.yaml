@@ -31,11 +31,11 @@ sequence:
       since: "{{ since | default('') }}"
       until: "{{ until | default('') }}"
       limit: 8
-  - wait_template: "{{ states('sensor.allegra_journal_lookup') != stamp }}"
+  - wait_template: "{{ states('sensor.allegra_journal_lookup') | string != stamp | string }}"
     timeout: "00:00:05"
     continue_on_timeout: true
   - variables:
       answer:
-        result: "{{ state_attr('sensor.allegra_journal_lookup', 'result') if states('sensor.allegra_journal_lookup') != stamp else 'the journal did not answer' }}"
+        result: "{{ state_attr('sensor.allegra_journal_lookup', 'result') if (states('sensor.allegra_journal_lookup') | string != stamp | string) else 'the journal did not answer' }}"
   - stop: done
     response_variable: answer
