@@ -51,15 +51,17 @@ class Emb:
         t0 = time.time()
         self.prefix = prefix
         self.tok = Tokenizer.from_file(hf_hub_download(repo, 'tokenizer.json', cache_dir=DATA))
-        self.tok.enable_padding(); self.tok.enable_truncation(64)
         so = ort.SessionOptions(); so.intra_op_num_threads = 2
         self.s = ort.InferenceSession(hf_hub_download(repo, f, cache_dir=DATA), so, providers=['CPUExecutionProvider'])
         self.inputs = {i.name for i in self.s.get_inputs()}
         self.load_s = time.time() - t0
         self.ex = self.embed([t for t, _ in EXL])
     def embed(self, texts):
-        enc = self.tok.encode_batch([self.prefix + t for t in texts])
-        ids = np.array([e.ids for e in enc], dtype=np.int64); m = np.array([e.attention_mask for e in enc], dtype=np.int64)
+        enc = [self.tok.encode(self.prefix + t).ids[:64] for t in texts]
+        L = max(len(e) for e in enc)
+        pad = 1 if 'e5' in self.prefix or self.prefix else 0
+        ids = np.array([e + [pad] * (L - len(e)) for e in enc], dtype=np.int64)
+        m = np.array([[1] * len(e) + [0] * (L - len(e)) for e in enc], dtype=np.int64)
         feed = {'input_ids': ids, 'attention_mask': m}
         if 'token_type_ids' in self.inputs: feed['token_type_ids'] = np.zeros_like(ids)
         h = self.s.run(None, feed)[0]
@@ -106,7 +108,7 @@ def run_all(reps):
                 r = evaluate(k, m.classify, reps); r['load_s'] = round(m.load_s, 1); res['methods'][k] = r
                 log(f'{k}: acc {r["acc"]} median {r["lat_ms_median"]} ms')
             except Exception as e:
-                res['methods'][k] = {'error': repr(e)}; log(f'{k} failed: {e!r}')
+                res['methods'][k] = {'error': repr(e)}; log(f'{k} failed: {e!r} {dir(m.tok)[:0] if False else ""}')
         if os.environ.get('RUN_LLM') == 'true':
             res['methods']['llm'] = {'note': 'LLM stage not enabled in 0.1.0'}
         res['rss_after_mb'] = rss_mb()
