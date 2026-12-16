@@ -35,6 +35,7 @@ sequence:
     timeout: "00:00:05"
     continue_on_timeout: true
   - variables:
-      answer: "{{ state_attr('sensor.allegra_journal_lookup', 'result') if states('sensor.allegra_journal_lookup') != stamp else 'the journal did not answer' }}"
+      answer:
+        result: "{{ state_attr('sensor.allegra_journal_lookup', 'result') if states('sensor.allegra_journal_lookup') != stamp else 'the journal did not answer' }}"
   - stop: done
     response_variable: answer
