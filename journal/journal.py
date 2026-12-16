@@ -13,7 +13,12 @@ Where the actions come from (read-only towards Home Assistant):
   other   Anything that fires the Home Assistant event `allegra_journal` with data {what, why, by}: automations,
           scripts and later Hearth apps (router, job inbox, cache). This is the one way in for new sources.
 
-Nothing leaves the hub. The app writes one file and sets one sensor state.
+Two stores. journal.txt is what she sees (actions and what she said, lookups left out, a modest window in her
+prompt). conversations.jsonl is for analysis: every request and its reply, local or Claude, with the path taken and
+whether it worked, rotated by size so it can never grow without bound. She can look further back in both on request
+(the allegra_journal_lookup event, answered in sensor.allegra_journal_lookup).
+
+Nothing leaves the hub. The app writes its files under /share and sets two sensor states.
 """
 import asyncio
 import json
@@ -30,9 +35,16 @@ import aiohttp
 log = logging.getLogger("journal")
 
 EVENT = "allegra_journal"
+LOOKUP_EVENT = "allegra_journal_lookup"
 SENSOR = "sensor.allegra_journal"
+LOOKUP_SENSOR = "sensor.allegra_journal_lookup"
 READ_ONLY_TOOLS = ("GetLiveContext", "GetDateTime", "HassGetState", "HassGetWeather", "HassGetCurrentDate",
-                   "HassGetCurrentTime", "todo_get_items")
+                   "HassGetCurrentTime", "todo_get_items", "trigger_sentence")
+
+
+def tool_base(name):
+    """llm__GetDateTime and homeassistant__GetLiveContext are the tools GetDateTime and GetLiveContext."""
+    return str(name or "").rsplit("__", 1)[-1]
 
 
 def parse_ts(value):
@@ -119,6 +131,109 @@ def local_action(events):
     res = outcome(response)
     what = " -> ".join(p for p in (speech or "action", res) if p)
     return (end[1] or at or time.time(), what, f'heard "{words}"' if words else "")
+
+
+def exchange(events):
+    """One finished Assist run as a dict for the analysis store, or None (not finished, or nobody said anything).
+    path: local (the hub's own agent answered) or claude (the fall-through agent). ok: it worked."""
+    words, at, end, err, engine, voice = "", None, None, None, "", False
+    for e in events:
+        data, typ = e.get("data") or {}, e.get("type")
+        if typ == "run-start":
+            at = parse_ts(e.get("timestamp"))
+        elif typ == "stt-end":
+            voice = True
+            words = ((data.get("stt_output") or {}).get("text") or words).strip()
+        elif typ == "intent-start":
+            words = words or str(data.get("intent_input") or "").strip()
+            engine = str(data.get("engine") or "")
+            at = at or parse_ts(e.get("timestamp"))
+        elif typ == "intent-end":
+            end = (data, parse_ts(e.get("timestamp")))
+        elif typ == "error":
+            err = data.get("code") or data.get("message") or "error"
+    if not words:
+        return None   # a wake word with no words, or a ping
+    if not end:
+        if err and at is not None:
+            return {"at": at, "via": "voice" if voice else "text", "path": "?", "engine": engine, "words": words,
+                    "reply": "", "type": "error", "ok": False, "what": f"error: {clean(err, 60)}", "ms": None}
+        return None
+    data = end[0]
+    response = (data.get("intent_output") or {}).get("response") or {}
+    rtype = response.get("response_type") or ""
+    speech = (((response.get("speech") or {}).get("plain") or {}).get("speech") or "").strip()
+    failed = bool(names((response.get("data") or {}).get("failed")))
+    return {"at": end[1] or at or time.time(), "via": "voice" if voice else "text",
+            "path": "local" if data.get("processed_locally") else "claude", "engine": engine, "words": words,
+            "reply": speech, "type": rtype, "ok": rtype != "error" and not failed, "what": outcome(response),
+            "ms": round((end[1] - at) * 1000) if end[1] and at else None}
+
+
+def read_only(ex):
+    """A lookup that changed nothing (time, weather, a state): kept in the analysis store, left out of her window."""
+    return ex["ok"] and ex["type"] == "query_answer" and ex["path"] == "local"
+
+
+class Archive:
+    """conversations.jsonl: one JSON line per request and reply, for data analysis. Bounded: the file is rotated
+    to conversations.1.jsonl at max_bytes, and the old .1 file is replaced, so it never holds more than 2 x max_bytes."""
+
+    def __init__(self, path, max_bytes=4_000_000, private=PRIVATE_PHRASES):
+        self.path, self.max_bytes = Path(path), max_bytes
+        self.private = [p.strip() for p in private.split(",") if p.strip()]
+
+    @property
+    def old(self):
+        return self.path.with_name(self.path.stem + ".1" + self.path.suffix)
+
+    def add(self, ex):
+        row = {"t": datetime.fromtimestamp(ex["at"]).astimezone().isoformat(timespec="seconds"),
+               "via": ex["via"], "path": ex["path"], "engine": ex["engine"], "ok": ex["ok"], "type": ex["type"],
+               "ms": ex["ms"], "what": clean(ex["what"], 300), "words": clean(ex["words"], 400),
+               "reply": clean(ex["reply"], 800)}
+        if is_private(f"{ex['words']} {ex['reply']}", self.private):
+            row["words"] = row["reply"] = "[private, not stored]"
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if self.path.exists() and self.path.stat().st_size >= self.max_bytes:
+                self.path.replace(self.old)
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError as e:
+            log.warning("Could not write to %s: %s", self.path, e)
+
+    def rows(self):
+        for p in (self.old, self.path):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    for line in f:
+                        try:
+                            yield json.loads(line)
+                        except ValueError:
+                            continue
+            except OSError:
+                continue
+
+
+def search(archive, journal_path, query="", hours=0, limit=8):
+    """Look back: the newest matches (all words of the query, any case) from the analysis store, as short lines.
+    Newest last. hours=0 means no time limit."""
+    limit = max(1, min(int(limit or 8), 20))
+    terms = [t for t in re.split(r"\W+", (query or "").lower()) if t]
+    cutoff = time.time() - hours * 3600 if hours else 0
+    hits = []
+    for row in archive.rows():
+        try:
+            t = datetime.fromisoformat(row["t"]).timestamp()
+        except (KeyError, ValueError):
+            continue
+        blob = f"{row.get('words', '')} {row.get('reply', '')} {row.get('what', '')}".lower()
+        if t >= cutoff and all(term in blob for term in terms):
+            mark = "" if row.get("ok", True) else " [FAILED]"
+            hits.append(f"{row['t'][:16].replace('T', ' ')} | {row.get('path')} | heard \"{clean(row.get('words'), 90)}\" | "
+                        f"said \"{clean(row.get('reply'), 160)}\"{mark}")
+    return hits[-limit:]
 
 
 class Hub:
@@ -212,9 +327,11 @@ class Publisher:
 class Journal:
     """The file and the sensor. record() is the only way to write; every source calls it."""
 
-    def __init__(self, path: Path, publisher, recent=10, keep_lines=5000, private=PRIVATE_PHRASES):
+    def __init__(self, path: Path, publisher, recent=15, keep_lines=10000, private=PRIVATE_PHRASES, recent_chars=2500):
         self.private = [p.strip() for p in private.split(",") if p.strip()]
         self.path, self.pub, self.keep_lines = Path(path), publisher, keep_lines
+        self.recent_chars = recent_chars   # the window in her prompt never exceeds this many characters
+        self.last_said = ""                # the newest line where she said something, of any kind
         self.recent = deque(maxlen=recent)
         self.lines = 0
         self.load()
@@ -229,10 +346,12 @@ class Journal:
         except OSError:
             pass
 
-    async def record(self, by, what, why="", at=None):
+    async def record(self, by, what, why="", at=None, said=False):
         if is_private(f"{what} {why}", self.private):
             return
         line = make_line(time.time() if at is None else at, by, what, why)
+        if said:
+            self.last_said = line
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.path, "a", encoding="utf-8") as f:
@@ -257,20 +376,35 @@ class Journal:
         except OSError as e:
             log.warning("Could not trim %s: %s", self.path, e)
 
+    def window(self):
+        """The newest lines that fit recent_chars, oldest first."""
+        out, size = [], 0
+        for line in reversed(self.recent):
+            size += len(line) + 1
+            if out and size > self.recent_chars:
+                break
+            out.append(line)
+        return out[::-1]
+
     async def publish(self):
-        last = self.recent[-1] if self.recent else ""
+        shown = self.window()
+        last = shown[-1] if shown else ""
         await self.pub.set(last[:19] if last else "empty", {
-            "recent": "\n".join(self.recent) if self.recent else "nothing yet",
-            "lines": len(self.recent),
+            "recent": "\n".join(shown) if shown else "nothing yet",
+            "lines": len(shown),
+            "last_said": self.last_said or "nothing yet",
+            "chars": sum(len(l) + 1 for l in shown),
         })
 
 
 class Watcher:
     """Feeds the journal from the hub: local Assist runs, Claude's tool calls, and allegra_journal events."""
 
-    def __init__(self, hub, journal, satellites=(), skip_tools=READ_ONLY_TOOLS, poll=5.0, now=None):
+    def __init__(self, hub, journal, satellites=(), skip_tools=READ_ONLY_TOOLS, poll=5.0, now=None, archive=None,
+                 lookup_pub=None):
         self.hub, self.journal, self.satellites, self.poll = hub, journal, list(satellites), poll
-        self.skip_tools = set(skip_tools)
+        self.archive, self.lookup_pub = archive, lookup_pub
+        self.skip_tools = {tool_base(t) for t in skip_tools}
         self.started_at = time.time() if now is None else now
         self.claude_ids = set()
         self.watched, self.seen, self.seen_runs = set(), set(), set()
@@ -306,14 +440,14 @@ class Watcher:
                 return
             waiting = self.calls.setdefault(conversation_id, {})
             for i, call in enumerate(content.get("tool_calls") or []):
-                if isinstance(call, dict) and call.get("tool_name") not in self.skip_tools:
+                if isinstance(call, dict) and tool_base(call.get("tool_name")) not in self.skip_tools:
                     waiting[call.get("id") or f"#{len(waiting)}.{i}"] = (call.get("tool_name"), call.get("tool_args"))
         elif role == "tool_result":
             waiting = self.calls.get(conversation_id) or {}
             cid = content.get("tool_call_id")
             if cid not in waiting:   # no id to pair by: the oldest waiting call of the same tool
                 name = content.get("tool_name")
-                cid = next((k for k, (tool, _) in waiting.items() if not name or tool == name), None)
+                cid = next((k for k, (tool, _) in waiting.items() if not name or tool_base(tool) == tool_base(name)), None)
             if cid is None:
                 return   # a read-only tool, or a call from before the app started
             tool, args = waiting.pop(cid)
@@ -375,12 +509,41 @@ class Watcher:
                     self.seen_runs.add(rid)
                     if not self.fresh(next((parse_ts(e.get("timestamp")) for e in events), None)):
                         continue
-                    found = local_action(events)
-                    if found:
-                        at, what, why = found
-                        await self.journal.record("local", what, why, at)
+                    await self.log_run(events)
             if len(self.seen_runs) > 5000:
                 self.seen_runs = set(list(self.seen_runs)[-1000:])
+
+    async def log_run(self, events):
+        """One finished run: always into the analysis store; into her window unless it was a read-only lookup."""
+        ex = exchange(events)
+        if not ex:
+            return
+        if self.archive:
+            self.archive.add(ex)
+        if read_only(ex):
+            self.journal.last_said = make_line(ex["at"], "local", f'said: {ex["reply"]}', f'heard "{ex["words"]}"')
+            await self.journal.publish()
+            return
+        words = f'heard "{ex["words"]}"'
+        if ex["path"] == "local" and ex["ok"]:
+            found = local_action(events)
+            if found:
+                await self.journal.record("local", found[1], found[2], found[0], said=True)
+                return
+        said = f'said: {ex["reply"]}' if ex["reply"] else "said nothing"
+        if not ex["ok"]:
+            said = f'FAILED ({ex["what"] or ex["type"]}); ' + said
+        await self.journal.record(ex["path"] if ex["path"] != "?" else "local", said, words, ex["at"], said=True)
+
+    async def on_lookup(self, event):
+        """She asks to look further back: answer in sensor.allegra_journal_lookup (state = a fresh stamp)."""
+        data = event.get("data") or {}
+        if not self.archive or not self.lookup_pub:
+            return
+        hits = search(self.archive, self.journal.path, str(data.get("query") or ""), float(data.get("hours") or 0),
+                      data.get("limit") or 8)
+        result = "\n".join(hits) if hits else "nothing found"
+        await self.lookup_pub.set(str(time.time()), {"result": result, "query": clean(data.get("query"), 80)})
 
     async def on_satellite(self, event):
         """The Voice PE changed state (e.g. processing -> responding): its run has its intent result, read it now,
@@ -404,6 +567,7 @@ class Watcher:
         await self.find_claude()
         await self.journal.publish()
         await self.hub.command("subscribe_events", handler=self.on_event, event_type=EVENT)
+        await self.hub.command("subscribe_events", handler=self.on_lookup, event_type=LOOKUP_EVENT)
         await self.hub.command("conversation/chat_log/subscribe_index", handler=self.on_index)
         if self.satellites:
             await self.hub.command("subscribe_trigger", handler=self.on_satellite,
@@ -436,11 +600,16 @@ async def amain():
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
         pub = Publisher(session, token, os.environ.get("HA_API", "http://supervisor/core/api"), SENSOR)
+        lookup_pub = Publisher(session, token, os.environ.get("HA_API", "http://supervisor/core/api"), LOOKUP_SENSOR)
+        private = os.environ.get("PRIVATE_PHRASES", PRIVATE_PHRASES)
         journal = Journal(share / folder / "journal.txt", pub,
-                          recent=int(os.environ.get("RECENT_LINES") or 10),
-                          keep_lines=int(os.environ.get("KEEP_LINES") or 5000),
-                          private=os.environ.get("PRIVATE_PHRASES", PRIVATE_PHRASES))
+                          recent=int(os.environ.get("RECENT_LINES") or 15),
+                          keep_lines=int(os.environ.get("KEEP_LINES") or 10000),
+                          private=private, recent_chars=int(os.environ.get("RECENT_CHARS") or 2500))
+        archive = Archive(share / folder / "conversations.jsonl",
+                          max_bytes=int(float(os.environ.get("ARCHIVE_MB") or 4) * 1_000_000), private=private)
         watcher = Watcher(hub, journal, satellites=split_list(os.environ.get("SATELLITES")),
+                          archive=archive, lookup_pub=lookup_pub,
                           skip_tools=split_list(skip) if skip is not None else READ_ONLY_TOOLS,
                           poll=float(os.environ.get("POLL_SECONDS") or 5))
         delay = 5

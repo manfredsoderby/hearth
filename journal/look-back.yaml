@@ -1,0 +1,29 @@
+# Look-back tool for Allegra: lets her search older requests and replies, only when asked.
+# Add under Settings > Automations & Scenes > Scripts > Add script > YAML, then expose it to Assist
+# (Settings > Voice assistants > Expose). Rollback: delete the script.
+alias: Look back
+description: >-
+  Search what Allegra did or said earlier than the journal window in her prompt. Use only when asked about
+  something older than the lines shown. Give a few words to search for, and optionally how many hours back.
+fields:
+  query:
+    description: Words that must all appear in the earlier request or reply
+    example: owls
+  hours:
+    description: How many hours back to search (0 or empty means any time)
+    example: 24
+sequence:
+  - variables:
+      stamp: "{{ states('sensor.allegra_journal_lookup') }}"
+  - event: allegra_journal_lookup
+    event_data:
+      query: "{{ query | default('') }}"
+      hours: "{{ hours | default(0) | float(0) }}"
+      limit: 8
+  - wait_template: "{{ states('sensor.allegra_journal_lookup') != stamp }}"
+    timeout: "00:00:05"
+    continue_on_timeout: true
+  - variables:
+      answer: "{{ state_attr('sensor.allegra_journal_lookup', 'result') if states('sensor.allegra_journal_lookup') != stamp else 'the journal did not answer' }}"
+  - stop: done
+    response_variable: answer

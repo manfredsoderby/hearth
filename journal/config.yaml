@@ -1,32 +1,36 @@
 name: Journal
-version: "0.1.0"
+version: "0.2.0"
 slug: journal
-description: "Allegra's action journal: every action she takes (local, Claude or other) is written to one file with time, what and why, and the last lines go to one sensor for her prompt, so she stops denying what she did. Stays on the hub."
+description: "Allegra's action journal: every action she takes and every reply she gives (local, Claude or other) is written with time, what and why; a modest window goes to a sensor for her prompt, and every request and reply is kept in a size-capped store for analysis and for look-back. Stays on the hub."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
 init: false
 startup: application
 boot: auto
-# Reads the chat logs, Assist debug runs, the Voice PE's state and allegra_journal events; sets one sensor state
-# (sensor.allegra_journal). Writes one file under /share. Changes nothing else.
+# Reads the chat logs, Assist debug runs, the Voice PE's state and allegra_journal events; sets two sensor states
+# (sensor.allegra_journal, sensor.allegra_journal_lookup). Writes two files under /share. Changes nothing else.
 homeassistant_api: true
 map:
   - share:rw
 options:
   folder: allegra-journal
   satellites: assist_satellite.home_assistant_voice_0ad65f_assist_satellite
-  recent_lines: 10
-  keep_lines: 5000
+  recent_lines: 15
+  recent_chars: 2500
+  keep_lines: 10000
+  archive_mb: 4
   poll_seconds: 5
-  skip_tools: GetLiveContext,GetDateTime,HassGetState,HassGetWeather,HassGetCurrentDate,HassGetCurrentTime,todo_get_items
+  skip_tools: GetLiveContext,GetDateTime,HassGetState,HassGetWeather,HassGetCurrentDate,HassGetCurrentTime,todo_get_items,trigger_sentence
   private_phrases: "note that,take a note,make a note,remember that,remember this,i put"
   log_level: info
 schema:
   folder: str
   satellites: str
   recent_lines: int(1,50)
+  recent_chars: int(500,8000)
   keep_lines: int(100,100000)
+  archive_mb: float(0.5,50)
   poll_seconds: float(1,60)
   skip_tools: str
   private_phrases: str

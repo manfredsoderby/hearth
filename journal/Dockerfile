@@ -9,7 +9,7 @@ RUN python3 -m venv /opt/journal \
  && /opt/journal/bin/pip install --no-cache-dir --upgrade pip==25.3 \
  && /opt/journal/bin/pip install --no-cache-dir aiohttp==3.14.5
 
-COPY journal.py /opt/journal/journal.py
+COPY journal.py analyze.py /opt/journal/
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
 CMD ["/run.sh"]

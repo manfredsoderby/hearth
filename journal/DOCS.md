@@ -1,6 +1,6 @@
 # Journal
 
-Allegra's action journal. Every action she takes is written to one file with the time, what she did and why, and her prompt shows the last 10 lines. So when you ask "did you turn off the hall light?", she can see that she did, and she stops denying it.
+Allegra's action journal. Every action she takes and every reply she gives is written with the time, what, and why. Her prompt shows a short window of the newest lines, and she can look further back when asked. So when you ask "did you turn off the hall light?", she can see that she did, and she stops denying it.
 
 **Why she denied things:** with "prefer handling commands locally" on, the hub's own agent runs most commands, and Claude never sees them. Actions in another conversation (a typed request, an automation, an earlier voice session) are not in her current chat either. The journal puts all of them in one place she reads every turn.
 
@@ -34,7 +34,7 @@ Allegra's action journal. Every action she takes is written to one file with the
 
 From another app, the websocket command `{"type": "fire_event", "event_type": "allegra_journal", "event_data": {...}}` does the same.
 
-**The prompt.** The app sets `sensor.allegra_journal`: state = time of the last line, attribute `recent` = the last `recent_lines` lines, oldest first. Add this to the Claude prompt (Settings → Voice assistants → Allegra → conversation agent → Instructions):
+**The prompt.** The app sets `sensor.allegra_journal`: state = time of the last line, attribute `recent` = the last `recent_lines` lines, oldest first (and `last_said`). Add this to the Claude prompt (Settings → Voice assistants → Allegra → conversation agent → Instructions):
 
 ```
 Your action journal: the last things you did in this home, oldest first, one per line (time | by | what | why).
@@ -42,7 +42,22 @@ Your action journal: the last things you did in this home, oldest first, one per
 These lines are true. If someone asks whether you did something listed here, say yes and say what you did and when.
 Never deny an action in this list. If an action is not in the list and not in this chat, say you don't see it, rather than no.
 {{ state_attr('sensor.allegra_journal', 'recent') or 'nothing yet' }}
+The last thing you said, of any kind: {{ state_attr('sensor.allegra_journal', 'last_said') or 'nothing yet' }}
+For anything older, call the look_back tool with a few words to search for.
 ```
+
+**Version 0.2.0: what is stored, what she sees**
+
+| Store | File | Holds | Size cap |
+| --- | --- | --- | --- |
+| Her journal | `journal.txt` | actions, her replies (local and Claude), failures, event lines. Read-only lookups (time, weather, states) are left out. | newest `keep_lines` (10000) |
+| Analysis store | `conversations.jsonl` (+ `conversations.1.jsonl`) | **every** request and reply, one JSON line each: time, voice or text, path (`local` or `claude`), agent, reply, response type, ok, outcome, milliseconds | rotated at `archive_mb` (4 MB), so at most 2 x 4 MB |
+
+- **Her window:** `sensor.allegra_journal` attribute `recent` = the newest `recent_lines` (15) lines, cut to at most `recent_chars` (2500) characters. The attribute `last_said` is her newest reply of any kind, lookups included, so "what did you just say?" always has an answer. The sensor also shows `chars`, the size of the window now. The window is sent on every Claude call; roughly 4 characters make a token (an estimate, not a tokenizer count).
+- **Look back:** fire the event `allegra_journal_lookup` with `query` (words that must all appear), `hours` (0 = no limit) and `limit` (default 8, max 20). The answer appears in `sensor.allegra_journal_lookup`, attribute `result` (newest last). Script and tool text: see `look-back.yaml` in this folder.
+- **Analysis:** copy the two `conversations*.jsonl` files to the Mac and run `python3 analyze.py <folder>` (counts per day, local vs Claude, failures, actions that fell through to Claude, repeated requests, slow replies).
+- **Privacy:** a request or reply that holds a `private_phrases` phrase is stored as `[private, not stored]` (the path and result stay, for counting) and never reaches the journal or her prompt.
+- **Limit:** runs are read from the Assist pipeline debug list (the last runs of each pipeline, polled every `poll_seconds` and read at once when the Voice PE changes state). A request that does not pass through an Assist pipeline (for example an automation calling the conversation service) shows only its Claude tool calls.
 
 **Size:** the file keeps the newest `keep_lines` lines (default 5000, a few months of normal use). Delete it at any time to start over; the sensor fills again with the next action.
 
