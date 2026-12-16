@@ -7,7 +7,7 @@ RUN apt-get update \
 
 RUN python3 -m venv /opt/ib \
  && /opt/ib/bin/pip install --no-cache-dir --upgrade pip \
- && /opt/ib/bin/pip install --no-cache-dir aiohttp numpy onnxruntime tokenizers rapidfuzz huggingface_hub
+ && /opt/ib/bin/pip install --no-cache-dir aiohttp numpy onnxruntime tokenizers==0.22.1 rapidfuzz huggingface_hub
 
 COPY bench.py testset.tsv /opt/ib/
 COPY run.sh /run.sh

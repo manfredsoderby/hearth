@@ -1,5 +1,5 @@
 name: Intent bench
-version: "0.1.1"
+version: "0.1.2"
 slug: intentbench
 description: "Text-only benchmark of local intent matching (fuzzy words, small embedding models, optional tiny language model). Never touches lights, music or the voice path."
 url: https://github.com/manfredsoderby/hearth
