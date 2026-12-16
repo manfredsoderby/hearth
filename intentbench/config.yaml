@@ -1,0 +1,22 @@
+name: Intent bench
+version: "0.1.0"
+slug: intentbench
+description: "Text-only benchmark of local intent matching (fuzzy words, small embedding models, optional tiny language model). Never touches lights, music or the voice path."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_admin: true
+# Supervisor info calls only (own CPU/memory use). Cannot change anything.
+hassio_api: true
+hassio_role: default
+options:
+  run_llm: false
+  log_level: info
+schema:
+  run_llm: bool
+  log_level: list(debug|info|warning)

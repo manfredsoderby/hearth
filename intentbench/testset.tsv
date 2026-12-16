@@ -1,0 +1,102 @@
+src	text	intent
+r	Can you turn on the living room light?	LIGHT_ON
+r	Turn on the living room lights full brightness, please.	LIGHT_ON
+r	Lights up.	LIGHT_ON
+r	Uh all lights on please.	LIGHT_ON
+r	Could you turn on the kitchen light please?	LIGHT_ON
+r	Lights off.	LIGHT_OFF
+r	All lights off.	LIGHT_OFF
+r	All of the bedroom lights off.	LIGHT_OFF
+r	Turn off the kitchen lamp please.	LIGHT_OFF
+r	Could you turn off the kitchen light again, please?	LIGHT_OFF
+r	Yeah, could you turn it off please?	LIGHT_OFF
+r	Kitchen lights dim.	LIGHT_DIM
+r	Undimed	LIGHT_DIM
+r	Can you turn on your bedroom lights for one minute, please?	LIGHT_TIMED
+r	Can you turn on the kitchen lamp for ten seconds?	LIGHT_TIMED
+r	Could you turn on the kitchen lamp for 10 seconds?	LIGHT_TIMED
+r	Turn on the living room lamp for ten seconds.	LIGHT_TIMED
+r	Hallway light, please. For one minute.	LIGHT_TIMED
+r	Can you put a timer on for one minute, please?	TIMER_SET
+r	Can you put a timer on for ten seconds?	TIMER_SET
+r	You set a timer for twenty seconds.	TIMER_SET
+r	Could you set another timer for 30 seconds please?	TIMER_SET
+r	Timer for twenty seconds.	TIMER_SET
+r	Could you set another timer for thirty seconds please?	TIMER_SET
+r	Timer for fourteen minutes.	TIMER_SET
+r	Please get a 17 minute timer, please.	TIMER_SET
+r	Three minutes, please.	TIMER_SET
+r	Could you put on some music?	MUSIC_PLAY
+r	Put on Muse	MUSIC_PLAY
+r	Can you put on some morning music?	MUSIC_PLAY
+r	Play	MUSIC_PLAY
+r	Allegra play something relaxing	MUSIC_PLAY
+r	Put on Yesterday by the Beatles for me	MUSIC_PLAY
+r	Put on some motivational music.	MUSIC_PLAY
+r	Play motivational music.	MUSIC_PLAY
+r	Play Party in the USA	MUSIC_PLAY
+r	Do you play some music by an artist?	MUSIC_PLAY
+r	Could you put on smooth jazz, please?	MUSIC_PLAY
+r	Start the music again.	MUSIC_RESUME
+r	Please unpause the music.	MUSIC_RESUME
+r	Can you resume what was last playing?	MUSIC_RESUME
+r	Would you pause the music, please?	MUSIC_PAUSE
+r	Could you pause the music, please?	MUSIC_PAUSE
+r	Turn off the music.	MUSIC_PAUSE
+r	No music off.	MUSIC_PAUSE
+r	Please turn this music off that you're playing.	MUSIC_PAUSE
+r	What song is playing right now?	MUSIC_QUERY
+r	What is playing right now?	MUSIC_QUERY
+r	What's playing?	MUSIC_QUERY
+r	Is any music playing right now? Which player?	MUSIC_QUERY
+r	Can you get Netflix started on the TV?	TV_APP
+r	What's 4.22 times 9?	CLAUDE
+r	What is the latest news about the Nobel Prize in Literature?	CLAUDE
+r	Hey Allegra, will you stop waking up, please?	CLAUDE
+r	Go to sleep.	SLEEP
+r	Nothing, Allegra. Please stop listening.	SLEEP
+r	Hope	NONE
+r	Like I don't know.	NONE
+r	Yes, in town.	NONE
+r	Did that play request go through you?	CLAUDE
+r	Have you put on music in the last hour?	CLAUDE
+s	Switch on the bedroom light	LIGHT_ON
+s	Bedroom light on please	LIGHT_ON
+s	Could you light up the hallway?	LIGHT_ON
+s	Hallway light on	LIGHT_ON
+s	Kill the living room lights	LIGHT_OFF
+s	Please switch the bedroom light off	LIGHT_OFF
+s	Hallway lamp off	LIGHT_OFF
+s	Make the kitchen light dimmer	LIGHT_DIM
+s	Dim the living room lights to thirty percent	LIGHT_DIM
+s	Hallway light on for five minutes	LIGHT_TIMED
+s	Switch the bedroom light on for two minutes please	LIGHT_TIMED
+s	Kitchen lamp for thirty seconds	LIGHT_TIMED
+s	Set a timer for five minutes	TIMER_SET
+s	Start a ten minute timer	TIMER_SET
+s	Timer, 45 seconds	TIMER_SET
+s	Please set a timer for an hour	TIMER_SET
+s	Put on some jazz	MUSIC_PLAY
+s	Play Radiohead	MUSIC_PLAY
+s	Play something upbeat	MUSIC_PLAY
+s	Put on a playlist for cooking	MUSIC_PLAY
+s	Continue the music	MUSIC_RESUME
+s	Resume playing	MUSIC_RESUME
+s	Pause	MUSIC_PAUSE
+s	Stop the music please	MUSIC_PAUSE
+s	Music off	MUSIC_PAUSE
+s	Who sings this song?	MUSIC_QUERY
+s	What track is this?	MUSIC_QUERY
+s	Open Netflix on the television	TV_APP
+s	Start YouTube on the TV	TV_APP
+s	What's the capital of Peru?	CLAUDE
+s	Tell me a joke	CLAUDE
+s	How many centimetres in an inch?	CLAUDE
+s	What is seventeen times twelve?	CLAUDE
+s	Please stop listening	SLEEP
+s	Goodnight Allegra	SLEEP
+s	Kitchen bent	LIGHT_ON
+s	Turn on the catch on please	LIGHT_ON
+s	Hmm okay	NONE
+s	Never mind	NONE
+s	Thank you	NONE
