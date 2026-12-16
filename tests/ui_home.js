@@ -41,6 +41,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.strictEqual((await txt("#wtitle")).toLowerCase(), "watch"); if (pc) assert.strictEqual(await pg.$eval("#face", e => e.className), "on", "still sunflower in the wheel centre"); assert.ok(await vis("#hint"));
   let t = await tiles(); assert.ok(t.length >= 4, "tiles " + t.length); assert.strictEqual(t.filter(x => x.f).length, 1);
   assert.ok(t.some(x => x.x < 960) && t.some(x => x.x > 960), "ring on both sides"); assert.ok(t.some(x => x.y > 410) && t.some(x => x.y < 410), "ring above and below");
+  // Down must bring the app BELOW the focus into the focus (focus is on the right side; the tile just under it, y larger, becomes focused)
+  { const f0 = t.find(x => x.f), below = t.filter(x => x.x > 960 && x.y > f0.y).sort((p, q) => p.y - q.y)[0];
+    if (below) { await key("ArrowDown"); await sleep(500); assert.strictEqual((await tiles()).find(x => x.f).label, below.label, "Down focuses the app below"); await key("ArrowUp"); await sleep(500); assert.strictEqual((await tiles()).find(x => x.f).label, f0.label, "Up goes back"); } }
   const before = JSON.stringify(t.map(x => [x.x, x.y])); await key("ArrowDown"); await sleep(500); assert.notStrictEqual(JSON.stringify((await tiles()).map(x => [x.x, x.y])), before, "Down spins the ring");
   // hold OK 0.6 s on an app: Remove / Keep panel, Keep preselected, Back keeps it
   await key("ArrowLeft"); const n0 = (await tiles()).length; await pg.keyboard.down("Enter"); await sleep(900); await pg.keyboard.up("Enter"); await sleep(200);

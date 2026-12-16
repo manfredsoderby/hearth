@@ -43,7 +43,8 @@
   #hub { position: fixed; left: 50%; top: 38%; width: 22vh; height: 22vh; margin: -11vh 0 0 -11vh; border-radius: 50%;
          background: radial-gradient(circle at 40% 38%, #e0b864 0%, #8a5a1f 55%, #2a1a0a 100%); opacity: .9; }
   #hub { transition: transform 1.2s ease, opacity 1.2s ease, box-shadow 1.2s ease; box-shadow: 0 0 0 rgba(224,184,100,0); }
-  /* placeholder disc, only until the plant is ready */
+  /* no disc while she loads: the page is plain paper (night: black) until the plant fades in */
+  #hub { display: none !important; }
   #hub.listening { transform: scale(1.15); opacity: 1; box-shadow: 0 0 6vh rgba(224,184,100,.35); }
   #hub.thinking  { transform: scale(1.05); opacity: 1; box-shadow: 0 0 9vh rgba(224,184,100,.55); }
   #hub.speaking  { transform: scale(1.25); opacity: 1; box-shadow: 0 0 12vh rgba(240,196,110,.7); }
@@ -378,8 +379,8 @@
   function wheelKey(k) {
     if (k === "ArrowLeft") { cur.at = "left"; paintWheel(); }
     else if (k === "ArrowRight") { cur.at = "right"; paintWheel(); }
-    else if (k === "ArrowDown") spin(cur.at === "left" ? -1 : 1);   // Down always moves the app in the focused slot downwards
-    else if (k === "ArrowUp") spin(cur.at === "left" ? 1 : -1);
+    else if (k === "ArrowDown") spin(cur.at === "left" ? 1 : -1);   // Down brings the app below the focus into the focus (the ring turns up on the right, down on the left)
+    else if (k === "ArrowUp") spin(cur.at === "left" ? -1 : 1);
     else if (k === "Escape" || k === "Backspace" || k === "GoBack") closeWheel();
   }
   function wheelPress() {   // OK down on a tile: start the hold timer for removing
@@ -412,7 +413,7 @@
   };
   var isOK = function (e) { return e.key === "Enter" || e.key === " " || e.keyCode === 23; };
   window.addEventListener("keydown", function (e) {
-    if (stopped) return;
+    if (stopped) { location.reload(); return; }   // stopped but still on screen: any key brings the page back
     var k = e.key;
     if (isOK(e) && e.repeat) { e.preventDefault(); return; }   // holding OK must not press again (the hold timer does the work)
     if (mode === "info") {
@@ -484,7 +485,7 @@
   }
   // Sunflower Allegra: the private page (served by the hub from its share folder) runs in a frame behind the UI.
   // Until it is ready (or if the file is missing) the placeholder disc stays. State and heat hooks are forwarded to it.
-  var nightLv = 0, frame = document.getElementById("allegra"), plantOn = false, plantT = null;
+  var glLost = false, reloads = [], nightLv = 0, frame = document.getElementById("allegra"), plantOn = false, plantT = null;
   function plant() { try { var w = frame.contentWindow; return w && w.allegra && w.allegraSafe ? w : null; } catch (e) { return null; } }
   var layoutNow = null;
   function setLayout(m) { if (m !== layoutNow) { layoutNow = m; document.body.classList.toggle("parting", m === "parting"); var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
@@ -496,6 +497,7 @@
       st.textContent = "#c{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%,#000 96%,transparent 100%);" +
         "-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%,#000 96%,transparent 100%);mask-composite:intersect}";
       w.document.head.appendChild(st);
+      var cv = w.document.getElementById("c"); if (cv) cv.addEventListener("webglcontextlost", function (e) { e.preventDefault(); glLost = true; });
     } catch (e) {}
   }
   function watchPlant() {
@@ -504,6 +506,29 @@
     if (w && !plantOn) { plantOn = true; featherPlant(w); frame.classList.add("on"); hubEl.style.display = "none"; pushAllegra(); if (lowPwr) try { w.hearthLowPower(true); } catch (e) {} }
     if (!plantOn) plantT = setTimeout(watchPlant, 500);
   }
+  var stoppedAt = 0;
+  // Recovery. (1) A frame that is blank, lost its graphics, or stopped itself is reloaded (at most 4 times in 10 min, then she stays calm paper).
+  // (2) If this page was told to stop but is still on screen (screensaver never took over, or the page came back from the back/forward cache), reload the whole page.
+  function reloadPlant(why) {
+    var now = Date.now(); reloads = reloads.filter(function (t) { return now - t < 600000; });
+    if (reloads.length >= 4) return;
+    reloads.push(now); glLost = false; plantOn = false; frame.classList.remove("on");
+    try { console.log("HEARTH_HOME plant reload: " + why); } catch (e) {}
+    frame.src = "allegra?tv&clean&r=" + now; clearTimeout(plantT); sinceFrame = now; watchPlant();
+  }
+  var sinceFrame = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    if (stopped) { if (!document.hidden && now - stoppedAt > 15000) location.reload(); return; }
+    var w = plant();
+    if (plantOn) {
+      if (!w) return reloadPlant("frame gone");
+      if (glLost) return reloadPlant("graphics context lost");
+      var m = w.allegraSafe && w.allegraSafe.mode, why = String((w.allegraSafe && w.allegraSafe.why) || "");
+      if (m === "stopped" && why.indexOf("thermal") !== 0) reloadPlant("plant stopped: " + why);
+    } else if (now - sinceFrame > 40000) reloadPlant("plant never became ready");
+  }, 4000);
+  window.addEventListener("pageshow", function (e) { if (e.persisted && stopped) location.reload(); });
   frame.src = "allegra?tv&clean";
   watchPlant();
   function pollFeed() {
@@ -581,7 +606,7 @@
 
   // Fail-safe hooks the TV shell calls (same names as the Allegra and screensaver pages).
   window.hearthLowPower = function (on) { lowPwr = !!on; var w = plant(); if (w && w.hearthLowPower) try { w.hearthLowPower(!!on); } catch (e) {} };   // MODERATE heat: poll every 5 s instead of 1 s
-  window.hearthStop = function () { stopped = true; clearTimeout(plantT); var w = plant(); if (w && w.hearthStop) try { w.hearthStop(); } catch (e) {} frame.removeAttribute("src"); clearTimeout(clockT); clearTimeout(feedT); if (np) np.stop(); };
+  window.hearthStop = function () { stopped = true; stoppedAt = Date.now(); clearTimeout(plantT); plantOn = false; frame.classList.remove("on"); var w = plant(); if (w && w.hearthStop) try { w.hearthStop(); } catch (e) {} frame.removeAttribute("src"); clearTimeout(clockT); clearTimeout(feedT); if (np) np.stop(); };
 
   try { if (window.HearthNowPlaying) np = HearthNowPlaying.mount(document.getElementById("npbox"), { width: Math.round(window.innerWidth * 0.34) }); } catch (e) { console.log("card failed " + e); }
   paint(); clock(); pollFeed();
