@@ -216,24 +216,58 @@ class Archive:
                 continue
 
 
-def search(archive, journal_path, query="", hours=0, limit=8):
-    """Look back: the newest matches (all words of the query, any case) from the analysis store, as short lines.
-    Newest last. hours=0 means no time limit."""
+def parse_when(value):
+    """'2026-12-15 08:00' or ISO text (hub local time unless it has an offset) -> epoch seconds, or None."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return datetime.fromisoformat(str(value).strip().replace("Z", "+00:00")).astimezone().timestamp()
+    except ValueError:
+        return None
+
+
+def search(archive, journal_path, query="", hours=0, limit=8, since=None, until=None):
+    """Look back through every request and reply and through the journal's other lines (Claude's tool calls, events
+    from other apps). Time: hours = only the last N hours; since / until = a range (local time text). Words: all words
+    must appear; if none match every word, the entries matching most words. Result: up to `limit` lines, oldest first,
+    each with its time, what was heard, what she said, and FAILED where it failed."""
     limit = max(1, min(int(limit or 8), 20))
     terms = [t for t in re.split(r"\W+", (query or "").lower()) if t]
-    cutoff = time.time() - hours * 3600 if hours else 0
-    hits = []
+    lo = parse_when(since) or (time.time() - float(hours) * 3600 if hours else 0)
+    hi = parse_when(until) or float("inf")
+    pool = []   # (time, text to match, shown line)
     for row in archive.rows():
         try:
             t = datetime.fromisoformat(row["t"]).timestamp()
         except (KeyError, ValueError):
             continue
-        blob = f"{row.get('words', '')} {row.get('reply', '')} {row.get('what', '')}".lower()
-        if t >= cutoff and all(term in blob for term in terms):
-            mark = "" if row.get("ok", True) else " [FAILED]"
-            hits.append(f"{row['t'][:16].replace('T', ' ')} | {row.get('path')} | heard \"{clean(row.get('words'), 90)}\" | "
-                        f"said \"{clean(row.get('reply'), 160)}\"{mark}")
-    return hits[-limit:]
+        mark = "" if row.get("ok", True) else " [FAILED]"
+        shown = (f"{row['t'][:16].replace('T', ' ')} | {row.get('path')} | heard \"{clean(row.get('words'), 120)}\" | "
+                 f"said \"{clean(row.get('reply'), 240)}\"{mark}")
+        pool.append((t, f"{row.get('words', '')} {row.get('reply', '')} {row.get('what', '')}".lower(), shown))
+    try:
+        journal_lines = Path(journal_path).read_text(encoding="utf-8").splitlines() if journal_path else []
+    except OSError:
+        journal_lines = []
+    for line in journal_lines:
+        parts = line.split(" | ")
+        if len(parts) < 3 or parts[1] == "local" or parts[2].startswith("said:"):
+            continue   # local actions and replies are in the archive already, with their answers
+        try:
+            t = datetime.strptime(parts[0], "%Y-%m-%d %H:%M:%S").astimezone().timestamp()
+        except ValueError:
+            continue
+        pool.append((t, line.lower(), line[:16] + line[19:]))
+    pool = [x for x in pool if lo <= x[0] <= hi]
+    if terms:
+        scored = [(sum(term in blob for term in terms), t, shown) for t, blob, shown in pool]
+        best = max((n for n, _, _ in scored), default=0)
+        need = len(terms) if best == len(terms) else best
+        pool = [(t, "", shown) for n, t, shown in scored if n == need and n > 0]
+    pool.sort(key=lambda x: x[0])
+    return [shown for _, _, shown in pool[-limit:]]
 
 
 class Hub:
@@ -327,7 +361,7 @@ class Publisher:
 class Journal:
     """The file and the sensor. record() is the only way to write; every source calls it."""
 
-    def __init__(self, path: Path, publisher, recent=15, keep_lines=10000, private=PRIVATE_PHRASES, recent_chars=2500):
+    def __init__(self, path: Path, publisher, recent=5, keep_lines=10000, private=PRIVATE_PHRASES, recent_chars=1200):
         self.private = [p.strip() for p in private.split(",") if p.strip()]
         self.path, self.pub, self.keep_lines = Path(path), publisher, keep_lines
         self.recent_chars = recent_chars   # the window in her prompt never exceeds this many characters
@@ -540,8 +574,12 @@ class Watcher:
         data = event.get("data") or {}
         if not self.archive or not self.lookup_pub:
             return
-        hits = search(self.archive, self.journal.path, str(data.get("query") or ""), float(data.get("hours") or 0),
-                      data.get("limit") or 8)
+        try:
+            hours = float(data.get("hours") or 0)
+        except (TypeError, ValueError):
+            hours = 0
+        hits = search(self.archive, self.journal.path, str(data.get("query") or ""), hours, data.get("limit") or 8,
+                      since=data.get("since"), until=data.get("until"))
         result = "\n".join(hits) if hits else "nothing found"
         await self.lookup_pub.set(str(time.time()), {"result": result, "query": clean(data.get("query"), 80)})
 
@@ -603,9 +641,9 @@ async def amain():
         lookup_pub = Publisher(session, token, os.environ.get("HA_API", "http://supervisor/core/api"), LOOKUP_SENSOR)
         private = os.environ.get("PRIVATE_PHRASES", PRIVATE_PHRASES)
         journal = Journal(share / folder / "journal.txt", pub,
-                          recent=int(os.environ.get("RECENT_LINES") or 15),
+                          recent=int(os.environ.get("RECENT_LINES") or 5),
                           keep_lines=int(os.environ.get("KEEP_LINES") or 10000),
-                          private=private, recent_chars=int(os.environ.get("RECENT_CHARS") or 2500))
+                          private=private, recent_chars=int(os.environ.get("RECENT_CHARS") or 1200))
         archive = Archive(share / folder / "conversations.jsonl",
                           max_bytes=int(float(os.environ.get("ARCHIVE_MB") or 4) * 1_000_000), private=private)
         watcher = Watcher(hub, journal, satellites=split_list(os.environ.get("SATELLITES")),

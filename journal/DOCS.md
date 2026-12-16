@@ -43,7 +43,7 @@ These lines are true. If someone asks whether you did something listed here, say
 Never deny an action in this list. If an action is not in the list and not in this chat, say you don't see it, rather than no.
 {{ state_attr('sensor.allegra_journal', 'recent') or 'nothing yet' }}
 The last thing you said, of any kind: {{ state_attr('sensor.allegra_journal', 'last_said') or 'nothing yet' }}
-For anything older, call the look_back tool with a few words to search for.
+These are only the newest 5 lines. For ANY question about something you did, said or were asked earlier ("what did you do an hour ago", "what did I ask yesterday", "did you ..."), call the look_back tool first: give words to search for and the time (hours back, or since/until in local time). Answer from what it returns. Do not guess, and do not deny without looking.
 ```
 
 **Version 0.2.0: what is stored, what she sees**
@@ -53,8 +53,8 @@ For anything older, call the look_back tool with a few words to search for.
 | Her journal | `journal.txt` | actions, her replies (local and Claude), failures, event lines. Read-only lookups (time, weather, states) are left out. | newest `keep_lines` (10000) |
 | Analysis store | `conversations.jsonl` (+ `conversations.1.jsonl`) | **every** request and reply, one JSON line each: time, voice or text, path (`local` or `claude`), agent, reply, response type, ok, outcome, milliseconds | rotated at `archive_mb` (4 MB), so at most 2 x 4 MB |
 
-- **Her window:** `sensor.allegra_journal` attribute `recent` = the newest `recent_lines` (15) lines, cut to at most `recent_chars` (2500) characters. The attribute `last_said` is her newest reply of any kind, lookups included, so "what did you just say?" always has an answer. The sensor also shows `chars`, the size of the window now. The window is sent on every Claude call; roughly 4 characters make a token (an estimate, not a tokenizer count).
-- **Look back:** fire the event `allegra_journal_lookup` with `query` (words that must all appear), `hours` (0 = no limit) and `limit` (default 8, max 20). The answer appears in `sensor.allegra_journal_lookup`, attribute `result` (newest last). Script and tool text: see `look-back.yaml` in this folder.
+- **Her window:** `sensor.allegra_journal` attribute `recent` = the newest `recent_lines` (5) lines, cut to at most `recent_chars` (1200) characters. The attribute `last_said` is her newest reply of any kind, lookups included, so "what did you just say?" always has an answer. The sensor also shows `chars`, the size of the window now. The window is sent on every Claude call; roughly 4 characters make a token (an estimate, not a tokenizer count).
+- **Look back:** fire the event `allegra_journal_lookup` with `query` (words; all must appear, else the best partial matches), a time as `hours` (last N hours) or `since` / `until` (local time `YYYY-MM-DD HH:MM`), and `limit` (default 8, max 20). It searches every stored request and reply plus Claude's tool calls and other apps' lines. The answer appears in `sensor.allegra_journal_lookup`, attribute `result`: lines with time, what was asked, her answer, FAILED where it failed (oldest first). Script and tool text: see `look-back.yaml` in this folder.
 - **Analysis:** copy the two `conversations*.jsonl` files to the Mac and run `python3 analyze.py <folder>` (counts per day, local vs Claude, failures, actions that fell through to Claude, repeated requests, slow replies).
 - **Privacy:** a request or reply that holds a `private_phrases` phrase is stored as `[private, not stored]` (the path and result stay, for counting) and never reaches the journal or her prompt.
 - **Limit:** runs are read from the Assist pipeline debug list (the last runs of each pipeline, polled every `poll_seconds` and read at once when the Voice PE changes state). A request that does not pass through an Assist pipeline (for example an automation calling the conversation service) shows only its Claude tool calls.

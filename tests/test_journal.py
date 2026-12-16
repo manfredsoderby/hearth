@@ -179,8 +179,7 @@ async def main():
     check("archive rotates and stays bounded", arch.old.exists()
           and arch.path.stat().st_size < 1200 and arch.old.stat().st_size < 1200)
     # look back
-    hits = jn.search(arch, None, "owls")
-    check("look-back finds an old reply", len(hits) == 0 or "Owls" in hits[-1])   # may have rotated away; no crash
+    jn.search(arch, None, "owls")   # may have rotated away; no crash
     arch2 = jn.Archive(folder / "ar2" / "conversations.jsonl")
     for words, reply in (("tell me about owls", "Owls hunt at night."), ("lights off", "Done"), ("owl facts", "Owls turn heads")):
         arch2.add({"at": time.time() - 7200, "via": "text", "path": "claude", "engine": "", "words": words,
@@ -188,6 +187,25 @@ async def main():
     check("look-back finds by all words", len(jn.search(arch2, None, "owls hunt")) == 1)
     check("look-back honours hours", jn.search(arch2, None, "owls", hours=1) == [] and len(jn.search(arch2, None, "owls", hours=3)) == 2)
     check("look-back with no query gives the newest", len(jn.search(arch2, None, "", limit=2)) == 2)
+    # time ranges, partial words, and the journal's non-reply lines
+    day = datetime.now().astimezone()
+    arch3 = jn.Archive(folder / "ar3" / "conversations.jsonl")
+    for hrs, words, reply in ((30, "turn on the lamp", "Done"), (3, "what is a fox", "A fox is a small wild dog"),
+                              (1.5, "turn off the lamp", "Done"), (0.2, "who are you", "I am Allegra")):
+        arch3.add({"at": time.time() - hrs * 3600, "via": "voice", "path": "claude", "engine": "", "words": words,
+                   "reply": reply, "type": "query_answer", "ok": True, "what": "", "ms": 1})
+    jp = folder / "ar3" / "journal.txt"
+    jp.write_text(jn.make_line(time.time() - 1.9 * 3600, "claude", "HassLightSet name=Hall -> done: Hall light",
+                               'asked "hall on"') + "\n"
+                  + jn.make_line(time.time() - 600, "local", "Turned on the light", 'heard "x"') + "\n")
+    check("time: last 2 hours", len(jn.search(arch3, jp, "", hours=2)) == 3)   # lamp off, who are you, Claude's tool call
+    check("time: a range yesterday-ish", len(jn.search(arch3, jp, "lamp", since=(day - timedelta(hours=40)).strftime("%Y-%m-%d %H:%M"),
+                                                      until=(day - timedelta(hours=20)).strftime("%Y-%m-%d %H:%M"))) == 1)
+    check("words and time together", [h.split(" | ")[2] for h in jn.search(arch3, jp, "lamp", hours=2)] == ['heard "turn off the lamp"'])
+    check("partial words fall back to the best match", "fox" in jn.search(arch3, jp, "fox zebra")[0])
+    check("journal tool-call lines are searchable", any("HassLightSet" in h for h in jn.search(arch3, jp, "hall")))
+    check("answers are in the result", any('said "A fox is a small wild dog"' in h for h in jn.search(arch3, jp, "fox")))
+    check("local journal lines are not doubled", not any("Turned on the light" in h for h in jn.search(arch3, jp, "light")))
     ls = FakePub()
     w3 = jn.Watcher(hub2, j2, archive=arch2, lookup_pub=ls)
     await w3.on_lookup({"data": {"query": "owls", "hours": 5}})

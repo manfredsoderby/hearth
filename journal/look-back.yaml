@@ -1,17 +1,26 @@
-# Look-back tool for Allegra: lets her search older requests and replies, only when asked.
+# Look-back tool for Allegra: search everything she did, said or was asked, older than the 5 lines in her prompt.
 # Add under Settings > Automations & Scenes > Scripts > Add script > YAML, then expose it to Assist
 # (Settings > Voice assistants > Expose). Rollback: delete the script.
 alias: Look back
 description: >-
-  Search what Allegra did or said earlier than the journal window in her prompt. Use only when asked about
-  something older than the lines shown. Give a few words to search for, and optionally how many hours back.
+  Search what Allegra did, said or was asked earlier. Call it for ANY question about something earlier than the
+  lines in your prompt: "what did you do an hour ago", "what did I ask yesterday", "did you turn off the lamp",
+  "what did you say about owls". Give words to search for (leave empty for just a time range), and the time as
+  hours back, or as a start and end in local time (YYYY-MM-DD HH:MM). Returns up to 8 lines with time, what was
+  asked, her answer and FAILED where it failed.
 fields:
   query:
-    description: Words that must all appear in the earlier request or reply
-    example: owls
+    description: Words to search for, in the request or the answer. Empty = everything in the time range.
+    example: lamp
   hours:
-    description: How many hours back to search (0 or empty means any time)
-    example: 24
+    description: Only the last N hours (use for "an hour ago", "this morning"). 0 or empty = any time.
+    example: 2
+  since:
+    description: Start of a time range, local time YYYY-MM-DD HH:MM (use for "yesterday", "on Monday")
+    example: "2026-12-15 00:00"
+  until:
+    description: End of the time range, local time YYYY-MM-DD HH:MM
+    example: "2026-12-15 23:59"
 sequence:
   - variables:
       stamp: "{{ states('sensor.allegra_journal_lookup') }}"
@@ -19,6 +28,8 @@ sequence:
     event_data:
       query: "{{ query | default('') }}"
       hours: "{{ hours | default(0) | float(0) }}"
+      since: "{{ since | default('') }}"
+      until: "{{ until | default('') }}"
       limit: 8
   - wait_template: "{{ states('sensor.allegra_journal_lookup') != stamp }}"
     timeout: "00:00:05"

@@ -16,8 +16,8 @@ map:
 options:
   folder: allegra-journal
   satellites: assist_satellite.home_assistant_voice_0ad65f_assist_satellite
-  recent_lines: 15
-  recent_chars: 2500
+  recent_lines: 5
+  recent_chars: 1200
   keep_lines: 10000
   archive_mb: 4
   poll_seconds: 5
