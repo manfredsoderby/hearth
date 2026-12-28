@@ -65,6 +65,25 @@
   .pill { font: 500 2.6vh Xmind, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #3a2214;
           background: #efe4cc; border: .35vh solid #d9c7a0; border-radius: 99px; padding: 1.4vh 3.4vw; min-width: 9vw; text-align: center; }
   .pill.f { background: #e0b864; color: #2a1a0a; border-color: #f0d28c; }
+  /* a category menu (Lights, Air, ...): a list with its own heading on the left, and she moves to the right */
+  #menu { position: fixed; left: 5.7vw; top: 15vh; width: 39.6vw; max-height: 72vh; box-sizing: border-box; overflow: hidden; display: none; z-index: 5;
+          background: #f6eedb; border: .35vh solid #d9c7a0; border-radius: 2.6vh; padding: 3.4vh 2.5vw; }
+  #menu.on { display: block; }
+  #menu .up { font: 500 2vh Xmind, system-ui, sans-serif; letter-spacing: .3em; text-transform: uppercase; color: #8a7a62; }
+  #menu h2 { margin: .6vh 0 2.2vh; font: 500 7vh/1.1 Xmind, system-ui, sans-serif; }
+  #menu h4 { margin: 2vh 0 .6vh; font: 500 1.8vh Xmind, system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #8a7a62; }
+  #menu .row { display: flex; justify-content: space-between; align-items: center; min-height: 7vh; margin-top: .8vh; padding: 0 1.6vw; box-sizing: border-box;
+               border-radius: 1.8vh; background: #efe4cc; font: 500 3.1vh Xmind, system-ui, sans-serif; }
+  #menu .row span + span { font-weight: 400; color: #8a7a62; white-space: nowrap; }
+  #menu .row.apart { margin-top: 2.8vh; justify-content: center; }
+  #menu .row.f { background: #e0b864; color: #2a1a0a; box-shadow: 0 0 0 .5vh #7a5516; } #menu .row.f span + span { color: #2a1a0a; }
+  #menu .line { margin-top: 1vh; font: 300 2.5vh/1.4 Xmind, system-ui, sans-serif; }
+  #menu .list { padding: 0 .5vh; }
+  body.menuopen #words, body.menuopen #big:not(.ring), body.menuopen #timers, body.menuopen #npbox { display: none; }
+  body.menuopen #big.ring { z-index: 6; }
+  body.menuopen #pills, body.menuopen #cog { opacity: .3; }
+  body.night #menu { background: #0b0805; border-color: #2a2116; } body.night #menu .up, body.night #menu h4, body.night #menu .row span + span { color: #7a6c55; }
+  body.night #menu .row { background: #14100a; color: #b8a98a; } body.night #menu .row.f { background: #6b5326; color: #f0e4c4; box-shadow: 0 0 0 .5vh #8a6a2a; } body.night #menu .row.f span + span { color: #f0e4c4; }
   #npbox { position: fixed; left: 0; right: 2vw; bottom: 13vh; display: flex; justify-content: flex-end; pointer-events: none; }
   #npbox .np { position: relative; }
   #wheel { position: fixed; inset: 0; display: none; }
@@ -131,6 +150,7 @@
 <div id="wtitle"></div>
 <div id="hint">Hold OK on an app to remove it</div>
 <div id="info"></div>
+<div id="menu"></div>
 <iframe id="allegra" tabindex="-1" title="Allegra"></iframe>
 <div id="timers"></div>
 <div id="big"><div class="l"></div><div class="n"></div></div>
@@ -175,8 +195,9 @@
              ["com.disney.disneyplus", "Disney+"], ["com.wbd.stream", "HBO Max"]],
     listen: [[null, "Allegra narrator"], [null, "Radio"], ["com.spotify.tv.android", "Spotify"]],
     play:   [["hearth:party", "Party games"], [null, "Games made"]],
-    home:   [[null, "Home controls"], [null, "Home stats"], [null, "Modes"]]
+    home:   [["hearth:menu:lights", "Lights"], ["hearth:menu:air", "Air"], ["hearth:menu:clock", "Clock"], ["hearth:menu:lists", "Lists"], ["hearth:menu:today", "Today"]]
   };
+  var MENUS = { lights: "Lights", air: "Air", clock: "Clock", lists: "Lists", today: "Today" };
   var FAKE = [["com.netflix.ninja", "Netflix"], ["com.google.android.youtube.tv", "YouTube"], ["com.spotify.tv.android", "Spotify"],
               ["com.disney.disneyplus", "Disney+"], ["com.amazon.amazonvideo.livingroom", "Prime Video"], ["org.example.games", "Games"]];
   var HOLD_MS = 600;
@@ -191,6 +212,11 @@
         if (id === "play" && !localStorage.getItem("hearth-party-added")) {
           if (!v.some(function (a) { return a[0] === "hearth:party"; })) { v.unshift(DEFAULTS.play[0]); save(id, v); }
           localStorage.setItem("hearth-party-added", "1");
+        }
+        // a Home wheel saved before the category menus: the old placeholders go, the categories come in once
+        if (id === "home" && !localStorage.getItem("hearth-home-menus")) {
+          v = DEFAULTS.home.concat(v.filter(function (a) { return a[0] && String(a[0]).indexOf("hearth:menu:") !== 0; }));
+          save(id, v); localStorage.setItem("hearth-home-menus", "1");
         }
         return v;
       }
@@ -211,6 +237,7 @@
   }
   function launch(pkg, label) {
     if (!pkg) return;   // placeholder tile
+    if (pkg.indexOf("hearth:menu:") === 0) { openMenu(pkg.slice(12)); return; }
     if (pkg === "hearth:party") { location.href = "http://" + location.hostname + ":8177/tv"; return; }   // the Party games app on the same hub
     try { if (window.HearthTV && HearthTV.open) { HearthTV.open(pkg, label || ""); return; } } catch (e) {}
     console.log("open " + pkg);
@@ -264,7 +291,9 @@
     var W = window.innerWidth, H = window.innerHeight, rx = Math.max(0.2 * H, 0.47 * W - 0.20 * H), ry = 0.24 * H;
     cur.tiles.forEach(function (t, k) {
       var a = cur.ang[k] * Math.PI / 180;
-      t.style.left = (W / 2 + rx * Math.cos(a)) + "px"; t.style.top = (H * 0.40 + ry * Math.sin(a)) + "px";
+      var dx = rx * Math.cos(a), clear = 0.38 * H;
+      if (cur.n <= 6 && Math.abs(dx) < clear) dx = (Math.abs(dx) < 1 ? (Math.sin(a) > 0 ? -1 : 1) : (dx > 0 ? 1 : -1)) * clear;
+      t.style.left = (W / 2 + dx) + "px"; t.style.top = (H * 0.40 + ry * Math.sin(a)) + "px";
     });
   }
   function paintWheel() { var fk = focusK(); cur.tiles.forEach(function (t, k) { t.classList.toggle("f", k === fk); }); }
@@ -306,7 +335,9 @@
   }
   function openPicker() {
     var have = {}; cur.list.forEach(function (a) { have[a[0]] = 1; });
-    pickItems = installed().filter(function (a) { return !have[a[0]]; }); pi = 0; mode = "pick"; drawPicker();
+    var all = installed();
+    if (cur.id === "home") all = DEFAULTS.home.concat(all);   // a removed category can be put back
+    pickItems = all.filter(function (a) { return !have[a[0]]; }); pi = 0; mode = "pick"; drawPicker();
   }
   function drawPicker() {
     picker.innerHTML = "";
@@ -333,13 +364,97 @@
     confirmEl.classList.remove("on"); mode = "wheel";
     if (remove) { cur.list.splice(confIdx, 1); save(cur.id, cur.list); drawWheel(); }
   }
-  // ---- Info panel: placeholder tiles say what they will be; Home stats shows real readings from the hub ----
-  var infoEl = document.getElementById("info"), infoFrom = "bar", statsT = null, PLACE = {
+  // ---- Category menus: one heading, everything of that kind under it. She moves aside; Back returns to the Home wheel. ----
+  var menuEl = document.getElementById("menu"), menu = null, menuT = null;
+  var SKY = { "clear-night": "clear", sunny: "sunny", partlycloudy: "partly cloudy", cloudy: "cloudy", rainy: "rain", pouring: "heavy rain", snowy: "snow", "snowy-rainy": "sleet", fog: "fog", windy: "windy" };
+  function openMenu(name) {
+    if (!MENUS[name]) return;
+    menu = { name: name, sel: 0, rows: [], data: null, failed: false, face: faceEl.getAttribute("src"), css: faceEl.style.cssText };
+    mode = "menu"; wheel.classList.remove("on");
+    document.body.classList.remove("wheelopen"); document.body.classList.add("menuopen"); document.getElementById("veil").classList.remove("on");
+    dropFace(); applyLayout(); drawMenu(); readMenu();
+  }
+  function closeMenu() {
+    var m = menu; menu = null; clearTimeout(menuT); menuEl.classList.remove("on"); menuEl.innerHTML = "";
+    document.body.classList.remove("menuopen"); applyLayout();
+    mode = "wheel"; document.body.classList.add("wheelopen"); document.getElementById("veil").classList.add("on"); document.getElementById("npbox").style.opacity = 0;
+    // she is still gliding back, so the wheel shows the same still as before
+    if (m.face) { faceEl.src = m.face; faceEl.style.cssText = m.css; faceEl.className = "on"; frame.classList.add("still"); }
+    wheel.classList.add("on");
+  }
+  function readMenu() {
+    clearTimeout(menuT); var m = menu; if (!m || stopped) return;
+    var x = new XMLHttpRequest(); x.open("GET", "home/menu/" + m.name, true); x.timeout = 5000;
+    x.onload = function () { if (menu !== m) return; try { if (x.status === 200) { m.data = JSON.parse(x.responseText); m.failed = false; } else m.failed = true; } catch (e) { m.failed = true; } drawMenu(); menuT = setTimeout(readMenu, lowPwr ? 8000 : 2000); };
+    x.onerror = x.ontimeout = function () { if (menu !== m) return; m.failed = true; drawMenu(); menuT = setTimeout(readMenu, 5000); };
+    x.send();
+  }
+  function act(body) {
+    var x = new XMLHttpRequest(); x.open("POST", "home/act", true); x.timeout = 5000;
+    x.setRequestHeader("Content-Type", "application/json"); x.setRequestHeader("X-Hearth-Tv", "1");
+    x.onload = function () { menuT && clearTimeout(menuT); menuT = setTimeout(readMenu, 400); };
+    x.send(JSON.stringify(body));
+  }
+  function onOff(s) { return s === "on" ? "On" : s === "off" ? "Off" : "Not reachable"; }
+  function drawMenu() {
+    if (!menu) return;
+    var d = menu.data, rows = [];
+    menuEl.innerHTML = "";
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; menuEl.appendChild(e); return e; }
+    function row(label, value, run, cls) {
+      var r = el("div", "row" + (cls ? " " + cls : ""));
+      var a = document.createElement("span"); a.textContent = label; r.appendChild(a);
+      if (value != null) { var b = document.createElement("span"); b.textContent = value; r.appendChild(b); }
+      if (run) { if (rows.length === menu.sel) r.classList.add("f"); rows.push(run); }
+    }
+    function lines(list, empty) {
+      if (list == null) { el("div", "line", "Could not read this."); return; }
+      if (!list.length) el("div", "line list", empty);
+      list.slice(0, 7).forEach(function (t) { el("div", "line list", t); });
+      if (list.length > 7) el("div", "line list", "and " + (list.length - 7) + " more");
+    }
+    el("div", "up", "Home \u203a"); el("h2", "", MENUS[menu.name]);
+    if (menu.name === "clock") {
+      el("h4", "", "Timers");
+      var now = Date.now() / 1000, run = timers.filter(function (t) { return t.due > now; });
+      if (!run.length) el("div", "line list", "No timers running");
+      run.slice(0, 4).forEach(function (t) { var l = Math.ceil(t.due - now); row(String(t.label || "Timer"), l < 3600 ? Math.floor(l / 60) + ":" + two(l % 60) : Math.floor(l / 3600) + ":" + two(Math.floor(l % 3600 / 60)) + ":" + two(l % 60)); });
+      el("h4", "", "Alarms");
+    }
+    if (!d) el("div", "line", menu.failed ? "The hub is not answering." : "Reading\u2026");
+    else if (menu.name === "lights") {
+      d.lights.forEach(function (l) { row(l.name, onOff(l.state), function () { act({ action: "light", entity: l.entity }); }); });
+      row("All lights off", null, function () { act({ action: "lights_off" }); }, "apart");
+    } else if (menu.name === "air") {
+      var p = d.purifier;
+      row("Purifier", onOff(p.state), function () { act({ action: "purifier" }); });
+      p.modes.forEach(function (m) { row(m.charAt(0).toUpperCase() + m.slice(1), p.state === "on" && p.mode === m ? "Chosen" : "", function () { act({ action: "purifier_mode", mode: m }); }); });
+      d.readings.forEach(function (r) { el("div", "line", r.name + ": " + r.value + " " + r.unit); });
+    } else if (menu.name === "clock") lines(d.alarms, "No alarms set");
+    else if (menu.name === "lists") { el("h4", "", "Shopping list"); lines(d.shopping, "Nothing to buy"); }
+    else if (menu.name === "today") {
+      el("h4", "", "Weather");
+      el("div", "line", (d.weather.temperature != null ? Math.round(d.weather.temperature) + "\u00b0, " : "") + (SKY[d.weather.state] || d.weather.state || "") + " now");
+      d.days.slice(1, 4).forEach(function (f) { row(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(f.datetime).getDay()], (SKY[f.condition] || f.condition || "") + ", " + Math.round(f.temperature) + "\u00b0"); });
+      el("h4", "", "News");
+      if (!d.news.length) el("div", "line", "No news lines yet");
+      d.news.slice(0, 2).forEach(function (t) { el("div", "line", t); });
+    }
+    menu.rows = rows;
+    menuEl.classList.add("on");
+  }
+  function menuKey(k, ok) {
+    if (k === "Escape" || k === "Backspace" || k === "GoBack") { closeMenu(); return; }
+    var n = menu.rows.length;
+    if (k === "ArrowDown" && n) { menu.sel = Math.min(n - 1, menu.sel + 1); drawMenu(); }
+    else if (k === "ArrowUp" && n) { menu.sel = Math.max(0, menu.sel - 1); drawMenu(); }
+    else if (ok && menu.rows[menu.sel]) menu.rows[menu.sel]();
+  }
+  // ---- Info panel: placeholder tiles say what they will be ----
+  var infoEl = document.getElementById("info"), infoFrom = "bar", PLACE = {
     "Allegra narrator": "Allegra would read to you here: news, articles, stories. Not built yet.",
     "Radio": "Radio stations from the remote or by voice. Not built yet.",
-    "Games made": "Games made for the TV: trivia, word games and more. Not built yet.",
-    "Home controls": "Lights and the rest of the home, from the remote. Not built yet.",
-    "Modes": "Cozy and calm modes for the whole home. Not built yet."
+    "Games made": "Games made for the TV: trivia, word games and more. Not built yet."
   };
   function showInfo(title, text) {
     infoFrom = mode === "wheel" ? "wheel" : "bar"; mode = "info"; infoEl.innerHTML = "";
@@ -348,45 +463,8 @@
     var s = document.createElement("small"); s.textContent = "Back to close"; infoEl.appendChild(s);
     infoEl.classList.add("on");
   }
-  function closeInfo() { clearTimeout(statsT); infoEl.classList.remove("on"); mode = infoFrom; }
-  function openPlaceholder(label) { if (label === "Home stats") openStats(); else showInfo(label, PLACE[label] || (label + " is not built yet.")); }
-  function openStats() {
-    infoFrom = "wheel"; mode = "info"; infoEl.classList.add("on");
-    var x = new XMLHttpRequest(), done = false;
-    function draw(d, offline) {
-      infoEl.innerHTML = "";
-      var h = document.createElement("h3"); h.textContent = "Home stats"; infoEl.appendChild(h);
-      if (!d.rows.length) { var p = document.createElement("p"); p.textContent = offline ? "The hub is not answering and nothing was saved yet." : "No temperature, humidity or air sensors found yet."; infoEl.appendChild(p); }
-      else {
-        var t = document.createElement("table");
-        d.rows.forEach(function (r) {
-          var tr = document.createElement("tr"), a = new Date(r.at * 1000);
-          [[r.name + " · " + r.kind, ""], [r.value + (r.unit ? " " + r.unit : ""), "v"], [two(a.getHours()) + ":" + two(a.getMinutes()), "a"]].forEach(function (c) {
-            var td = document.createElement("td"); td.textContent = c[0]; if (c[1]) td.className = c[1]; tr.appendChild(td);
-          });
-          t.appendChild(tr);
-        });
-        infoEl.appendChild(t);
-      }
-      var s = document.createElement("small"); var fa = new Date((d.saved || d.at || 0) * 1000);
-      s.textContent = (offline ? "Hub offline, last values from " + two(fa.getHours()) + ":" + two(fa.getMinutes()) + ". " : "") + "Back to close"; infoEl.appendChild(s);
-    }
-    function get() {
-      if (mode !== "info" || stopped) return;
-      var q = new XMLHttpRequest(); q.open("GET", "stats.json", true); q.timeout = 4000;
-      q.onload = function () {
-        var d = null; try { d = JSON.parse(q.responseText); } catch (e) {}
-        if (d && Array.isArray(d.rows)) { try { localStorage.setItem("hearth-stats", JSON.stringify({ rows: d.rows, saved: Date.now() / 1000 })); } catch (e) {} if (mode === "info") draw(d, false); }
-        statsT = setTimeout(get, 5000);
-      };
-      q.onerror = q.ontimeout = function () {
-        var c = null; try { c = JSON.parse(localStorage.getItem("hearth-stats")); } catch (e) {}
-        if (mode === "info") draw(c || { rows: [] }, true); statsT = setTimeout(get, 5000);
-      };
-      q.send();
-    }
-    draw({ rows: [], at: 0 }, false); get();
-  }
+  function closeInfo() { infoEl.classList.remove("on"); mode = infoFrom; }
+  function openPlaceholder(label) { showInfo(label, PLACE[label] || (label + " is not built yet.")); }
   function wheelKey(k) {
     if (k === "ArrowLeft") { cur.at = "left"; paintWheel(); }
     else if (k === "ArrowRight") { cur.at = "right"; paintWheel(); }
@@ -416,6 +494,7 @@
 
   // Back key (the shell asks the page first): close confirm (= Keep), then the picker, then the wheel; otherwise the app closes.
   window.hearthBack = function () {
+    if (mode === "menu") { closeMenu(); return true; }
     if (mode === "info") { closeInfo(); return true; }
     if (mode === "confirm") { endConfirm(false); return true; }
     if (mode === "pick") { picker.classList.remove("on"); mode = "wheel"; return true; }
@@ -430,6 +509,8 @@
     if (mode === "info") {
       if (isOK(e) || k === "Escape" || k === "Backspace" || k === "GoBack") closeInfo();
       e.preventDefault();
+    } else if (mode === "menu") {
+      menuKey(k, isOK(e)); e.preventDefault();
     } else if (mode === "bar") {
       if (row === "bottom" && k === "ArrowLeft")  { focus = (focus + els.length - 1) % els.length; paint(); e.preventDefault(); }
       else if (row === "bottom" && k === "ArrowRight") { focus = (focus + 1) % els.length; paint(); e.preventDefault(); }
@@ -499,7 +580,9 @@
   var glLost = false, reloads = [], nightLv = 0, frame = document.getElementById("allegra"), plantOn = false, plantT = null;
   function plant() { try { var w = frame.contentWindow; return w && w.allegra && w.allegraSafe ? w : null; } catch (e) { return null; } }
   var layoutNow = null;
-  function setLayout(m) { if (m !== layoutNow) { layoutNow = m; document.body.classList.toggle("parting", m === "parting"); var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
+  var wantLayout = null;
+  function setLayout(m) { wantLayout = m; applyLayout(); }
+  function applyLayout() { var m = menu ? "parting" : wantLayout; if (m !== layoutNow) { layoutNow = m; document.body.classList.toggle("parting", m === "parting"); var w = plant(); if (w) try { w.allegra.layout(m); } catch (e) {} } }
   function pushAllegra() { var w = plant(); if (w) { try { w.allegra.set(state); w.allegra.setNight(nightLv); if (w.allegra.layout) w.allegra.layout(layoutNow); } catch (e) {} } }
   // The plant's paper grain ends in a faint rectangle against the plain page. Feather the canvas edges (the mask follows the canvas when it slides for "parting").
   function featherPlant(w) {

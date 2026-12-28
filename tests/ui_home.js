@@ -54,12 +54,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key("ArrowLeft"); await sleep(100); for (let i = 0; i < 6 && (await tiles()).find(x => x.f).label !== "Radio"; i++) await key("ArrowDown", 1);
   const focused = (await tiles()).find(x => x.f).label; assert.strictEqual(focused, "Radio", "could focus the Radio placeholder"); await key("Enter"); await sleep(150); assert.ok((await txt("#info")).includes("Not built yet")); await key("Escape"); assert.ok(await pg.$eval("#wheel", e => e.classList.contains("on")), "back in the wheel");
   await key("Escape");
-  // Home stats: real rows
+  // Home: categories only, each with its own menu; she moves aside
   await key("ArrowRight", 2); await key("Enter"); await sleep(300);
-  for (let i = 0; i < 6 && (await tiles()).find(x => x.f).label !== "Home stats"; i++) await key("ArrowDown", 1);
-  assert.strictEqual((await tiles()).find(x => x.f).label, "Home stats"); await key("Enter"); await sleep(1200);
-  const st = await txt("#info"); assert.ok(st.includes("21.5") && st.includes("812") && st.includes("ppm"), "stats rows: " + st);
-  await key("Escape"); await key("Escape");
+  t = await tiles(); assert.deepStrictEqual(t.map(x => x.label), ["Lights", "Air", "Clock", "Lists", "Today", "+"]);
+  assert.ok(t.every(x => Math.abs(x.x - 960) >= 400), "no tile in her column: " + t.map(x => x.x));
+  assert.strictEqual(t.find(x => x.f).label, "Lights"); await key("Enter"); await sleep(600);
+  assert.strictEqual(await txt("#menu h2"), "Lights"); assert.ok(await pg.evaluate(() => document.body.classList.contains("parting")), "she moves aside");
+  assert.strictEqual(await pg.$$eval("#menu .row", r => r.length), 5);
+  await key("ArrowDown"); await key("Enter"); await sleep(700); assert.ok((await txt("#menu .row.f")).includes("On"), "lamp switched on the fake hub");
+  await key("Escape"); assert.ok(await pg.$eval("#wheel", e => e.classList.contains("on")) && !(await pg.$eval("#menu", e => e.classList.contains("on"))), "Back returns to the Home wheel");
+  for (const name of ["Air", "Clock", "Lists", "Today"]) {
+    for (let i = 0; i < 8 && (await tiles()).find(x => x.f).label !== name; i++) await key("ArrowDown");
+    await key("Enter"); await sleep(600); assert.strictEqual(await txt("#menu h2"), name); assert.ok(!(await txt("#menu")).includes("not answering"), name); await key("Escape");
+  }
+  await key("Escape");
 
   // ring geometry: 3..8 tiles, 16:9 / 4:3 / 720p. No overlaps, inside the 5% overscan margin, title clear of the top tile, hint clear of the pills.
   for (const [w, h] of [[1920, 1080], [1440, 1080], [1280, 720]]) for (let n = 2; n <= 7; n++) {

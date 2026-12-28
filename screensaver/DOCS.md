@@ -27,6 +27,12 @@ Port 8098 on the home network: `/` the screensaver page, `/photos.json` the publ
 - Card art: upload it on the sidebar page (stays on the hub, in this app's data). The same card is used on the TV home screen and the screensaver.
 - The card follows Spotify's design guidelines: cover exactly as given with 8 px corners, play/pause and + only, LISTEN ON SPOTIFY opens the Spotify app on the TV.
 
+## Home menus (TV home page)
+
+The Home wheel holds categories: Lights, Air, Clock, Lists and Today. Each opens its own menu (`/home/menu/<name>`). Lights and Air can
+switch the four listed ceiling lamps and the purifier (`POST /home/act`). There is no login on the TV page, so **any device on the home
+network can read these menus and switch those lamps and the purifier**. Requests from other web pages are refused.
+
 ## Allegra moments (TV home page)
 
 The home page (`/home`) asks `allegra.json` once a second while the TV is on. Besides the four state words it carries `events`:

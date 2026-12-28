@@ -18,6 +18,7 @@ Unsplash API rules followed (help.unsplash.com, API guidelines, read 10 Dec 2026
 """
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -779,6 +780,100 @@ class HomeStats:
             return {"rows": list(self.rows), "at": self.at}
 
 
+class HomeMenus:
+    """The category menus of the TV home page (Lights, Air, Clock, Lists, Today). Reads a fixed set of entities when the page asks,
+    and may switch only the listed lamps and the purifier. The Home Assistant token stays in this app."""
+    LIGHTS = ("light.wiz_tunable_white_482464", "light.wiz_tunable_white_3c46c2", "light.corridor", "light.bedroom_ceiling_lamp")
+    PURIFIER, WEATHER, NEWS = "fan.living_room_air_purifier", "weather.smhi", "sensor.allegra_news"
+    SHOPPING, ALARMS = "todo.shopping_list", "todo.alarms"
+    SENSORS = (("sensor.living_room_air_purifier_pm2_5", "Particles PM2.5"), ("sensor.living_room_air_purifier_filter_remaining", "Filter left"))
+
+    def __init__(self, ha, now=time.time):
+        self.ha, self.now, self.forecast, self.forecast_at = ha, now, [], 0.0
+
+    def _state(self, eid):
+        try:
+            body, _ = self.ha.get("/api/states/" + eid)
+            return json.loads(body)
+        except Exception:
+            return {"state": "unavailable", "attributes": {}}
+
+    def _service(self, domain, service, data, response=False):
+        body, _ = self.ha.post(f"/api/services/{domain}/{service}" + ("?return_response" if response else ""), data)
+        return json.loads(body) if response else None
+
+    def _todo(self, eid):
+        try:
+            res = self._service("todo", "get_items", {"entity_id": eid, "status": ["needs_action"]}, response=True)
+            items = res["service_response"][eid]["items"]
+            return [str(i.get("summary") or "")[:60] for i in items]
+        except Exception:
+            return None
+
+    def _days(self):
+        if self.now() - self.forecast_at >= 600:
+            try:
+                res = self._service("weather", "get_forecasts", {"entity_id": self.WEATHER, "type": "daily"}, response=True)
+                self.forecast = [{k: d.get(k) for k in ("datetime", "condition", "temperature", "templow")}
+                                 for d in res["service_response"][self.WEATHER]["forecast"][:4]]
+                self.forecast_at = self.now()
+            except Exception:
+                pass
+        return self.forecast
+
+    def view(self, menu):
+        if menu == "lights":
+            out = []
+            for eid in self.LIGHTS:
+                s = self._state(eid)
+                name = re.sub(r" (ceiling )?lamps?$", "", str((s.get("attributes") or {}).get("friendly_name") or eid), flags=re.I)
+                out.append({"entity": eid, "name": name[:30], "state": s.get("state")})
+            return {"lights": out}
+        if menu == "air":
+            f = self._state(self.PURIFIER)
+            a = f.get("attributes") or {}
+            readings = []
+            for eid, label in self.SENSORS:
+                s = self._state(eid)
+                if s.get("state") not in ("unavailable", "unknown", None):
+                    readings.append({"name": label, "value": s["state"], "unit": str((s.get("attributes") or {}).get("unit_of_measurement") or "")[:8]})
+            return {"purifier": {"state": f.get("state"), "mode": a.get("preset_mode"), "modes": list(a.get("preset_modes") or [])[:5]}, "readings": readings}
+        if menu == "clock":
+            return {"alarms": self._todo(self.ALARMS)}
+        if menu == "lists":
+            return {"shopping": self._todo(self.SHOPPING)}
+        if menu == "today":
+            w, news = self._state(self.WEATHER), self._state(self.NEWS).get("attributes") or {}
+            return {"weather": {"state": w.get("state"), "temperature": (w.get("attributes") or {}).get("temperature")}, "days": self._days(),
+                    "news": [str(news[k])[:220] for k in ("sweden", "alerts", "police") if news.get(k)]}
+        raise ValueError("unknown menu")
+
+    def act(self, body):
+        action, eid = body.get("action"), body.get("entity")
+        if action == "light" and eid in self.LIGHTS:
+            self._service("light", "toggle", {"entity_id": eid})
+        elif action == "lights_off":
+            self._service("light", "turn_off", {"entity_id": list(self.LIGHTS)})
+        elif action == "purifier":
+            self._service("fan", "toggle", {"entity_id": self.PURIFIER})
+        elif action == "purifier_mode" and body.get("mode") in ((self._state(self.PURIFIER).get("attributes") or {}).get("preset_modes") or []):
+            self._service("fan", "set_preset_mode", {"entity_id": self.PURIFIER, "preset_mode": body["mode"]})
+        else:
+            raise ValueError("not allowed")
+
+
+def home_network_host(host):
+    """The Host header of a request made to the hub by address or .local name. Anything else (a web site's own name pointed at the
+    hub) is refused, so a page open in a browser elsewhere cannot use the menus."""
+    name = re.sub(r":\d+$", "", host or "").strip("[]").lower()
+    if name == "localhost" or name.endswith(".local"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_private
+    except ValueError:
+        return False
+
+
 class Unsplash:
     """Real network access. Tests replace it. The key goes in a header, never in a url."""
 
@@ -1109,7 +1204,7 @@ def credits_page(lib, sets=None):
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None, sets=None):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None, sets=None, menus=None):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
     card_path = os.path.join(data_dir, "card.webp")
@@ -1155,6 +1250,14 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 self._send(200, fonts[fn], "text/plain; charset=utf-8" if fn.endswith(".txt") else "font/woff2")
             elif path.endswith("/stats.json"):
                 self._send(200, json.dumps(stats.view() if stats else {"rows": [], "at": 0}), "application/json")
+            elif "/home/menu/" in path:
+                if not menus or not home_network_host(self.headers.get("Host")):
+                    self._send(403, "not available", "text/plain")
+                    return
+                try:
+                    self._send(200, json.dumps(menus.view(path.rsplit("/", 1)[-1])), "application/json")
+                except Exception as e:
+                    self._send(404 if isinstance(e, ValueError) else 502, "no answer", "text/plain")
             elif path.endswith("/allegra-moments.js"):
                 self._send(200, momentsjs, "text/javascript; charset=utf-8")
             elif path.endswith("/nowplaying.js"):
@@ -1228,8 +1331,33 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 return
             self._send(200, "ok", "text/plain")
 
+        def _act(self):
+            """POST /home/act from the TV home page on the home network. The custom header and JSON type keep other web pages out."""
+            host, origin = self.headers.get("Host") or "", self.headers.get("Origin")
+            if (not menus or not home_network_host(host) or self.headers.get("X-Hearth-Tv") != "1"
+                    or self.headers.get("Content-Type") != "application/json" or (origin and origin != "http://" + host)):
+                self._send(403, "only from the TV home page", "text/plain")
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if 0 < n <= 500 else None
+                if not isinstance(body, dict):
+                    raise ValueError("bad body")
+                menus.act(body)
+            except (ValueError, TypeError):
+                self._send(400, "not allowed", "text/plain")
+                return
+            except Exception as e:
+                print(f"menu action failed: {type(e).__name__}", flush=True)
+                self._send(502, "Home Assistant did not answer", "text/plain")
+                return
+            self._send(200, "ok", "text/plain")
+
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path.endswith("/home/act"):
+                self._act()
+                return
             if path.endswith("/event"):
                 self._event()
                 return
@@ -1366,7 +1494,8 @@ def main():
             time.sleep(10)
 
     threading.Thread(target=loop, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, event_key=(opts.get("event_key") or "").strip(), stats=stats, sets=sets)).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, event_key=(opts.get("event_key") or "").strip(), stats=stats, sets=sets,
+                                                           menus=HomeMenus(HomeAssistant(token)) if token else None)).serve_forever()
 
 
 if __name__ == "__main__":
