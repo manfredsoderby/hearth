@@ -28,6 +28,8 @@ for text, kind in {
     "That was wrong.": "wrong", "wrong": "wrong", "no, that's not what I said": "wrong",
     "stop": "", "stop the music": "", "good morning": "", "turn off the lights": "", "cancel the alarm": "",
     "what is wrong with my sleep": "", "yes remove it": "",
+    "cancel all timers": "timers_all", "stop all of my timers": "timers_all", "cancel my timers": "timers_all",
+    "cancel the timer": "", "cancel all alarms": "", "cancel timers": "",
     "turn on undo test": "", "add undo tape to the shopping list": "",
     "could you please undo the last change": "undo",
 }.items():
@@ -41,7 +43,7 @@ GROUPS = {"light.main": ["light.kitchen", "light.living"]}
 class FakeHub:
     def __init__(self):
         self.the_runs, self.calls, self.lists, self.said = [], [], {}, []
-        self.the_states, self.the_timers = {}, set()
+        self.the_states, self.the_timers, self.the_native = {}, set(), []
 
     async def runs(self): return self.the_runs
     async def targets(self): return NAMES, GROUPS
@@ -50,6 +52,7 @@ class FakeHub:
     async def items(self, e): return self.lists.get(e, [])
     async def running(self): return self.the_timers
     async def say_timer(self, t): self.said.append(t)
+    async def native_timers(self): return self.the_native
     async def calendar_remove(self): return "Remove Dentist on Friday? Say: Allegra, yes remove it."
 
 
@@ -178,6 +181,27 @@ async def main():
     await ask(t, "stop everything")
     await ask(t, "good")
     check("moved on", await ask(t, "yes cancel them"), "There is nothing waiting to be cancelled.")
+
+    # every timer, wherever it lives
+    hub, memory, t = make()
+    check("no timers", await ask(t, "cancel all timers"), "There are no timers running.")
+    hub.lists = {"todo.alarms": [{"uid": "t", "summary": "Timer 5 minutes"}, {"uid": "w", "summary": "Wake-up"}]}
+    hub.the_timers, hub.the_native = {"quick"}, [("eggs", "timer_list.voice", "n1")]
+    check("all timers", await ask(t, "cancel all timers"), "Cancelled 3 timers.")
+    check("where", (hub.calls, hub.said), ([("todo", "remove_item", {"entity_id": "todo.alarms", "item": "t"}),
+          ("timer_list", "cancel_timer", {"entity_id": "timer_list.voice", "timer_id": "n1"})],
+          ["cancel the quick timer"]))
+
+    # undoing one of the speaker's own timers
+    hub, memory, t = make()
+    memory.running_timers(set())
+    NOW[0] -= 29
+    memory.running_timers({("", "timer_list.voice", "n2")})
+    NOW[0] += 29
+    hub.the_runs = [run("set a timer for five minutes")]
+    check("native undo", await ask(t, "undo"), "Undo starting the timer? Say: Allegra, yes undo it.")
+    await ask(t, "yes undo it")
+    check("native gone", hub.calls, [("timer_list", "cancel_timer", {"entity_id": "timer_list.voice", "timer_id": "n2"})])
 
     # good / wrong
     hub, memory, t = make()

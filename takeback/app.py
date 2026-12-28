@@ -41,6 +41,8 @@ PATTERNS = (
     ("undo_yes", r"yes( please)? undo( it| that)?( please)?"),
     ("stop_yes", r"yes( please)? cancel (them|those|it all|all of them|everything)( please)?"),
     ("stop_all", r"(please )?(stop|cancel) everything( please| now)?"),
+    ("timers_all", r"((can|could|would|will) you )?(please )?(cancel|stop|delete|clear|remove) "
+                   r"((all|every)( of)?( the| my)? timers?|(the|my) timers)( please| now)?"),
     ("undo", r"((can|could|would|will) you )?(please )?(undo( that| it| this)?|undo (the |my |your )?last "
              r"(thing|action|one|change|command|request)( you did)?|undo what you( just)? did|"
              r"revert (that|it|this|the last change)|take (that|it) back)( please)?"),
@@ -229,6 +231,7 @@ class Memory:
                 self.lists.append((self.now(), entity, "removed", item))
 
     def running_timers(self, names):
+        """names: what is running now, Timers app names and (name, list, id) of the speaker's own."""
         if self.running is not None:
             for name in names - self.running:
                 self.timers.append((self.now(), name))
@@ -294,9 +297,10 @@ def describe(changes, names, groups, now):
                 due = str(item["due"])
                 data["due_datetime" if "T" in due else "due_date"] = due
             steps.append(("call", "todo", "add_item", data))
-    for name in changes["timers"]:
-        said.append(f"starting the {name} timer")
-        steps.append(("timer", name))
+    for timer in changes["timers"]:
+        name = timer[0] if isinstance(timer, tuple) else timer
+        said.append(f"starting the {name} timer" if name else "starting the timer")
+        steps.append(("native", *timer[1:]) if isinstance(timer, tuple) else ("timer", timer))
     return listing(said) if said else "", steps
 
 
@@ -320,8 +324,8 @@ class Feedback:
 
 
 class Takeback:
-    """The logic. hub supplies runs(), targets(), states(), call(), items(), running(), say_timer() and
-    calendar_remove()."""
+    """The logic. hub supplies runs(), targets(), states(), call(), items(), running(), native_timers(),
+    say_timer() and calendar_remove()."""
 
     def __init__(self, hub, memory, feedback, now=time.time):
         self.hub, self.memory, self.feedback, self.now = hub, memory, feedback, now
@@ -377,6 +381,8 @@ class Takeback:
                     await self.hub.call(*step[1:])
                 elif step[0] == "timer":
                     await self.hub.say_timer(f"cancel the {step[1]} timer")
+                elif step[0] == "native":
+                    await self.hub.call("timer_list", "cancel_timer", {"entity_id": step[1], "timer_id": step[2]})
             except Exception as e:
                 log.warning("A step failed: %s", type(e).__name__)
                 failed += 1
@@ -430,16 +436,33 @@ class Takeback:
                 waiting.append(f"{'a' if word == 'wake-up' else 'an'} {word} {clock(items[0].get('due'), now)}".rstrip())
             elif items:
                 waiting.append(plural(len(items), word))
-        running = await self.hub.running()
-        steps += [("timer", n) for n in sorted(running)]
-        if timers + len(running):
-            waiting.append(plural(timers + len(running), "timer"))
+        count, more = await self.countdowns()
+        steps += more
+        if timers + count:
+            waiting.append(plural(timers + count, "timer"))
         reminders = await self.hub.items("todo.reminders")
         if reminders:
             waiting.append(plural(len(reminders), "reminder"))
             steps += [("call", "todo", "remove_item", {"entity_id": "todo.reminders", "item": i["uid"]})
                       for i in reminders]
         return waiting, steps
+
+    async def countdowns(self):
+        """Running countdowns outside todo.alarms, as (how many, steps): the Timers app's and the speaker's own."""
+        running, native = await self.hub.running(), await self.hub.native_timers()
+        steps = [("timer", n) for n in sorted(running)] + [("native", e, i) for _, e, i in native]
+        return len(steps), steps
+
+    async def do_timers_all(self):
+        _, steps = await self.countdowns()
+        steps = [("call", "todo", "remove_item", {"entity_id": "todo.alarms", "item": i["uid"]})
+                 for i in await self.hub.items("todo.alarms")
+                 if (i.get("summary") or "").lower().startswith("timer")] + steps
+        if not steps:
+            return "There are no timers running."
+        if await self.run_steps(steps):
+            return "I could not cancel all the timers."
+        return f"Cancelled {plural(len(steps), 'timer')}."
 
     async def do_stop_yes(self):
         pending, self.pending_stop = self.pending_stop, None
@@ -563,6 +586,22 @@ class Hub:
                 out.append(read_run(detail.get("events", [])))
         return out
 
+    async def native_timers(self):
+        """(name, list, id) of the timers running or paused in Home Assistant's timer lists (voice timers)."""
+        entities = [e for e in await self.states() if e.startswith("timer_list.")]
+        out = []
+        for entity in entities:
+            try:
+                result = await self.command("call_service", domain="timer_list", service="get_timers",
+                                            target={"entity_id": entity}, return_response=True)
+            except RuntimeError:
+                log.warning("Could not read %s", entity)
+                continue
+            for t in ((result.get("response") or {}).get(entity) or {}).get("timers") or []:
+                if t.get("status") in ("active", "paused"):
+                    out.append((str(t.get("name") or ""), entity, t["timer_id"]))
+        return out
+
     async def call(self, domain, service, data):
         await self.command("call_service", domain=domain, service=service, service_data=data)
 
@@ -638,7 +677,7 @@ async def run(session, env, feedback):
 
     async def poll():
         while True:
-            memory.running_timers(await hub.running())
+            memory.running_timers(await hub.running() | set(await hub.native_timers()))
             await asyncio.sleep(2)
     poller = asyncio.create_task(poll())
     try:

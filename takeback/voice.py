@@ -12,6 +12,8 @@ SENTENCES = [
     PRE + "take (that|it) back [please]",
     "yes [please] undo [it|that] [please]",
     "[please] (stop|cancel) everything [please|now]",
+    PRE + "(cancel|stop|delete|clear|remove) (all|every) [of] [the|my] timer[s] [please|now]",
+    PRE + "(cancel|stop|delete|clear|remove) (the|my) timers [please|now]",
     "yes [please] cancel (them|those|it all|all of them|everything) [please]",
     "good",
     "good (answer|job|one)",
