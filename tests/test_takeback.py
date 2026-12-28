@@ -91,6 +91,8 @@ async def main():
     check("calls", hub.calls, [("light", "turn_on", {"entity_id": e, "brightness": 120, "color_temp_kelvin": 2700})
                                for e in ("light.kitchen", "light.living")])
     check("only once", await ask(t, "yes undo it"), "There is nothing waiting to be undone.")
+    check("not offered again", (await ask(t, "undo")).startswith("I haven't"), True)
+    t.undone.clear()
 
     # yes too late, or after something else
     await ask(t, "undo")
@@ -152,7 +154,7 @@ async def main():
     check("added back", hub.calls, [("todo", "add_item", {"entity_id": "todo.shopping_list", "item": "milk"})])
 
     # calendar goes to the Calendar app
-    hub.the_runs = [run("add dentist to the calendar", "Added Dentist, on Friday, to the shared calendar.")]
+    hub.the_runs = [run("add dentist to the calendar", "Added Dentist, on Friday, to the shared calendar.", ago=20)]
     check("calendar", (await ask(t, "undo")).startswith("Remove Dentist"), True)
 
     # stop everything

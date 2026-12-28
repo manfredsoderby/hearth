@@ -325,7 +325,8 @@ class Takeback:
 
     def __init__(self, hub, memory, feedback, now=time.time):
         self.hub, self.memory, self.feedback, self.now = hub, memory, feedback, now
-        self.pending_undo = None     # (expires, steps, words said)
+        self.pending_undo = None     # (expires, steps, words said, start of the run)
+        self.undone = deque(maxlen=50)   # runs already undone, so they are not offered again
         self.pending_stop = None     # (expires, steps)
 
     async def answer(self, text):
@@ -349,11 +350,13 @@ class Takeback:
     async def do_undo(self):
         names, groups = await self.hub.targets()
         for run in await self.recent(UNDO_S):
+            if run["start"] in self.undone:
+                continue
             if run["reply"].startswith("Added ") and "calendar" in run["reply"]:
                 return await self.hub.calendar_remove()      # the calendar asks its own question
             what, steps = describe(self.memory.during(run, names, groups), names, groups, self.now())
             if steps:
-                self.pending_undo = (self.now() + PENDING_S, steps, what)
+                self.pending_undo = (self.now() + PENDING_S, steps, what, run["start"])
                 return f"Undo {what}? Say: Allegra, yes undo it."
         return "I haven't changed anything in the last ten minutes that I can undo."
 
@@ -362,6 +365,8 @@ class Takeback:
         if not pending or self.now() > pending[0]:
             return "There is nothing waiting to be undone."
         failed = await self.run_steps(pending[1])
+        if not failed:
+            self.undone.append(pending[3])
         return "I could not undo all of it." if failed else f"Undone: {pending[2]}."
 
     async def run_steps(self, steps):

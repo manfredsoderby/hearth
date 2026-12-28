@@ -1,5 +1,5 @@
 name: Take back
-version: "0.1.2"
+version: "0.1.3"
 slug: takeback
 description: "\"Undo\" (names what it will undo and asks first), \"stop everything\" (asks before cancelling anything set for later) and \"good\" / \"wrong\" (stored for tuning), by voice. Stays on the hub."
 url: https://github.com/manfredsoderby/hearth
