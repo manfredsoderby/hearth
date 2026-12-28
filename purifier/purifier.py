@@ -17,6 +17,12 @@ from philips_airctrl.coap.client import Client
 
 log = logging.getLogger("purifier")
 
+# The client sends each request once, so one lost packet ends a connection. That is routine: reconnect fast,
+# and report the purifier as offline only when it has stayed silent.
+FIRST_STATUS_TIMEOUT = 15   # the library waits for the first status with no limit of its own
+FIRST_RETRY = 1
+OFFLINE_AFTER = 45
+
 PRESETS = {"auto": 0, "sleep": 17, "turbo": 18}
 PRESET_NAMES = {v: k for k, v in PRESETS.items()}
 
@@ -108,7 +114,7 @@ class Bridge:
         self.base = f"home/{room}/purifier"
         self.client: Client | None = None
         self.announced = False
-        self.last_seen = 0.0
+        self.live = asyncio.Event()   # set while the purifier is sending status
 
     async def run(self):
         while True:   # MQTT connection loop
@@ -124,33 +130,43 @@ class Bridge:
                 await asyncio.sleep(10)
 
     async def device_loop(self, mqtt):
-        backoff = 5
+        backoff = FIRST_RETRY
+        silent_since = None
         while True:
             try:
                 self.client = await asyncio.wait_for(Client.create(host=self.host), timeout=15)
+                stream = self.client.observe_status()
+                raw = await asyncio.wait_for(anext(stream), timeout=FIRST_STATUS_TIMEOUT)
                 log.info("Connected to the purifier at %s", self.host)
-                backoff = 5
-                async for raw in self.client.observe_status():
-                    state = readable(raw)
-                    self.last_seen = time.time()
-                    if not self.announced:
-                        for topic, cfg in discovery(self.base, self.room, state):
-                            await mqtt.publish(topic, json.dumps(cfg), retain=True)
-                        self.announced = True
-                        log.info("Announced %s (%s, firmware %s) to Home Assistant",
-                                 state["name"], state["model"], state["firmware"])
-                    await mqtt.publish(f"{self.base}/state", json.dumps(state), retain=True)
-                    await mqtt.publish(f"{self.base}/availability", "online", retain=True)
+                backoff, silent_since = FIRST_RETRY, None
+                self.live.set()
+                await self._publish(mqtt, raw)
+                async for raw in stream:
+                    await self._publish(mqtt, raw)
                 raise ConnectionError("status stream ended")
             except aiomqtt.MqttError:
                 raise
             except Exception as e:  # device unreachable, timeouts, protocol hiccups
+                self.live.clear()
+                silent_since = silent_since or time.monotonic()
                 log.warning("Purifier connection problem (%s%s); retrying in %d s",
                             type(e).__name__, f": {e}" if str(e) else "", backoff)
-                await mqtt.publish(f"{self.base}/availability", "offline", retain=True)
+                if time.monotonic() - silent_since >= OFFLINE_AFTER:
+                    await mqtt.publish(f"{self.base}/availability", "offline", retain=True)
                 await self._close()
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 120)
+
+    async def _publish(self, mqtt, raw: dict):
+        state = readable(raw)
+        if not self.announced:
+            for topic, cfg in discovery(self.base, self.room, state):
+                await mqtt.publish(topic, json.dumps(cfg), retain=True)
+            self.announced = True
+            log.info("Announced %s (%s, firmware %s) to Home Assistant",
+                     state["name"], state["model"], state["firmware"])
+        await mqtt.publish(f"{self.base}/state", json.dumps(state), retain=True)
+        await mqtt.publish(f"{self.base}/availability", "online", retain=True)
 
     async def command_loop(self, mqtt):
         async for msg in mqtt.messages:
@@ -160,7 +176,9 @@ class Bridge:
             if values is None:
                 log.warning("Ignored unknown command %s=%r", entity, payload)
                 continue
-            if self.client is None:
+            try:
+                await asyncio.wait_for(self.live.wait(), timeout=15)   # ride out a reconnect
+            except TimeoutError:
                 log.warning("Command %s=%r dropped: purifier not connected", entity, payload)
                 continue
             try:
