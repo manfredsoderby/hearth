@@ -29,9 +29,9 @@ PORT = 8080
 THREADS = int(env("BB_THREADS", "5"))
 REPEATS = int(env("BB_REPEATS", "5"))
 MODELS = [  # (name, Hugging Face repo, quantisation)
+    ("Qwen3.5 4B", "unsloth/Qwen3.5-4B-GGUF", "Q4_K_M"),
     ("Qwen3.5 2B", "unsloth/Qwen3.5-2B-GGUF", "Q4_K_M"),
     ("Phi-4 mini", "unsloth/Phi-4-mini-instruct-GGUF", "Q4_K_M"),
-    ("LFM2.5 8B-A1B", "LiquidAI/LFM2.5-8B-A1B-GGUF", "Q4_K_M"),
 ]
 EXTRA = env("BB_SERVER_ARGS", "").split()  # e.g. "--device none" to keep a Mac on its CPU
 INTENTS = ["LIGHT_ON", "LIGHT_OFF", "LIGHT_DIM", "LIGHT_TIMED", "TIMER_SET", "MUSIC_PLAY", "MUSIC_RESUME",
