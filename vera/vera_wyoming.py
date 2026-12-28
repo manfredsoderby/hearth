@@ -264,7 +264,7 @@ def main():
         name="vera", description="Allegra's voice (Pocket TTS, Vera)",
         attribution=Attribution(name="Kyutai Pocket TTS; voice derived from CSTR VCTK Corpus 0.92, University of Edinburgh (CC BY 4.0)",
                                 url="https://github.com/kyutai-labs/pocket-tts"),
-        installed=True, version="1.2.0", supports_synthesize_streaming=True,
+        installed=True, version="1.3.0", supports_synthesize_streaming=True,
         voices=[TtsVoice(name="vera", description="Vera", attribution=Attribution(
             name="VCTK corpus, speaker p229 (CC BY 4.0)", url="https://datashare.ed.ac.uk/handle/10283/3443"),
             installed=True, version=None, languages=["en"])])])

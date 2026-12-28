@@ -19,6 +19,7 @@ options:
   repeats: 5
   accuracy: true
   busy_test: true
+  model_cores: "0-3"
   vera_uri: tcp://2cc80adb-vera:10210
   stt_uri: tcp://core-whisper:10300
 schema:
@@ -26,5 +27,6 @@ schema:
   repeats: int(1,20)
   accuracy: bool
   busy_test: bool
+  model_cores: match(^[0-9,-]*$)
   vera_uri: str
   stt_uri: str

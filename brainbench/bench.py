@@ -149,6 +149,7 @@ class Load(threading.Thread):
         self.vera_uri, self.stt_uri = vera_uri, stt_uri
         self.stop = threading.Event()
         self.rounds, self.error = 0, None
+        self.first_sound, self.times_real = [], []  # how Vera herself is doing while the model works
 
     def run(self):
         try:
@@ -163,7 +164,8 @@ class Load(threading.Thread):
         from wyoming.tts import Synthesize
 
         while not self.stop.is_set():
-            chunks = []
+            chunks, began = [], time.perf_counter()
+            first = None
             async with AsyncClient.from_uri(self.vera_uri) as vera:
                 await vera.write_event(Synthesize(text="This is a test sentence, spoken to keep the hub busy.").event())
                 while True:
@@ -171,10 +173,14 @@ class Load(threading.Thread):
                     if event is None or AudioStop.is_type(event.type):
                         break
                     if AudioChunk.is_type(event.type):
+                        first = first or time.perf_counter() - began
                         chunks.append(AudioChunk.from_event(event))
             if not chunks:
                 raise RuntimeError("Vera sent no audio")
             c = chunks[0]
+            sound = sum(len(x.audio) for x in chunks) / (c.rate * c.width * c.channels)
+            self.first_sound.append(first)
+            self.times_real.append(sound / (time.perf_counter() - began))
             async with AsyncClient.from_uri(self.stt_uri) as stt:
                 await stt.write_event(Transcribe(language="en").event())
                 await stt.write_event(AudioStart(c.rate, c.width, c.channels).event())
@@ -205,6 +211,33 @@ def accuracy():
         if got != row["intent"]:
             misses.append([row["text"], row["intent"], got])
     return {"right": right, "of": len(rows), "median_s": round(statistics.median(seconds), 2), "misses": misses}
+
+
+def parse_cores(text):
+    """"0-3" or "0,2,4" -> a set of core numbers; empty -> no pinning."""
+    cores = set()
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        low, _, high = part.partition("-")
+        cores.update(range(int(low), int(high or low) + 1))
+    return cores
+
+
+def busy_test(result, key):
+    """Speed of the model and of Vera while both work. Stored only if the load really ran."""
+    load = Load(env("BB_VERA_URI", "tcp://2cc80adb-vera:10210"), env("BB_STT_URI", "tcp://core-whisper:10300"))
+    load.start()
+    deadline = time.time() + 90
+    while load.rounds == 0 and load.error is None and time.time() < deadline:
+        time.sleep(0.2)
+    measured = speed(cache=True) if load.rounds else None
+    load.stop.set()
+    load.join(180)
+    if load.error or not measured:  # not a valid busy measurement
+        result["busy_error"] = load.error or "no full speak-and-listen round in 90 s"
+        return
+    measured["vera_first_sound_s"] = round(statistics.median(load.first_sound), 2)
+    measured["vera_times_real"] = round(statistics.median(load.times_real), 1)
+    result[key] = measured
 
 
 def bench_model(name, repo, quant):
@@ -240,18 +273,15 @@ def bench_model(name, repo, quant):
         result["quiet_cached"] = speed(cache=True)
         if env("BB_BUSY_TEST", "true") == "true":
             log(f"{name}: speed while Vera and Whisper work")
-            load = Load(env("BB_VERA_URI", "tcp://2cc80adb-vera:10210"), env("BB_STT_URI", "tcp://core-whisper:10300"))
-            load.start()
-            deadline = time.time() + 90
-            while load.rounds == 0 and load.error is None and time.time() < deadline:
-                time.sleep(0.2)
-            if load.rounds:
-                result["busy_cached"] = speed(cache=True)
-            load.stop.set()
-            load.join(180)
-            if load.error or "busy_cached" not in result:
-                result.pop("busy_cached", None)  # not a valid busy measurement
-                result["busy_error"] = load.error or "no full speak-and-listen round in 90 s"
+            busy_test(result, "busy_cached")
+            cores = parse_cores(env("BB_MODEL_CORES", ""))
+            if cores and hasattr(os, "sched_setaffinity"):
+                log(f"{name}: the same with the model kept on cores {sorted(cores)}")
+                for thread in os.listdir(f"/proc/{server.pid}/task"):
+                    os.sched_setaffinity(int(thread), cores)
+                busy_test(result, "busy_pinned")
+                for thread in os.listdir(f"/proc/{server.pid}/task"):
+                    os.sched_setaffinity(int(thread), os.sched_getaffinity(0))
         if env("BB_ACCURACY", "true") == "true":
             log(f"{name}: understanding test")
             result["intents"] = accuracy()
@@ -287,13 +317,14 @@ def page():
     rows = ""
     for name, m in (report or {}).get("models", {}).items():
         if "error" in m:
-            rows += f"<tr><td>{html.escape(name)}<td colspan=5>{html.escape(m['error'])}"
+            rows += f"<tr><td>{html.escape(name)}<td colspan=6>{html.escape(m['error'])}"
             continue
-        cell = lambda k: (f"{m[k]['first_word_s']} s, {m[k]['tokens_per_s']} tok/s" if k in m
+        cell = lambda k: (f"{m[k]['first_word_s']} s, {m[k]['tokens_per_s']} tok/s"
+                          + (f"; Vera {m[k]['vera_times_real']}x real time" if "vera_times_real" in m[k] else "") if k in m
                           else html.escape(m.get("busy_error", "-")))
         intents = m.get("intents")
         rows += (f"<tr><td>{html.escape(name)}<td>{cell('quiet_fresh')}<td>{cell('quiet_cached')}"
-                 f"<td>{cell('busy_cached')}<td>{str(intents['right']) + '/' + str(intents['of']) if intents else '-'}"
+                 f"<td>{cell('busy_cached')}<td>{cell('busy_pinned')}<td>{str(intents['right']) + '/' + str(intents['of']) if intents else '-'}"
                  f"<td>{m['memory_used_gb']} GB")
     chat = "".join(f"<h3>{html.escape(n)}</h3>" + "".join(f"<p><b>{html.escape(q)}</b><br>{html.escape(a)}" for q, a in m["chat"])
                    for n, m in (report or {}).get("models", {}).items() if "chat" in m)
@@ -302,7 +333,7 @@ def page():
 <h1>Brain bench</h1><p>Takes a while and makes the hub slow to answer while it runs. Changes nothing.
 <form method=post action=start><button {'disabled' if state['busy'] else ''}>Start</button></form>
 <p>{'Running. Reload to update.' if state['busy'] else ''}
-<table><tr><th>Model<th>First word, reading everything<th>First word, cached<th>While voice works<th>Intents right<th>Memory{rows}</table>
+<table><tr><th>Model<th>First word, reading everything<th>First word, cached<th>While voice works<th>Same, model pinned<th>Intents right<th>Memory{rows}</table>
 {chat}<pre>{html.escape(chr(10).join(state['log'][-20:]))}</pre>"""
 
 
