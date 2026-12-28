@@ -134,7 +134,7 @@ def shape_state(s):
             "attrs": {k: a[k] for k in ATTR_KEEP if k in a}}
 
 
-BUTTON_RE = re.compile(r"^(light|fan|list|weather|news|ask|music|timers|party|lights):[A-Za-z0-9_.' ?!,-]{0,120}$")
+BUTTON_RE = re.compile(r"^(light|fan|list|weather|news|ask|music|timers|party|lights|cat):[A-Za-z0-9_.' ?!,-]{0,120}$")
 
 
 class Buttons:
@@ -149,6 +149,9 @@ class Buttons:
 
     def get(self, user):
         return list(self.data.get(user, []))
+
+    def has(self, user):
+        return user in self.data
 
     def put(self, user, items):
         if not isinstance(items, list) or len(items) > 40:
@@ -444,7 +447,7 @@ def make_app(front):
 
     @routes.get("/api/buttons")
     async def buttons_get(request):
-        return web.json_response({"buttons": front.buttons.get(user_of(request)),
+        return web.json_response({"buttons": front.buttons.get(user_of(request)), "set": front.buttons.has(user_of(request)),
                                   "name": request.headers.get("X-Remote-User-Display-Name") or ""}, headers=no_cache)
 
     @routes.put("/api/buttons")

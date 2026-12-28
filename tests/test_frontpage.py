@@ -125,7 +125,8 @@ async def main():
         r = await c.get("/")
         check("page has no screen-height text sizes", "cqh" not in await r.text())
         r = await c.get("/api/buttons", headers={"X-Remote-User-Id": "manfred-id"})
-        check("buttons: empty canvas at first", (await r.json())["buttons"] == [])
+        j = await r.json()
+        check("buttons: nothing saved at first", j["buttons"] == [] and j["set"] is False)
         r = await c.put("/api/buttons", json={"buttons": ["light:light.a", "list:todo.shop", "ask:What's the weather tomorrow?", "light:light.a"]}, headers={"X-Remote-User-Id": "manfred-id"})
         check("buttons: saved, duplicates dropped", r.status == 200 and (await r.json())["buttons"] == ["light:light.a", "list:todo.shop", "ask:What's the weather tomorrow?"])
         r = await c.get("/api/buttons", headers={"X-Remote-User-Id": "alice-id"})
@@ -187,6 +188,9 @@ async def consistency():
         check("unknown music action refused", r.status == 400)
         r = await c.put("/api/buttons", json={"buttons": ["music:home", "timers:all", "party:games"]})
         check("new button kinds accepted", r.status == 200)
+        r = await c.put("/api/buttons", json={"buttons": ["cat:lights", "ask:hi"]})
+        check("categories accepted", r.status == 200)
+        check("saved is remembered as set", (await (await c.get("/api/buttons")).json())["set"] is True)
 
 
 asyncio.run(main())

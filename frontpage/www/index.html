@@ -82,6 +82,7 @@
   .rooms { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .rooms .btn small { display:block; } .rooms .all { grid-column:1/-1; min-height:58px; align-items:center; justify-content:center; }
   .chip.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
   #sheet p { margin:0 0 12px; }
+  #sheet h3 { margin:18px 0 6px; font-size:.78rem; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--soft); } #sheet h3:first-child { margin-top:0; }
 </style>
 </head>
 <body>
@@ -94,7 +95,7 @@
   </div>
   <div id="answer"></div>
   <div id="canvas"></div>
-  <div id="empty">Your canvas is empty. Search for something and tap <b>+</b> to put a button here.</div>
+  <div id="empty">No menus here. Search for something and tap <b>+</b> to bring its menu back.</div>
   <button id="edit" type="button">Edit buttons</button>
 </div>
 <div id="shade"></div>
@@ -111,33 +112,33 @@ const COND = { 'clear-night':'clear', sunny:'sunny', partlycloudy:'partly cloudy
 const LIST_WORDS = { 'todo.shopping_list':'groceries shop buy food', 'todo.reminders':'remind', 'todo.wanted_features':'notes note features bugs ideas', 'todo.alarms':'alarm timer wake clock' };
 const split = key => { const i = key.indexOf(':'); return [key.slice(0,i), key.slice(i+1)]; };
 
-/* ---------- everything that can be searched: one catalogue, same names Allegra uses ---------- */
+/* ---------- categories: the top level holds only these; each opens its own menu. Same names as the TV. ---------- */
+const CATS = [
+  {id:'lights', name:'Lights', words:'light lamp kitchen living room corridor bedroom', ents:()=>S.lights},
+  {id:'air',    name:'Air',    words:'air purifier fan filter pm', ents:()=>S.fan ? [S.fan, 'sensor.living_room_air_purifier_pm2_5', 'sensor.living_room_air_purifier_filter_remaining'] : []},
+  {id:'listen', name:'Listen', words:'music song play pause next skip volume spotify speaker', ents:()=>S.music},
+  {id:'play',   name:'Play',   words:'party games fishbowl fake artist', ents:()=>[]},
+  {id:'clock',  name:'Clock',  words:'timer timers alarm alarms reminder reminders wake countdown', ents:()=>['todo.alarms','todo.reminders'].filter(e=>S.lists.includes(e))},
+  {id:'lists',  name:'Lists',  words:'shopping groceries shop buy food notes features bugs ideas', ents:()=>S.lists.filter(e=>e!=='todo.alarms' && e!=='todo.reminders')},
+  {id:'today',  name:'Today',  words:'weather forecast news police calendar snow rain temperature', ents:()=>[S.weather, 'sensor.allegra_news'].filter(Boolean)}
+];
+const catOf = key => CATS.find(c => 'cat:'+c.id === key);
+const available = id => id==='lights' ? S.lights.length>0 : id==='air' ? !!S.fan : id==='listen' ? S.music.length>0 : id==='play' ? !!S.party : true;
 function catalogue(){
-  const out = [];
-  if (S.lights.length) out.push({key:'lights:all', kind:'Menu', name:'Lights', words:'light lamp '+S.lights.map(id=>st(id).name||'').join(' ').toLowerCase()});
-  if (S.fan) out.push({key:'fan:'+S.fan, kind:'Device', name:st(S.fan).name||'Air purifier', words:'air purifier fan filter pm'});
-  for (const id of S.lists) out.push({key:'list:'+id, kind:'List', name:st(id).name||id, words:'list '+(LIST_WORDS[id]||'')});
-  if (S.weather) out.push({key:'weather:'+S.weather, kind:'Info', name:'Weather', words:'forecast temperature snow rain smhi'});
-  if (st('sensor.allegra_news').state) out.push({key:'news:sensor.allegra_news', kind:'Info', name:'News', words:'sweden svt dn svd krisinformation police polisen headlines'});
-  if (S.music.length) out.push({key:'music:home', kind:'Control', name:'Music', words:'music song play pause next skip volume spotify speaker'});
-  if (S.timers) out.push({key:'timers:all', kind:'Info', name:'Timers', words:'timer countdown kitchen'});
-  if (S.party) out.push({key:'party:games', kind:'App', name:'Party games', words:'party games play fishbowl fake artist'});
-  return out.map(c => Object.assign(c, {hint:hintOf(c.key)}));
+  return CATS.filter(c=>available(c.id)).map(c => ({key:'cat:'+c.id, name:c.name, words:c.words, hint:hintOf('cat:'+c.id)}));
 }
 function rooms(){ return S.lights.filter(id => !/^main room/i.test(st(id).name||'')); }   // the group is the kitchen and living room again
 const roomName = id => (st(id).name||id).replace(/ (ceiling )?lamps?$/i,'');
-const oneLightsButton = keys => [...new Set(keys.map(k => k.startsWith('light:') ? 'lights:all' : k))];   // buttons saved before the Lights menu
 function hintOf(key){
   const [t, id] = split(key);
-  if (t==='lights'){ const n = rooms().filter(r=>st(r).state==='on').length; return n ? n+' on' : 'all off'; }
-  if (t==='light' || t==='fan'){ const s = st(id).state; return !s||s==='unavailable' ? 'not reachable' : s; }
-  if (t==='list'){ const n = +st(id).state; return isFinite(n) ? (n ? n+' open' : 'empty') : ''; }
-  if (t==='weather'){ const w = st(id); return w.state ? `${w.attrs&&w.attrs.temperature!=null?Math.round(w.attrs.temperature)+'°, ':''}${COND[w.state]||w.state}` : ''; }
-  if (t==='news') return 'Swedish news, crisis notices, police';
   if (t==='ask') return 'asks Allegra';
-  if (t==='music'){ const p = playing(); return p.state==='playing' ? ((p.attrs||{}).media_title || 'playing') : p.state==='paused' ? 'paused' : 'nothing playing'; }
-  if (t==='timers') return 'running timers';
-  if (t==='party') return 'home Wi-Fi only';
+  if (id==='lights'){ const n = rooms().filter(r=>st(r).state==='on').length; return n ? n+' on' : 'all off'; }
+  if (id==='air'){ const s = st(S.fan).state; return !s||s==='unavailable' ? 'purifier not reachable' : 'purifier '+s; }
+  if (id==='listen'){ const p = playing(); return p.state==='playing' ? ((p.attrs||{}).media_title || 'playing') : p.state==='paused' ? 'paused' : 'nothing playing'; }
+  if (id==='play') return 'games';
+  if (id==='clock') return 'timers, alarms, reminders';
+  if (id==='lists'){ const n = +st('todo.shopping_list').state; return isFinite(n) && n ? n+' to buy' : 'shopping, notes'; }
+  if (id==='today'){ const w = st(S.weather); return w.state ? `${w.attrs&&w.attrs.temperature!=null?Math.round(w.attrs.temperature)+'°, ':''}${COND[w.state]||w.state}` : 'weather, news'; }
   return '';
 }
 function playing(){   // the same player the voice commands pick: the Voice speaker, unless only another one is playing
@@ -146,9 +147,14 @@ function playing(){   // the same player the voice commands pick: the Voice spea
   return first;
 }
 function itemFor(key){
-  const [t, rest] = split(key);
-  if (t==='ask') return {key, kind:'Ask', name:rest, hint:'asks Allegra'};
+  if (key==='cat:ask') return {key, name:'Shortcuts', hint:'your saved questions'};
   return catalogue().find(c => c.key===key) || null;
+}
+/* what is saved per person: the categories they keep and their saved questions. Nothing saved yet, or buttons from before categories = every category. */
+function readSaved(j){
+  const saved = j.buttons||[], legacy = saved.some(k => !/^(cat|ask):/.test(k));
+  const cats = !j.set || legacy ? CATS.map(c=>'cat:'+c.id) : saved.filter(k=>k.startsWith('cat:'));
+  return cats.concat(saved.filter(k=>k.startsWith('ask:')));
 }
 function match(q){
   q = q.trim().toLowerCase(); const all = catalogue();
@@ -164,12 +170,12 @@ function showResults(){
   const q = $('q').value.trim(); rows = [];
   if (q) rows.push({ask:true, key:'ask:'+q.slice(0,120), name:`Ask Allegra: “${q}”`});
   rows.push(...match(q));
-  if (q) rows.push({savequery:true, key:'ask:'+q.slice(0,120), name:`Make “${q}” a button`, hint:'one tap asks Allegra this'});
+  if (q) rows.push({savequery:true, key:'ask:'+q.slice(0,120), name:`Save “${q}” as a shortcut`, hint:'one tap asks Allegra this'});
   sel = q ? 0 : -1;
   $('results').innerHTML = rows.map((r,i) => {
     const has = S.buttons.includes(r.key);
     const plus = r.ask ? '' : `<button class="add ${has?'on':''}" data-i="${i}" aria-label="${has?'Remove from canvas':'Add to canvas'}">${has?'✓':'+'}</button>`;
-    return `<div class="res ${r.ask?'ask':''} ${i===sel?'sel':''}" data-i="${i}"><div class="n">${esc(r.name)}${r.hint?`<small>${esc(r.hint)}</small>`:''}</div>${r.kind?`<span class="k">${esc(r.kind)}</span>`:''}${plus}</div>`;
+    return `<div class="res ${r.ask?'ask':''} ${i===sel?'sel':''}" data-i="${i}"><div class="n">${esc(r.name)}${r.hint?`<small>${esc(r.hint)}</small>`:''}</div>${plus}</div>`;
   }).join('') || '<div class="res muted">Nothing found</div>';
   $('results').classList.add('on');
 }
@@ -198,20 +204,18 @@ function pick(r){
 
 /* ---------- what a button or a result does ---------- */
 function act(key){
-  const [t, id] = split(key);
-  if (t==='ask') ask(id);
-  else if (t==='party') window.open('http://'+location.hostname+':'+S.party+'/', '_blank');
+  if (key.startsWith('ask:')) ask(key.slice(4));
   else openSheet(key);
 }
 
-/* ---------- the canvas ---------- */
+/* ---------- the canvas: categories only ---------- */
 function paintCanvas(){
-  const items = S.buttons.map(itemFor).filter(Boolean);
+  const keys = S.buttons.filter(k=>k.startsWith('cat:')).concat(S.buttons.some(k=>k.startsWith('ask:')) ? ['cat:ask'] : []);
+  const items = keys.map(itemFor).filter(Boolean);
   $('canvas').classList.toggle('editing', S.editing);
   $('canvas').innerHTML = items.map(c => {
-    const [t, id] = split(c.key), s = st(id).state;
-    const on = (t==='fan' && s==='on') || (t==='lights' && rooms().some(r=>st(r).state==='on')), dead = t==='fan' && (!s || s==='unavailable');
-    return `<div class="btn ${on?'on':''} ${dead?'dead':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small><button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button></div>`;
+    const on = c.key==='cat:lights' && rooms().some(r=>st(r).state==='on');
+    return `<div class="btn ${on?'on':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small>${c.key==='cat:ask'?'':`<button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button>`}</div>`;
   }).join('');
   $('empty').style.display = items.length ? 'none' : 'block';
   $('edit').style.display = items.length ? 'block' : 'none';
@@ -255,57 +259,76 @@ function openSheet(key){ clearInterval(timerT); sheetKey = key; $('sheet').class
 function closeSheet(){ clearInterval(timerT); sheetKey = null; $('sheet').classList.remove('on'); $('shade').classList.remove('on'); }
 window.closeSheet = closeSheet;
 $('shade').addEventListener('click', closeSheet);
+const todoHtml = (j, id) => {
+  const items = (j[id]||{}).items;
+  if (items==null) return '<p class="muted">Could not read this list.</p>';
+  const open = items.filter(i=>i.status!=='completed'), done = items.filter(i=>i.status==='completed');
+  return `<ul>${open.concat(done.slice(0,5)).map(i=>`<li class="${i.status==='completed'?'done':''}">${esc(i.summary)}${i.due?`<span class="muted"> — ${esc(fmtDue(i.due))}</span>`:''}</li>`).join('') || '<li class="muted">Empty</li>'}</ul>`;
+};
+const getJson = async url => { try { return await (await fetch(url)).json(); } catch(e){ return null; } };
+let paintRun = 0;
 async function paintSheet(){
-  if (!sheetKey) return; const key = sheetKey, [t, id] = split(key), it = itemFor(key);
-  const head = `<h2>${esc(it?it.name:'')}<button aria-label="Close" onclick="closeSheet()">✕</button></h2>`;
-  if (t==='lights'){
-    $('sheet').innerHTML = head + `<div class="rooms">${rooms().map(r => { const s = st(r).state, dead = !s||s==='unavailable';
+  if (!sheetKey) return; const key = sheetKey, id = split(key)[1], it = itemFor(key), run = ++paintRun;
+  clearInterval(timerT);
+  const stale = () => sheetKey !== key || run !== paintRun;
+  $('sheet').innerHTML = `<h2>${esc(it?it.name:'')}<button aria-label="Close" onclick="closeSheet()">✕</button></h2><div id="menu"></div>`;
+  const box = $('menu');
+  if (id==='lights'){
+    box.innerHTML = `<div class="rooms">${rooms().map(r => { const s = st(r).state, dead = !s||s==='unavailable';
         return `<button class="btn ${s==='on'?'on':''} ${dead?'dead':''}" data-l="${esc(r)}" ${dead?'disabled':''}><span>${esc(roomName(r))}</span><small>${dead?'not reachable':s==='on'?'On':'Off'}</small></button>`; }).join('')}<button class="btn all" data-off>All lights off</button></div>`;
-    $('sheet').querySelectorAll('[data-l]').forEach(b => b.onclick = () => post('api/light', {entity:b.dataset.l, action:'toggle'}));
-    $('sheet').querySelector('[data-off]').onclick = () => post('api/lights_off', {});
-  } else if (t==='fan'){
-    const f = st(id), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
+    box.querySelectorAll('[data-l]').forEach(b => b.onclick = () => post('api/light', {entity:b.dataset.l, action:'toggle'}));
+    box.querySelector('[data-off]').onclick = () => post('api/lights_off', {});
+  } else if (id==='air'){
+    const f = st(S.fan), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
     const pm = st('sensor.living_room_air_purifier_pm2_5'), fl = st('sensor.living_room_air_purifier_filter_remaining');
-    $('sheet').innerHTML = head + `<div class="muted">${dead?'Not reachable':on?(a.preset_mode||'On'):'Off'}${pm.state?` · PM2.5 ${esc(pm.state)} µg/m³`:''}${fl.state?` · filter ${esc(fl.state)} % left`:''}</div>
+    box.innerHTML = `<div class="muted">${dead?'Not reachable':on?(a.preset_mode||'On'):'Off'}${pm.state?` · PM2.5 ${esc(pm.state)} µg/m³`:''}${fl.state?` · filter ${esc(fl.state)} % left`:''}</div>
       <div class="chips"><button class="chip ${on?'on':''}" data-a="toggle" ${dead?'disabled':''}>${on?'Turn off':'Turn on'}</button>${(a.preset_modes||[]).map(m=>`<button class="chip ${on&&a.preset_mode===m?'on':''}" data-a="preset" data-p="${esc(m)}" ${dead?'disabled':''}>${esc(m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>`;
-    $('sheet').querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/fan', b.dataset.a==='preset' ? {action:'preset', preset:b.dataset.p} : {action:'toggle'}));
-  } else if (t==='list'){
-    $('sheet').innerHTML = head + '<div class="muted">Reading …</div>';
-    const j = await (await fetch('api/lists')).json(); if (sheetKey !== key) return; const items = (j[id]||{}).items;
-    const open = (items||[]).filter(i=>i.status!=='completed'), done = (items||[]).filter(i=>i.status==='completed');
-    $('sheet').innerHTML = head + (items==null ? '<div class="muted">Could not read this list.</div>' :
-      `<ul>${open.concat(done.slice(0,5)).map(i=>`<li class="${i.status==='completed'?'done':''}">${esc(i.summary)}${i.due?`<span class="muted"> — ${esc(fmtDue(i.due))}</span>`:''}</li>`).join('') || '<li class="muted">Empty</li>'}</ul>`) +
-      '<p class="muted" style="margin-top:12px">To change it, ask Allegra, e.g. “add milk to the shopping list”.</p>';
-  } else if (t==='weather'){
-    const w = st(id), a = w.attrs||{};
-    $('sheet').innerHTML = head + `<div><span class="big">${a.temperature!=null?Math.round(a.temperature)+'°':'—'}</span> <span class="muted">${esc(COND[w.state]||w.state||'')} now · home</span></div><div class="days" id="days"><div class="muted" style="grid-column:1/-1">Reading forecast …</div></div>`;
-    try { const j = await (await fetch('api/forecast')).json(); if (sheetKey !== key || !$('days')) return;
-      $('days').innerHTML = (j.days||[]).map(d => `<div><b>${esc(new Date(d.datetime).toLocaleDateString('en-GB',{weekday:'short'}))}</b>${esc(COND[d.condition]||d.condition||'')}<br><b>${d.temperature!=null?Math.round(d.temperature)+'°':''}</b><span class="muted">${d.templow!=null?Math.round(d.templow)+'°':''}</span>${d.precipitation?`<br><span class="muted">${(+d.precipitation).toFixed(d.precipitation<1?1:0)} mm</span>`:''}</div>`).join('') || '<div class="muted" style="grid-column:1/-1">No forecast right now</div>';
-    } catch(e){}
-  } else if (t==='music'){
+    box.querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/fan', b.dataset.a==='preset' ? {action:'preset', preset:b.dataset.p} : {action:'toggle'}));
+  } else if (id==='listen'){
     const p = playing(), a = p.attrs||{}, on = p.state==='playing', has = on || p.state==='paused';
     const vol = (st(S.music[0]).attrs||{}).volume_level;
-    $('sheet').innerHTML = head + `<div>${has&&a.media_title ? `<b>${esc(a.media_title)}</b><div class="muted">${esc(a.media_artist||'')}</div>` : '<div class="muted">Nothing playing</div>'}</div>
+    box.innerHTML = `<div>${has&&a.media_title ? `<b>${esc(a.media_title)}</b><div class="muted">${esc(a.media_artist||'')}</div>` : '<div class="muted">Nothing playing</div>'}</div>
       <div class="chips"><button class="chip" data-a="previous">Previous</button><button class="chip ${on?'on':''}" data-a="playpause">${on?'Pause':'Play'}</button><button class="chip" data-a="next">Next</button></div>
       <div class="chips"><button class="chip" data-a="down">Volume −</button><button class="chip" data-a="up">Volume +</button>${vol!=null?`<span class="muted" style="align-self:center">${Math.round(vol*100)} %</span>`:''}</div>`;
-    $('sheet').querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/music', {action:b.dataset.a}));
-  } else if (t==='timers'){
-    $('sheet').innerHTML = head + '<div class="muted">Reading …</div>';
+    box.querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/music', {action:b.dataset.a}));
+  } else if (id==='play'){
+    box.innerHTML = '<div class="rooms"><button class="btn all" data-party>Party games</button></div><p class="muted" style="margin-top:12px">On the home Wi-Fi only.</p>';
+    box.querySelector('[data-party]').onclick = () => window.open('http://'+location.hostname+':'+S.party+'/', '_blank');
+  } else if (id==='clock'){
+    box.innerHTML = '<h3>Timers</h3><div id="tm" class="muted">Reading …</div><h3>Alarms</h3><div id="al" class="muted">Reading …</div><h3>Reminders</h3><div id="re" class="muted">Reading …</div><p class="muted">To set one, ask Allegra, e.g. “set a timer for ten minutes”.</p>';
+    getJson('api/lists').then(j => { if (stale()) return; $('al').className=$('re').className=''; $('al').innerHTML = todoHtml(j||{}, 'todo.alarms'); $('re').innerHTML = todoHtml(j||{}, 'todo.reminders'); });
     let list = null, at = 0;
     const draw = () => {
+      if (stale()) return clearInterval(timerT);
       const gone = (Date.now()-at)/1000;
       const left = list && list.map(r => ({name:r.name, s:Math.ceil(r.seconds_left-gone)})).filter(r=>r.s>0);
-      $('sheet').innerHTML = head + (left==null ? '<div class="muted">The Timers app did not answer.</div>' :
-        `<ul>${left.map(r=>`<li><span class="big">${clock(r.s)}</span> <span class="muted">${esc(r.name)}</span></li>`).join('') || '<li class="muted">No timers running</li>'}</ul>`) +
-        '<p class="muted" style="margin-top:12px">To start one, ask Allegra, e.g. “set a timer for ten minutes”.</p>';
+      $('tm').className = '';
+      $('tm').innerHTML = left==null ? '<p class="muted">The Timers app did not answer.</p>' :
+        `<ul>${left.map(r=>`<li><span class="big">${clock(r.s)}</span> <span class="muted">${esc(r.name)}</span></li>`).join('') || '<li class="muted">No timers running</li>'}</ul>`;
     };
-    const read = async () => { try { list = (await (await fetch('api/timers')).json()).running; } catch(e){ list = null; } at = Date.now(); if (sheetKey===key) draw(); };
-    await read(); if (sheetKey !== key) return;
-    let n = 0; clearInterval(timerT); timerT = setInterval(() => { if (sheetKey!==key) return clearInterval(timerT); if (++n % 5 === 0) read(); else draw(); }, 1000);
-  } else if (t==='news'){
-    const a = st(id).attrs||{}; const parts = [a.sweden, a.alerts, a.police].filter(Boolean);
-    const m = a.updated ? Math.round((Date.now()-new Date(a.updated))/60000) : null;
-    $('sheet').innerHTML = head + (parts.map(p=>`<p>${esc(p)}</p>`).join('') || '<p class="muted">No news lines yet.</p>') + (m!=null&&isFinite(m)?`<p class="muted">Updated ${m<1?'just now':m+' min ago'}</p>`:'');
+    const read = async () => { const j = await getJson('api/timers'); list = j ? j.running : null; at = Date.now(); draw(); };
+    if (!S.timers){ $('tm').textContent = 'Not set up.'; return; }
+    await read(); if (stale()) return;
+    let n = 0; timerT = setInterval(() => { if (stale()) return clearInterval(timerT); if (++n % 5 === 0) read(); else draw(); }, 1000);
+  } else if (id==='lists'){
+    box.innerHTML = '<div class="muted">Reading …</div>';
+    const j = await getJson('api/lists'); if (stale()) return;
+    box.innerHTML = CATS.find(c=>c.id==='lists').ents().map(e => `<h3>${esc(st(e).name||e)}</h3>${todoHtml(j||{}, e)}`).join('') + '<p class="muted">To change one, ask Allegra, e.g. “add milk to the shopping list”.</p>';
+  } else if (id==='today'){
+    const w = st(S.weather), a = w.attrs||{};
+    const news = st('sensor.allegra_news').attrs||{}, parts = [news.sweden, news.alerts, news.police].filter(Boolean);
+    const m = news.updated ? Math.round((Date.now()-new Date(news.updated))/60000) : null;
+    box.innerHTML = `<h3>Weather</h3><div><span class="big">${a.temperature!=null?Math.round(a.temperature)+'°':'—'}</span> <span class="muted">${esc(COND[w.state]||w.state||'')} now · home</span></div><div class="days" id="days"><div class="muted" style="grid-column:1/-1">Reading forecast …</div></div>
+      <h3>Calendar</h3><div class="chips"><button class="chip" data-cal>Open calendar</button></div>
+      <h3>News</h3>${parts.map(p=>`<p>${esc(p)}</p>`).join('') || '<p class="muted">No news lines yet.</p>'}${m!=null&&isFinite(m)?`<p class="muted">Updated ${m<1?'just now':m+' min ago'}</p>`:''}`;
+    box.querySelector('[data-cal]').onclick = () => { window.top.location.href = '/calendar'; };
+    const j = await getJson('api/forecast'); if (stale() || !$('days')) return;
+    $('days').innerHTML = ((j&&j.days)||[]).map(d => `<div><b>${esc(new Date(d.datetime).toLocaleDateString('en-GB',{weekday:'short'}))}</b>${esc(COND[d.condition]||d.condition||'')}<br><b>${d.temperature!=null?Math.round(d.temperature)+'°':''}</b><span class="muted">${d.templow!=null?Math.round(d.templow)+'°':''}</span>${d.precipitation?`<br><span class="muted">${(+d.precipitation).toFixed(d.precipitation<1?1:0)} mm</span>`:''}</div>`).join('') || '<div class="muted" style="grid-column:1/-1">No forecast right now</div>';
+  } else if (id==='ask'){
+    const asks = S.buttons.filter(k=>k.startsWith('ask:'));
+    box.innerHTML = `<ul>${asks.map((k,i)=>`<li style="display:flex;gap:8px;align-items:center"><button class="chip" style="flex:1;text-align:left" data-q="${i}">${esc(k.slice(4))}</button><button class="add" data-x="${i}" aria-label="Remove">✕</button></li>`).join('') || '<li class="muted">None saved</li>'}</ul>`;
+    box.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { closeSheet(); ask(asks[+b.dataset.q].slice(4)); });
+    box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => toggleButton(asks[+b.dataset.x]).then(paintSheet));
   }
 }
 function clock(s){ const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0'); }
@@ -325,12 +348,13 @@ function connect(){
     Object.assign(S, {states:m.states, lights:m.lights||[], fan:m.fan, weather:m.weather, lists:m.lists||[], music:m.music||[], timers:!!m.timers, party:m.party_port||0, satellite:m.satellite, mute:m.mute});
     paintState(); paintCanvas(); });
   es.addEventListener('state', ev => { const m = JSON.parse(ev.data); S.states[m.entity] = m; paintState(); paintCanvas();
-    if (sheetKey && ((sheetKey.startsWith('lights:') && S.lights.includes(m.entity)) || (sheetKey.startsWith('music:') && S.music.includes(m.entity)) || sheetKey.endsWith(':'+m.entity) || (sheetKey.startsWith('fan:') && m.entity.startsWith('sensor.living_room_air_purifier')))) paintSheet();
+    const open = sheetKey && catOf(sheetKey);
+    if (open && open.ents().includes(m.entity)) paintSheet();
     refreshIfOpen(); });
   es.addEventListener('run', ev => showAnswer(JSON.parse(ev.data)));
   es.onerror = () => { $('stateWord').textContent = 'reconnecting'; $('dot').className=''; };
 }
-fetch('api/buttons').then(r=>r.json()).then(j => { S.buttons = oneLightsButton(j.buttons||[]); paintCanvas(); }).catch(()=>{});
+fetch('api/buttons').then(r=>r.json()).then(j => { S.buttons = readSaved(j); paintCanvas(); }).catch(()=>{});
 fetch('api/art').then(r=>r.json()).then(a => { if ((a.files||[]).includes('idle.webp')){ $('bg').src='img/idle.webp'; $('bg').classList.add('on'); } }).catch(()=>{});
 connect();
 </script>
