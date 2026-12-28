@@ -1,0 +1,21 @@
+name: Take back
+version: "0.1.0"
+slug: takeback
+description: "\"Undo\" (names what it will undo and asks first), \"stop everything\" (asks before cancelling anything set for later) and \"good\" / \"wrong\" (stored for tuning), by voice. Stays on the hub."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Watches device and list changes, reads Assist debug runs, sets sensor.allegra_takeback, and calls services only to
+# undo or stop something that was asked for. Writes one file, /share/allegra-journal/feedback.jsonl.
+homeassistant_api: true
+map:
+  - share:rw
+options:
+  folder: allegra-journal
+  log_level: info
+schema:
+  folder: str
+  log_level: list(debug|info|warning)
