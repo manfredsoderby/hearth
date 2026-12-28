@@ -367,6 +367,28 @@
   // ---- Category menus: one heading, everything of that kind under it. She moves aside; Back returns to the Home wheel. ----
   var menuEl = document.getElementById("menu"), menu = null, menuT = null;
   var SKY = { "clear-night": "clear", sunny: "sunny", partlycloudy: "partly cloudy", cloudy: "cloudy", rainy: "rain", pouring: "heavy rain", snowy: "snow", "snowy-rainy": "sleet", fog: "fog", windy: "windy" };
+  // ---- Pairing: the hub gives this TV a key once; it is confirmed with a code inside Home Assistant ----
+  function tvKey() { try { return localStorage.getItem("hearth-tv-key") || ""; } catch (e) { return ""; } }
+  function sendKey(x) { var k = tvKey(); if (k) x.setRequestHeader("X-Hearth-Tv-Key", k); }
+  var SETTINGS = "Wi-Fi, display, sound, updates, the way back to Google's screen. Not built yet.";
+  function openSettings() {
+    showInfo("Settings", SETTINGS);
+    function say(t) { if (mode === "info") showInfo("Settings", t + " " + SETTINGS); }
+    var x = new XMLHttpRequest(); x.open("GET", "home/menu/lights", true); x.timeout = 5000; sendKey(x);
+    x.onload = function () {
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (!d) return;
+      if (!d.locked) { say("This TV is paired."); return; }
+      var s = new XMLHttpRequest(); s.open("POST", "pair/start", true); s.timeout = 5000; s.setRequestHeader("X-Hearth-Tv", "1");
+      s.onload = function () {
+        if (s.status !== 200) return;
+        var r = JSON.parse(s.responseText); try { localStorage.setItem("hearth-tv-key", r.key); } catch (e) { return; }
+        say("To pair this TV, open Screensaver in Home Assistant and type " + r.code + ".");
+      };
+      s.send();
+    };
+    x.send();
+  }
   function openMenu(name) {
     if (!MENUS[name]) return;
     menu = { name: name, sel: 0, rows: [], data: null, failed: false, face: faceEl.getAttribute("src"), css: faceEl.style.cssText };
@@ -384,14 +406,14 @@
   }
   function readMenu() {
     clearTimeout(menuT); var m = menu; if (!m || stopped) return;
-    var x = new XMLHttpRequest(); x.open("GET", "home/menu/" + m.name, true); x.timeout = 5000;
+    var x = new XMLHttpRequest(); x.open("GET", "home/menu/" + m.name, true); x.timeout = 5000; sendKey(x);
     x.onload = function () { if (menu !== m) return; try { if (x.status === 200) { m.data = JSON.parse(x.responseText); m.failed = false; } else m.failed = true; } catch (e) { m.failed = true; } drawMenu(); menuT = setTimeout(readMenu, lowPwr ? 8000 : 2000); };
     x.onerror = x.ontimeout = function () { if (menu !== m) return; m.failed = true; drawMenu(); menuT = setTimeout(readMenu, 5000); };
     x.send();
   }
   function act(body) {
     var x = new XMLHttpRequest(); x.open("POST", "home/act", true); x.timeout = 5000;
-    x.setRequestHeader("Content-Type", "application/json"); x.setRequestHeader("X-Hearth-Tv", "1");
+    x.setRequestHeader("Content-Type", "application/json"); x.setRequestHeader("X-Hearth-Tv", "1"); sendKey(x);
     x.onload = function () { menuT && clearTimeout(menuT); menuT = setTimeout(readMenu, 400); };
     x.send(JSON.stringify(body));
   }
@@ -424,16 +446,16 @@
     if (!d) el("div", "line", menu.failed ? "The hub is not answering." : "Reading\u2026");
     else if (menu.name === "lights") {
       d.lights.forEach(function (l) { row(l.name, onOff(l.state), d.locked ? null : function () { act({ action: "light", entity: l.entity }); }); });
-      if (d.locked) el("div", "line", "Switching from the TV is off for now.");
+      if (d.locked) el("div", "line", "Press the cog to pair this TV before switching.");
       else row("All lights off", null, function () { act({ action: "lights_off" }); }, "apart");
     } else if (menu.name === "air") {
       var p = d.purifier;
       row("Purifier", onOff(p.state), d.locked ? null : function () { act({ action: "purifier" }); });
-      if (d.locked) el("div", "line", "Switching from the TV is off for now.");
+      if (d.locked) el("div", "line", "Press the cog to pair this TV before switching.");
       else p.modes.forEach(function (m) { row(m.charAt(0).toUpperCase() + m.slice(1), p.state === "on" && p.mode === m ? "Chosen" : "", function () { act({ action: "purifier_mode", mode: m }); }); });
       d.readings.forEach(function (r) { el("div", "line", r.name + ": " + r.value + " " + r.unit); });
-    } else if (menu.name === "clock") { if (d.locked) el("div", "line", "Not shown on the TV for now."); else lines(d.alarms, "No alarms set"); }
-    else if (menu.name === "lists") { el("h4", "", "Shopping list"); if (d.locked) el("div", "line", "Not shown on the TV for now."); else lines(d.shopping, "Nothing to buy"); }
+    } else if (menu.name === "clock") { if (d.locked) el("div", "line", "Press the cog to pair this TV first."); else lines(d.alarms, "No alarms set"); }
+    else if (menu.name === "lists") { el("h4", "", "Shopping list"); if (d.locked) el("div", "line", "Press the cog to pair this TV first."); else lines(d.shopping, "Nothing to buy"); }
     else if (menu.name === "today") {
       el("h4", "", "Weather");
       el("div", "line", (d.weather.temperature != null ? Math.round(d.weather.temperature) + "\u00b0, " : "") + (SKY[d.weather.state] || d.weather.state || "") + " now");
@@ -518,7 +540,7 @@
       else if (row === "bottom" && k === "ArrowRight") { focus = (focus + 1) % els.length; paint(); e.preventDefault(); }
       else if (row === "bottom" && k === "ArrowUp") { row = "top"; paint(); e.preventDefault(); }
       else if (row === "top" && k === "ArrowDown") { row = "bottom"; paint(); e.preventDefault(); }
-      else if (isOK(e)) { if (row === "top") showInfo("Settings", "Wi-Fi, display, sound, updates, the way back to Google's screen. Not built yet."); else openWheel(PILLS[focus].id); e.preventDefault(); }
+      else if (isOK(e)) { if (row === "top") openSettings(); else openWheel(PILLS[focus].id); e.preventDefault(); }
     } else if (mode === "wheel") {
       if (isOK(e)) { okInWheel = true; wheelPress(); } else wheelKey(k);
       e.preventDefault();
@@ -630,7 +652,7 @@
   function pollFeed() {
     if (stopped) return;
     var x = new XMLHttpRequest();
-    x.open("GET", "allegra.json", true); x.timeout = 4000;
+    x.open("GET", "allegra.json", true); x.timeout = 4000; sendKey(x);
     x.onload = function () {
       var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
       if (d) {

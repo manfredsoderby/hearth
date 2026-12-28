@@ -3,6 +3,7 @@ import json, os, re, sys, tempfile, time, threading, urllib.error, urllib.reques
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, "screensaver")
 import screensaver as ss
+ss.INGRESS_PROXY = "127.0.0.1"      # the test stands in for Home Assistant's sidebar proxy
 
 KEY = "SECRET-KEY-must-never-leak"
 

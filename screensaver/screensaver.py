@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import secrets
 import math
 import os
 import random
@@ -784,15 +785,14 @@ class HomeMenus:
     """The category menus of the TV home page (Lights, Air, Clock, Lists, Today). Reads a fixed set of entities when the page asks,
     and may switch only the listed lamps and the purifier. The Home Assistant token stays in this app.
 
-    The TV page has no login, so by default (control=False) nothing can be switched and the shopping list and alarms are not read."""
+    Nothing can be switched and the shopping list and alarms are not read unless the asking page is a paired TV."""
     LIGHTS = ("light.wiz_tunable_white_482464", "light.wiz_tunable_white_3c46c2", "light.corridor", "light.bedroom_ceiling_lamp")
     PURIFIER, WEATHER, NEWS = "fan.living_room_air_purifier", "weather.smhi", "sensor.allegra_news"
     SHOPPING, ALARMS = "todo.shopping_list", "todo.alarms"
     SENSORS = (("sensor.living_room_air_purifier_pm2_5", "Particles PM2.5"), ("sensor.living_room_air_purifier_filter_remaining", "Filter left"))
 
-    def __init__(self, ha, now=time.time, control=False):
+    def __init__(self, ha, now=time.time):
         self.ha, self.now, self.forecast, self.forecast_at = ha, now, [], 0.0
-        self.control = control
 
     def _state(self, eid):
         try:
@@ -824,14 +824,14 @@ class HomeMenus:
                 pass
         return self.forecast
 
-    def view(self, menu):
+    def view(self, menu, control=False):
         if menu == "lights":
             out = []
             for eid in self.LIGHTS:
                 s = self._state(eid)
                 name = re.sub(r" (ceiling )?lamps?$", "", str((s.get("attributes") or {}).get("friendly_name") or eid), flags=re.I)
                 out.append({"entity": eid, "name": name[:30], "state": s.get("state")})
-            return {"lights": out, "locked": not self.control}
+            return {"lights": out, "locked": not control}
         if menu == "air":
             f = self._state(self.PURIFIER)
             a = f.get("attributes") or {}
@@ -840,19 +840,19 @@ class HomeMenus:
                 s = self._state(eid)
                 if s.get("state") not in ("unavailable", "unknown", None):
                     readings.append({"name": label, "value": s["state"], "unit": str((s.get("attributes") or {}).get("unit_of_measurement") or "")[:8]})
-            return {"purifier": {"state": f.get("state"), "mode": a.get("preset_mode"), "modes": list(a.get("preset_modes") or [])[:5]}, "readings": readings, "locked": not self.control}
+            return {"purifier": {"state": f.get("state"), "mode": a.get("preset_mode"), "modes": list(a.get("preset_modes") or [])[:5]}, "readings": readings, "locked": not control}
         if menu == "clock":
-            return {"alarms": self._todo(self.ALARMS)} if self.control else {"locked": True}
+            return {"alarms": self._todo(self.ALARMS)} if control else {"locked": True}
         if menu == "lists":
-            return {"shopping": self._todo(self.SHOPPING)} if self.control else {"locked": True}
+            return {"shopping": self._todo(self.SHOPPING)} if control else {"locked": True}
         if menu == "today":
             w, news = self._state(self.WEATHER), self._state(self.NEWS).get("attributes") or {}
             return {"weather": {"state": w.get("state"), "temperature": (w.get("attributes") or {}).get("temperature")}, "days": self._days(),
                     "news": [str(news[k])[:220] for k in ("sweden", "alerts", "police") if news.get(k)]}
         raise ValueError("unknown menu")
 
-    def act(self, body):
-        if not self.control:
+    def act(self, body, control=False):
+        if not control:
             raise PermissionError("switching is off")
         action, eid = body.get("action"), body.get("entity")
         if action == "light" and eid in self.LIGHTS:
@@ -865,6 +865,59 @@ class HomeMenus:
             self._service("fan", "set_preset_mode", {"entity_id": self.PURIFIER, "preset_mode": body["mode"]})
         else:
             raise ValueError("not allowed")
+
+
+INGRESS_PROXY = "172.30.32.2"      # Home Assistant's ingress always calls from here; a header can be faked, this address cannot
+
+
+class TvPairing:
+    """One-time pairing of the TV page. The page asks for a key and shows a short code; the code is typed in the app's page inside
+    Home Assistant (signed in). Only a hash of the key is kept. Until then the page gets no switching, lists, reply or timers."""
+    def __init__(self, data_dir, now=time.time):
+        self.path, self.now = os.path.join(data_dir, "tv-keys.json"), now
+        self.pending, self.lock = {}, threading.Lock()          # asking address -> (code, key hash, expires)
+        try:
+            with open(self.path) as f:
+                self.keys = list(json.load(f))
+        except (OSError, ValueError):
+            self.keys = []
+
+    @staticmethod
+    def _hash(key):
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    def paired(self, key):
+        return bool(key) and self._hash(key) in self.keys
+
+    def start(self, address):
+        with self.lock:
+            self.pending = {a: v for a, v in self.pending.items() if v[2] > self.now()}
+            if address not in self.pending and len(self.pending) >= 20:
+                raise ValueError("too many")
+            key, code = secrets.token_urlsafe(32), f"{secrets.randbelow(10000):04d}"
+            while any(v[0] == code for v in self.pending.values()):
+                code = f"{secrets.randbelow(10000):04d}"
+            self.pending[address] = (code, self._hash(key), self.now() + 600)
+            return {"key": key, "code": code}
+
+    def confirm(self, code):
+        with self.lock:
+            for a, (c, h, until) in list(self.pending.items()):
+                if c == code and until > self.now():
+                    del self.pending[a]
+                    self.keys = (self.keys + [h])[-3:]
+                    with open(self.path + ".tmp", "w") as f:
+                        json.dump(self.keys, f)
+                    os.replace(self.path + ".tmp", self.path)
+                    return True
+            return False
+
+
+PAIR_BOX = """<div style="font:16px system-ui;margin:2em auto;max-width:36em;padding:0 1em"><h3>Pair the TV</h3>
+<p>On the TV home screen, press the cog. Type the four digits it shows.</p>
+<form id="pf"><input id="pc" inputmode="numeric" maxlength="4" size="6" style="font-size:24px"> <button style="font-size:18px">Pair</button></form><p id="pm"></p></div>
+<script>document.getElementById("pf").onsubmit=function(e){e.preventDefault();
+fetch("pair/confirm",{method:"POST",body:document.getElementById("pc").value}).then(function(r){return r.text()}).then(function(t){document.getElementById("pm").textContent=t})}</script>"""
 
 
 def home_network_host(host):
@@ -1209,7 +1262,7 @@ def credits_page(lib, sets=None):
     return CREDITS.format(status=st, items=items or "<li>none yet</li>", utm=UTM)
 
 
-def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None, sets=None, menus=None):
+def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegra_page=None, night=None, lib_night=None, event_key="", stats=None, sets=None, menus=None, pairing=None):
     with open(os.path.join(www, "index.html"), "rb") as f:
         page = f.read()
     card_path = os.path.join(data_dir, "card.webp")
@@ -1241,6 +1294,33 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             self.end_headers()
             self.wfile.write(data)
 
+        def _paired(self):
+            return bool(pairing) and pairing.paired(self.headers.get("X-Hearth-Tv-Key"))
+
+        def _from_sidebar(self):
+            return self.client_address[0] == INGRESS_PROXY and bool(self.headers.get("X-Ingress-Path"))
+
+        def _pair(self, path):
+            if not pairing:
+                self._send(403, "pairing is off", "text/plain")
+                return
+            try:
+                if path.endswith("/pair/start"):
+                    if not home_network_host(self.headers.get("Host")) or self.headers.get("X-Hearth-Tv") != "1":
+                        self._send(403, "only from the TV page", "text/plain")
+                        return
+                    self._send(200, json.dumps(pairing.start(self.client_address[0])), "application/json")
+                    return
+                if not self._from_sidebar():
+                    self._send(403, "confirm from the Home Assistant sidebar page", "text/plain")
+                    return
+                n = int(self.headers.get("Content-Length") or 0)
+                code = self.rfile.read(n).decode().strip() if 0 < n <= 8 else ""
+                ok = pairing.confirm(code)
+                self._send(200 if ok else 404, "paired" if ok else "no TV is showing that code", "text/plain")
+            except (ValueError, OSError):
+                self._send(400, "could not pair", "text/plain")
+
         def do_GET(self):
             path = urllib.parse.urlparse(self.path).path
             if path.endswith("/photos.json"):
@@ -1260,7 +1340,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                     self._send(403, "not available", "text/plain")
                     return
                 try:
-                    self._send(200, json.dumps(menus.view(path.rsplit("/", 1)[-1])), "application/json")
+                    self._send(200, json.dumps(menus.view(path.rsplit("/", 1)[-1], self._paired())), "application/json")
                 except Exception as e:
                     self._send(404 if isinstance(e, ValueError) else 502, "no answer", "text/plain")
             elif path.endswith("/allegra-moments.js"):
@@ -1271,7 +1351,12 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 d = dict(nowplaying.view() if nowplaying else {"state": "idle"}, night=night.level() if night else 0.0)
                 self._send(200, json.dumps(d), "application/json")
             elif path.endswith("/allegra.json"):
-                self._send(200, json.dumps(feed.view() if feed else {"sat": None, "mute": None, "alarm": None, "music": None}), "application/json")
+                v = feed.view() if feed else {"sat": None, "mute": None, "alarm": None, "music": None}
+                if pairing and not self._paired():      # her words and the timer names are for the paired TV only; the countdown stays
+                    v.pop("reply", None)
+                    if v.get("timers"):
+                        v["timers"] = [dict(t, label="Timer" if str(t.get("label", "")).startswith("Timer") else "Alarm") for t in v["timers"]]
+                self._send(200, json.dumps(v), "application/json")
             elif "/art/" in path:
                 data, ctype = nowplaying.cover(path.rsplit("/", 1)[-1]) if nowplaying else (b"", "")
                 if data:
@@ -1288,7 +1373,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             elif path.endswith("/status.json"):
                 self._send(200, json.dumps(lib.status()), "application/json")
             elif path.endswith("/credits") or self.headers.get("X-Ingress-Path") and path.rstrip("/") in ("", "/"):
-                self._send(200, credits_page(lib, sets), "text/html; charset=utf-8")
+                self._send(200, credits_page(lib, sets) + (PAIR_BOX if pairing and self._from_sidebar() else ""), "text/html; charset=utf-8")
             elif path.endswith("/allegra"):
                 try:
                     with open(allegra_page or ALLEGRA_PAGE, "rb") as f:
@@ -1348,7 +1433,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 body = json.loads(self.rfile.read(n)) if 0 < n <= 500 else None
                 if not isinstance(body, dict):
                     raise ValueError("bad body")
-                menus.act(body)
+                menus.act(body, self._paired())
             except PermissionError:
                 self._send(403, "switching is off on the TV page", "text/plain")
                 return
@@ -1363,6 +1448,9 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path.endswith("/pair/start") or path.endswith("/pair/confirm"):
+                self._pair(path)
+                return
             if path.endswith("/home/act"):
                 self._act()
                 return
@@ -1373,7 +1461,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 self._reply()
                 return
             # Only through Home Assistant's sidebar (ingress = signed-in admin), never from the home network port.
-            if not path.endswith("/card") or not self.headers.get("X-Ingress-Path"):
+            if not path.endswith("/card") or not self._from_sidebar():
                 self._send(403, "upload only from the Home Assistant sidebar page", "text/plain")
                 return
             try:
@@ -1503,7 +1591,8 @@ def main():
 
     threading.Thread(target=loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8098), make_handler(lib, nowplaying=np, feed=feed, night=night, event_key=(opts.get("event_key") or "").strip(), stats=stats, sets=sets,
-                                                           menus=HomeMenus(HomeAssistant(token)) if token else None)).serve_forever()
+                                                           menus=HomeMenus(HomeAssistant(token)) if token else None,
+                                                           pairing=TvPairing(DATA))).serve_forever()
 
 
 if __name__ == "__main__":

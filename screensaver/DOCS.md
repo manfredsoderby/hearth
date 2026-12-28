@@ -29,8 +29,11 @@ Port 8098 on the home network: `/` the screensaver page, `/photos.json` the publ
 
 ## Home menus (TV home page)
 
-The Home wheel holds categories: Lights, Air, Clock, Lists and Today. Each opens its own menu (`/home/menu/<name>`). The TV page has no
-login, so switching (`POST /home/act`) is **off** and the shopping list and alarms are not served. Lamp and purifier states are shown.
+To pair a TV: press the cog on the TV home screen and type the code in this app's page in Home Assistant. Unpaired devices cannot switch,
+read the shopping list or alarms, or see her latest reply.
+
+The Home wheel holds categories: Lights, Air, Clock, Lists and Today. Each opens its own menu (`/home/menu/<name>`). Switching (`POST /home/act`), the shopping list and alarms need
+a paired TV. Lamp and purifier states are shown to anyone. The key travels unencrypted on the home network.
 
 ## Allegra moments (TV home page)
 
