@@ -18,10 +18,11 @@ from philips_airctrl.coap.client import Client
 log = logging.getLogger("purifier")
 
 # The client sends each request once, so one lost packet ends a connection. That is routine: reconnect fast,
-# and report the purifier as offline only when it has stayed silent.
+# keep retrying briskly, and report the purifier as offline only when it has stayed silent for minutes.
 FIRST_STATUS_TIMEOUT = 15   # the library waits for the first status with no limit of its own
 FIRST_RETRY = 1
-OFFLINE_AFTER = 45
+OFFLINE_AFTER = 180         # it has gone quiet for up to two minutes and come back by itself
+QUICK_RETRY_MAX = 8         # longest pause between retries until it counts as offline
 
 PRESETS = {"auto": 0, "sleep": 17, "turbo": 18}
 PRESET_NAMES = {v: k for k, v in PRESETS.items()}
@@ -151,11 +152,12 @@ class Bridge:
                 silent_since = silent_since or time.monotonic()
                 log.warning("Purifier connection problem (%s%s); retrying in %d s",
                             type(e).__name__, f": {e}" if str(e) else "", backoff)
-                if time.monotonic() - silent_since >= OFFLINE_AFTER:
+                offline = time.monotonic() - silent_since >= OFFLINE_AFTER
+                if offline:
                     await mqtt.publish(f"{self.base}/availability", "offline", retain=True)
                 await self._close()
                 await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 120)
+                backoff = min(backoff * 2, 120 if offline else QUICK_RETRY_MAX)
 
     async def _publish(self, mqtt, raw: dict):
         state = readable(raw)

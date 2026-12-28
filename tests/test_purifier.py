@@ -41,6 +41,7 @@ async def flaky(script, seconds, offline_after):
     """The availability messages and state count seen while the bridge lives through a script."""
     purifier.Client, Flaky.script = Flaky, list(script)
     purifier.FIRST_STATUS_TIMEOUT, purifier.OFFLINE_AFTER, purifier.FIRST_RETRY = 0.5, offline_after, 0.1
+    purifier.QUICK_RETRY_MAX = 0.2
     seen, states = [], 0
     async with aiomqtt.Client("127.0.0.1", 1883, identifier="observer2") as obs:
         await obs.publish("home/flaky/purifier/availability", retain=True)
@@ -94,6 +95,8 @@ async def main():
     checks["short drops stay online"] = states >= 3 and "offline" not in seen
     seen, states = await flaky(["silent"] * 4 + ["good"], 7, offline_after=1)
     checks["a long outage shows offline, then online"] = "offline" in seen and seen[-1] == "online"
+    seen, states = await flaky(["silent"] * 6 + ["good"], 6, offline_after=60)
+    checks["retries stay quick during a quiet spell"] = states >= 1 and "offline" not in seen
     for k, v in checks.items(): print("ok  " if v else "FAIL", k)
     print(f"{sum(checks.values())}/{len(checks)} passed")
 asyncio.run(main())
