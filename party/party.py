@@ -9,6 +9,7 @@ import json
 import os
 import random
 import secrets
+import sys
 import threading
 import time
 import urllib.parse
@@ -220,6 +221,12 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
                 if wifi and not me:
                     v["wifi"] = wifi
                 self._send(200, json.dumps(v))
+            elif url.path == "/api/report":
+                # which questions were marked bad and how much has been played; no names, no answers
+                with room.lock:
+                    mem = room.memory
+                    v = {"flagged": mem.get("flagged"), "played": {k: len(mem.get(k)) for k in ("starters", "sets", "puzzles", "us")}}
+                self._send(200, json.dumps(v))
             elif url.path == "/status.json":
                 # read by the screensaver page on another port of this hub; holds nothing personal
                 with room.lock:
@@ -263,6 +270,15 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
     return H
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # a phone that locks its screen drops the connection mid-answer; that is not a fault
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
 def main():
     try:
         with open("/data/options.json") as f:
@@ -270,9 +286,8 @@ def main():
     except (OSError, ValueError):
         opts = {}
     port = int(os.environ.get("PARTY_PORT", PORT))
-    ThreadingHTTPServer.daemon_threads = True
     print("Party games on port %d" % port, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", port), handler(Room(memory=Memory("/data/played.json")), opts)).serve_forever()
+    Server(("0.0.0.0", port), handler(Room(memory=Memory("/data/played.json")), opts)).serve_forever()
 
 
 if __name__ == "__main__":

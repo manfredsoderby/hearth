@@ -413,6 +413,374 @@
      ]
     }
    ]
+  },
+  {
+   "title": "At home",
+   "fact": "The first microwave ovens were taller than most people.",
+   "groups": [
+    {
+     "link": "In the kitchen",
+     "level": 1,
+     "items": [
+      "Kettle",
+      "Toaster",
+      "Oven",
+      "Blender"
+     ]
+    },
+    {
+     "link": "In the bathroom",
+     "level": 2,
+     "items": [
+      "Towel",
+      "Sink",
+      "Mirror",
+      "Toothbrush"
+     ]
+    },
+    {
+     "link": "Things with keys",
+     "level": 3,
+     "items": [
+      "Piano",
+      "Laptop",
+      "Map",
+      "Lock"
+     ]
+    },
+    {
+     "link": "___ light",
+     "level": 4,
+     "items": [
+      "Moon",
+      "Flash",
+      "Candle",
+      "Traffic"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "On the move",
+   "fact": "A group of flamingos is called a flamboyance.",
+   "groups": [
+    {
+     "link": "Vehicles",
+     "level": 1,
+     "items": [
+      "Tram",
+      "Ferry",
+      "Lorry",
+      "Scooter"
+     ]
+    },
+    {
+     "link": "Birds",
+     "level": 2,
+     "items": [
+      "Robin",
+      "Puffin",
+      "Flamingo",
+      "Magpie"
+     ]
+    },
+    {
+     "link": "Ways of walking",
+     "level": 3,
+     "items": [
+      "Stroll",
+      "March",
+      "Amble",
+      "Limp"
+     ]
+    },
+    {
+     "link": "Chess champions",
+     "level": 4,
+     "items": [
+      "Carlsen",
+      "Kasparov",
+      "Fischer",
+      "Karpov"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Sweet and sour",
+   "fact": "Honey can keep for a very long time without spoiling.",
+   "groups": [
+    {
+     "link": "Fruit",
+     "level": 1,
+     "items": [
+      "Mango",
+      "Plum",
+      "Kiwi",
+      "Fig"
+     ]
+    },
+    {
+     "link": "Desserts",
+     "level": 2,
+     "items": [
+      "Tiramisu",
+      "Brownie",
+      "Sorbet",
+      "Meringue"
+     ]
+    },
+    {
+     "link": "Shades of blue",
+     "level": 3,
+     "items": [
+      "Navy",
+      "Teal",
+      "Azure",
+      "Cobalt"
+     ]
+    },
+    {
+     "link": "Apple ___",
+     "level": 4,
+     "items": [
+      "Pie",
+      "Juice",
+      "Sauce",
+      "Store"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Music night",
+   "fact": "A standard piano has 88 keys.",
+   "groups": [
+    {
+     "link": "Instruments",
+     "level": 1,
+     "items": [
+      "Cello",
+      "Oboe",
+      "Harp",
+      "Tuba"
+     ]
+    },
+    {
+     "link": "ABBA songs",
+     "level": 2,
+     "items": [
+      "Waterloo",
+      "Fernando",
+      "Chiquitita",
+      "Honey Honey"
+     ]
+    },
+    {
+     "link": "Musical terms",
+     "level": 3,
+     "items": [
+      "Forte",
+      "Tempo",
+      "Chord",
+      "Octave"
+     ]
+    },
+    {
+     "link": "Rock ___",
+     "level": 4,
+     "items": [
+      "Star",
+      "Pool",
+      "Salt",
+      "Band"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Animals",
+   "fact": "Sea otters hold paws while they sleep.",
+   "groups": [
+    {
+     "link": "Cats",
+     "level": 1,
+     "items": [
+      "Lion",
+      "Lynx",
+      "Puma",
+      "Cheetah"
+     ]
+    },
+    {
+     "link": "Young animals",
+     "level": 2,
+     "items": [
+      "Foal",
+      "Cub",
+      "Calf",
+      "Joey"
+     ]
+    },
+    {
+     "link": "Animal homes",
+     "level": 3,
+     "items": [
+      "Den",
+      "Nest",
+      "Burrow",
+      "Lodge"
+     ]
+    },
+    {
+     "link": "Star signs",
+     "level": 4,
+     "items": [
+      "Leo",
+      "Aries",
+      "Libra",
+      "Virgo"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Around the world",
+   "fact": "Canada has more lakes than any other country.",
+   "groups": [
+    {
+     "link": "Capitals",
+     "level": 1,
+     "items": [
+      "Oslo",
+      "Lima",
+      "Cairo",
+      "Ottawa"
+     ]
+    },
+    {
+     "link": "Islands",
+     "level": 2,
+     "items": [
+      "Crete",
+      "Java",
+      "Cuba",
+      "Iceland"
+     ]
+    },
+    {
+     "link": "Deserts",
+     "level": 3,
+     "items": [
+      "Gobi",
+      "Sahara",
+      "Atacama",
+      "Namib"
+     ]
+    },
+    {
+     "link": "Countries hiding in words",
+     "level": 4,
+     "items": [
+      "Romance",
+      "Malice",
+      "Pirandello",
+      "Chadwick"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Story time",
+   "fact": "The first Moomin book was published in 1945.",
+   "groups": [
+    {
+     "link": "Moomin characters",
+     "level": 1,
+     "items": [
+      "Snufkin",
+      "Sniff",
+      "Stinky",
+      "Groke"
+     ]
+    },
+    {
+     "link": "Fairy tales",
+     "level": 2,
+     "items": [
+      "Cinderella",
+      "Rapunzel",
+      "Thumbelina",
+      "Snow White"
+     ]
+    },
+    {
+     "link": "Detectives",
+     "level": 3,
+     "items": [
+      "Poirot",
+      "Marple",
+      "Morse",
+      "Wallander"
+     ]
+    },
+    {
+     "link": "Book ___",
+     "level": 4,
+     "items": [
+      "Worm",
+      "Mark",
+      "Case",
+      "Shop"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Body talk",
+   "fact": "The smallest bones in the body are in the ear.",
+   "groups": [
+    {
+     "link": "Bones",
+     "level": 1,
+     "items": [
+      "Femur",
+      "Tibia",
+      "Rib",
+      "Skull"
+     ]
+    },
+    {
+     "link": "Also a body part",
+     "level": 2,
+     "items": [
+      "Temple",
+      "Palm",
+      "Calf",
+      "Iris"
+     ]
+    },
+    {
+     "link": "Organs",
+     "level": 3,
+     "items": [
+      "Liver",
+      "Kidney",
+      "Lung",
+      "Spleen"
+     ]
+    },
+    {
+     "link": "Foot ___",
+     "level": 4,
+     "items": [
+      "Ball",
+      "Note",
+      "Print",
+      "Step"
+     ]
+    }
+   ]
   }
  ]
 }

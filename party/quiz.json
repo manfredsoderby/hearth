@@ -285,6 +285,333 @@
     "https://www.londonmuseum.org.uk/collections/london-stories/great-fire-of-london/",
     "https://www.london-fire.gov.uk/museum/history-and-stories/the-great-fire-of-london"
    ]
+  },
+  {
+   "q": "Which is the biggest planet in our solar system?",
+   "answers": [
+    "Jupiter"
+   ],
+   "fact": "The Sun still holds 99.86 percent of the system's mass.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Solar_System"
+   ]
+  },
+  {
+   "q": "Which planet is closest to the Sun?",
+   "answers": [
+    "Mercury",
+    "Merkurius"
+   ],
+   "fact": "Then come Venus, Earth and Mars.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Solar_System"
+   ]
+  },
+  {
+   "q": "What is Sweden's largest lake?",
+   "answers": [
+    "Vänern",
+    "Vanern"
+   ],
+   "fact": "Vättern is the other big one.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sweden"
+   ]
+  },
+  {
+   "q": "What is the highest mountain in Sweden?",
+   "answers": [
+    "Kebnekaise"
+   ],
+   "fact": "It is about 2,097 metres above sea level.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sweden"
+   ]
+  },
+  {
+   "q": "In which year did Sweden join the European Union?",
+   "answers": [
+    "1995"
+   ],
+   "fact": "It joined on the first of January.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sweden"
+   ]
+  },
+  {
+   "q": "How many counties (län) does Sweden have?",
+   "answers": [
+    "21",
+    "twenty one"
+   ],
+   "fact": "Stockholm County is one of them.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sweden"
+   ]
+  },
+  {
+   "q": "In which city was Mozart born?",
+   "answers": [
+    "Salzburg"
+   ],
+   "fact": "He was born on 27 January 1756.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mozart"
+   ]
+  },
+  {
+   "q": "Which work did Mozart leave largely unfinished when he died?",
+   "answers": [
+    "Requiem",
+    "The Requiem",
+    "Requiem in D minor"
+   ],
+   "fact": "He died in Vienna at 35.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mozart"
+   ]
+  },
+  {
+   "q": "What was Mozart's last symphony nicknamed?",
+   "answers": [
+    "Jupiter"
+   ],
+   "fact": "It is number 41.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mozart"
+   ]
+  },
+  {
+   "q": "Which painter cut off part of his own ear in Arles?",
+   "answers": [
+    "Vincent van Gogh",
+    "van Gogh"
+   ],
+   "fact": "It happened in December 1888.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Van_Gogh"
+   ],
+   "person": true
+  },
+  {
+   "q": "What was the name of Vincent van Gogh's brother, who supported him?",
+   "answers": [
+    "Theo",
+    "Theo van Gogh",
+    "Theodorus"
+   ],
+   "fact": "Theo was an art dealer.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Van_Gogh"
+   ]
+  },
+  {
+   "q": "In which city was the Titanic built?",
+   "answers": [
+    "Belfast"
+   ],
+   "fact": "The yard was Harland and Wolff.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Titanic"
+   ]
+  },
+  {
+   "q": "Which ship picked up the Titanic's survivors?",
+   "answers": [
+    "Carpathia",
+    "RMS Carpathia"
+   ],
+   "fact": "It arrived around four in the morning.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Titanic"
+   ]
+  },
+  {
+   "q": "From which English port did the Titanic set out?",
+   "answers": [
+    "Southampton"
+   ],
+   "fact": "It was heading for New York.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Titanic"
+   ]
+  },
+  {
+   "q": "In which mountain range is Mount Everest?",
+   "answers": [
+    "Himalayas",
+    "The Himalayas",
+    "Himalaya"
+   ],
+   "fact": "It stands on the border of Nepal and China.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mount_Everest"
+   ]
+  },
+  {
+   "q": "What is the Nepali name for Mount Everest?",
+   "answers": [
+    "Sagarmatha",
+    "Sagarmāthā"
+   ],
+   "fact": "The Tibetan name is Qomolangma.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mount_Everest"
+   ]
+  },
+  {
+   "q": "In which town was Shakespeare born?",
+   "answers": [
+    "Stratford-upon-Avon",
+    "Stratford upon Avon",
+    "Stratford"
+   ],
+   "fact": "He also died there, in 1616.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Shakespeare"
+   ]
+  },
+  {
+   "q": "What was the name of Shakespeare's wife?",
+   "answers": [
+    "Anne Hathaway",
+    "Anne"
+   ],
+   "fact": "They married in 1582, when he was 18.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Shakespeare"
+   ],
+   "person": true
+  },
+  {
+   "q": "What was the London theatre built by members of Shakespeare's company in 1599?",
+   "answers": [
+    "The Globe",
+    "Globe",
+    "Globe Theatre"
+   ],
+   "fact": "It stood on the south bank of the Thames.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Shakespeare"
+   ]
+  },
+  {
+   "q": "What is the name of the dragon in The Hobbit?",
+   "answers": [
+    "Smaug"
+   ],
+   "fact": "The book came out in 1937.",
+   "sources": [
+    "https://www.Wikipedia.com/wiki/The_Hobbit"
+   ]
+  },
+  {
+   "q": "What is the sport played on broomsticks in Harry Potter?",
+   "answers": [
+    "Quidditch"
+   ],
+   "fact": "The series has seven books.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Harry_Potter"
+   ]
+  },
+  {
+   "q": "Which country's chocolatier Daniel Peter invented milk chocolate?",
+   "answers": [
+    "Switzerland",
+    "Swiss",
+    "Schweiz"
+   ],
+   "fact": "He did it in 1875 using powdered milk.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/History_of_chocolate"
+   ]
+  },
+  {
+   "q": "What are male honey bees called?",
+   "answers": [
+    "Drones",
+    "Drone",
+    "drönare"
+   ],
+   "fact": "They have no sting.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Honeybee"
+   ]
+  },
+  {
+   "q": "What is the currency of Japan?",
+   "answers": [
+    "Yen",
+    "The yen"
+   ],
+   "fact": "The kanji for Japan mean 'sun origin'.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Japan"
+   ]
+  },
+  {
+   "q": "What is the largest animal known ever to have existed?",
+   "answers": [
+    "Blue whale",
+    "The blue whale",
+    "blåval"
+   ],
+   "fact": "The longest measured was about 30 metres.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Blue_whale"
+   ]
+  },
+  {
+   "q": "How many rings are on the Olympic flag?",
+   "answers": [
+    "5",
+    "five"
+   ],
+   "fact": "Pierre de Coubertin designed them.",
+   "sources": [
+    "https://olympics.com/ioc/olympic-rings"
+   ],
+   "numeric": {
+    "min": 5,
+    "max": 5
+   }
+  },
+  {
+   "q": "In which Italian city did pizza Margherita originate?",
+   "answers": [
+    "Naples",
+    "Napoli",
+    "Neapel"
+   ],
+   "fact": "Its colours match the Italian flag.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pizza_Margherita"
+   ]
+  },
+  {
+   "q": "Which river was the lifeline of ancient Egypt?",
+   "answers": [
+    "Nile",
+    "The Nile",
+    "Nilen"
+   ],
+   "fact": "Its yearly floods left fertile silt behind.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Ancient_Egypt"
+   ]
+  },
+  {
+   "q": "Which stone helped scholars decipher hieroglyphs?",
+   "answers": [
+    "Rosetta Stone",
+    "The Rosetta Stone",
+    "Rosettastenen"
+   ],
+   "fact": "The work was largely done in the 1820s.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Ancient_Egypt"
+   ]
   }
  ],
  "bonuses": [
@@ -617,6 +944,616 @@
      "sources": [
       "https://www.sleepfoundation.org/animals/how-much-do-cats-sleep",
       "https://www.rover.com/blog/what-group-cats-called"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The planets",
+   "questions": [
+    {
+     "q": "Which planet is third from the Sun?",
+     "answers": [
+      "Earth",
+      "The Earth",
+      "Jorden",
+      "Tellus"
+     ],
+     "fact": "Venus is second, Mars fourth.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Solar_System"
+     ]
+    },
+    {
+     "q": "Which is the outermost of the eight planets?",
+     "answers": [
+      "Neptune",
+      "Neptunus"
+     ],
+     "fact": "It comes after Uranus.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Solar_System"
+     ]
+    },
+    {
+     "q": "What is Mars's size compared with Earth: its radius is about what fraction?",
+     "answers": [
+      "Half",
+      "a half",
+      "1/2",
+      "one half",
+      "0.5"
+     ],
+     "fact": "Our Moon is about a quarter of Earth's width.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Solar_System"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Sweden",
+   "questions": [
+    {
+     "q": "What is Sweden's second largest city?",
+     "answers": [
+      "Gothenburg",
+      "Göteborg",
+      "Goteborg"
+     ],
+     "fact": "The longest river system ends there.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Sweden"
+     ]
+    },
+    {
+     "q": "On what date is Sweden's national day? Day and month.",
+     "answers": [
+      "6 June",
+      "June 6",
+      "sixth of June",
+      "June 6th",
+      "6th of June",
+      "6 juni"
+     ],
+     "fact": "It is in early summer.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Sweden"
+     ]
+    },
+    {
+     "q": "What is the Swedish currency called?",
+     "answers": [
+      "Krona",
+      "Swedish krona",
+      "kronor",
+      "SEK"
+     ],
+     "fact": "Its code is SEK.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Sweden"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Mozart's family and operas",
+   "questions": [
+    {
+     "q": "What was Mozart's father called?",
+     "answers": [
+      "Leopold",
+      "Leopold Mozart"
+     ],
+     "fact": "He was a violinist and taught his son.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mozart"
+     ]
+    },
+    {
+     "q": "Whom did Mozart marry in 1782?",
+     "answers": [
+      "Constanze",
+      "Constanze Weber"
+     ],
+     "fact": "The wedding was in St. Stephen's Cathedral.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mozart"
+     ],
+     "person": true
+    },
+    {
+     "q": "In which opera of his does the Queen of the Night sing? The German or English title.",
+     "answers": [
+      "The Magic Flute",
+      "Magic Flute",
+      "Die Zauberflöte",
+      "Zauberflöte",
+      "Trollflöjten"
+     ],
+     "fact": "It is one of his best loved operas.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mozart"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Van Gogh",
+   "questions": [
+    {
+     "q": "What was Van Gogh's nationality?",
+     "answers": [
+      "Dutch",
+      "Netherlands",
+      "Holland",
+      "Nederländsk",
+      "holländare"
+     ],
+     "fact": "He was born in Zundert.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Van_Gogh"
+     ]
+    },
+    {
+     "q": "Which flowers are in his famous series of still lifes?",
+     "answers": [
+      "Sunflowers",
+      "Sunflower",
+      "solrosor"
+     ],
+     "fact": "One dates from 1887.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Van_Gogh"
+     ]
+    },
+    {
+     "q": "Which painting of his shows a swirling night sky?",
+     "answers": [
+      "The Starry Night",
+      "Starry Night",
+      "Stjärnenatten"
+     ],
+     "fact": "He painted it in 1889.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Van_Gogh"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Titanic",
+   "questions": [
+    {
+     "q": "In which year did the Titanic sink?",
+     "answers": [
+      "1912"
+     ],
+     "fact": "It was April.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Titanic"
+     ]
+    },
+    {
+     "q": "What did the Titanic hit?",
+     "answers": [
+      "An iceberg",
+      "iceberg",
+      "isberg"
+     ],
+     "fact": "It went down at about twenty past two at night.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Titanic"
+     ]
+    },
+    {
+     "q": "Who was the Titanic's captain?",
+     "answers": [
+      "Edward Smith",
+      "Edward John Smith",
+      "Captain Smith",
+      "Smith"
+     ],
+     "fact": "The wreck was found in 1985.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Titanic"
+     ],
+     "person": true
+    }
+   ]
+  },
+  {
+   "area": "Climbing Everest",
+   "questions": [
+    {
+     "q": "In which year was Everest first climbed?",
+     "answers": [
+      "1953"
+     ],
+     "fact": "The date was 29 May.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mount_Everest"
+     ]
+    },
+    {
+     "q": "Which New Zealander made that first ascent?",
+     "answers": [
+      "Edmund Hillary",
+      "Hillary",
+      "Sir Edmund Hillary"
+     ],
+     "fact": "They went up the southeast ridge.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mount_Everest"
+     ],
+     "person": true
+    },
+    {
+     "q": "Who climbed with him?",
+     "answers": [
+      "Tenzing Norgay",
+      "Tenzing",
+      "Norgay"
+     ],
+     "fact": "The mountain is named after a surveyor, George Everest.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Mount_Everest"
+     ],
+     "person": true
+    }
+   ]
+  },
+  {
+   "area": "Shakespeare's characters",
+   "questions": [
+    {
+     "q": "In which play does Iago appear?",
+     "answers": [
+      "Othello"
+     ],
+     "fact": "Iago is the villain.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Shakespeare"
+     ]
+    },
+    {
+     "q": "In which play is Cordelia a king's daughter?",
+     "answers": [
+      "King Lear",
+      "Kung Lear"
+     ],
+     "fact": "She is the youngest.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Shakespeare"
+     ]
+    },
+    {
+     "q": "In which play does Shylock appear?",
+     "answers": [
+      "The Merchant of Venice",
+      "Merchant of Venice",
+      "Köpmannen i Venedig"
+     ],
+     "fact": "The First Folio came out in 1623.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Shakespeare"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Hobbit",
+   "questions": [
+    {
+     "q": "What is the hobbit's full name?",
+     "answers": [
+      "Bilbo Baggins",
+      "Bilbo",
+      "Bilbo Bagger"
+     ],
+     "fact": "He lives in a hole in the ground.",
+     "sources": [
+      "https://www.Wikipedia.com/wiki/The_Hobbit"
+     ],
+     "person": true
+    },
+    {
+     "q": "Which creature has the ring before him?",
+     "answers": [
+      "Gollum"
+     ],
+     "fact": "They play a game of riddles.",
+     "sources": [
+      "https://www.Wikipedia.com/wiki/The_Hobbit"
+     ]
+    },
+    {
+     "q": "Which wizard brings the dwarves to his door?",
+     "answers": [
+      "Gandalf"
+     ],
+     "fact": "There are thirteen dwarves.",
+     "sources": [
+      "https://www.Wikipedia.com/wiki/The_Hobbit"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Harry Potter",
+   "questions": [
+    {
+     "q": "What is the name of Harry's school?",
+     "answers": [
+      "Hogwarts"
+     ],
+     "fact": "It has four houses.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Harry_Potter"
+     ]
+    },
+    {
+     "q": "Into which house is Harry sorted?",
+     "answers": [
+      "Gryffindor"
+     ],
+     "fact": "The sorting is done by a hat.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Harry_Potter"
+     ]
+    },
+    {
+     "q": "In which year was the first book published?",
+     "answers": [
+      "1997"
+     ],
+     "fact": "It was Philosopher's Stone in the UK.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Harry_Potter"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Chocolate",
+   "questions": [
+    {
+     "q": "Which tree's beans is chocolate made from?",
+     "answers": [
+      "Cacao",
+      "Cocoa",
+      "Kakao",
+      "cacao tree",
+      "cocoa tree"
+     ],
+     "fact": "The Maya used the beans as money.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/History_of_chocolate"
+     ]
+    },
+    {
+     "q": "Which Swiss chocolatier invented conching?",
+     "answers": [
+      "Lindt",
+      "Rodolphe Lindt",
+      "Rudolf Lindt"
+     ],
+     "fact": "He kept it secret for over twenty years.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/History_of_chocolate"
+     ],
+     "person": true
+    },
+    {
+     "q": "Which European country's conquistadors brought cacao home?",
+     "answers": [
+      "Spain",
+      "Spanien"
+     ],
+     "fact": "It reached the Spanish court by 1544.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/History_of_chocolate"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The hive",
+   "questions": [
+    {
+     "q": "Which bee lays the eggs? One word.",
+     "answers": [
+      "Queen",
+      "The queen",
+      "drottningen",
+      "drottning"
+     ],
+     "fact": "A queen develops in 16 days.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Honeybee"
+     ]
+    },
+    {
+     "q": "What do bees do to tell each other where food is?",
+     "answers": [
+      "Waggle dance",
+      "Dance",
+      "They dance",
+      "dancing",
+      "dansar"
+     ],
+     "fact": "Workers do the telling.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Honeybee"
+     ]
+    },
+    {
+     "q": "Which of the three castes has barbed stings?",
+     "answers": [
+      "Workers",
+      "Worker",
+      "The workers",
+      "worker bees",
+      "arbetare"
+     ],
+     "fact": "The genus name Apis is Latin for bee.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Honeybee"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Japan",
+   "questions": [
+    {
+     "q": "What is the capital of Japan?",
+     "answers": [
+      "Tokyo"
+     ],
+     "fact": "It is also the largest city.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Japan"
+     ]
+    },
+    {
+     "q": "Which emperor took the throne in 2019?",
+     "answers": [
+      "Naruhito"
+     ],
+     "fact": "His father Akihito stepped down.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Japan"
+     ],
+     "person": true
+    },
+    {
+     "q": "What is the Japanese national anthem called?",
+     "answers": [
+      "Kimigayo"
+     ],
+     "fact": "The title means roughly 'His Majesty's Reign'.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Japan"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Blue whales",
+   "questions": [
+    {
+     "q": "What does a blue whale mostly eat?",
+     "answers": [
+      "Krill"
+     ],
+     "fact": "Its diet is almost entirely krill.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Blue_whale"
+     ]
+    },
+    {
+     "q": "Is a blue whale a fish or a mammal?",
+     "answers": [
+      "Mammal",
+      "A mammal",
+      "däggdjur"
+     ],
+     "fact": "A calf gains around 90 kilos a day.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Blue_whale"
+     ]
+    },
+    {
+     "q": "Which of its organs, the largest known in any animal, weighed 180 kilos in one stranded whale?",
+     "answers": [
+      "Heart",
+      "The heart",
+      "hjärtat",
+      "hjärta"
+     ],
+     "fact": "They can live 80 to 90 years.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Blue_whale"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Ancient Egypt",
+   "questions": [
+    {
+     "q": "What is the Egyptian picture writing called?",
+     "answers": [
+      "Hieroglyphs",
+      "Hieroglyphics",
+      "hieroglyfer"
+     ],
+     "fact": "It dates from about 3000 BC.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Ancient_Egypt"
+     ]
+    },
+    {
+     "q": "Who was the last ruler of the Ptolemies?",
+     "answers": [
+      "Cleopatra",
+      "Kleopatra",
+      "Cleopatra VII"
+     ],
+     "fact": "After the defeat at Actium, Egypt became Roman.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Ancient_Egypt"
+     ]
+    },
+    {
+     "q": "Which French scholar is famous for deciphering hieroglyphs?",
+     "answers": [
+      "Champollion",
+      "Jean-François Champollion"
+     ],
+     "fact": "Thomas Young did important work too.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Ancient_Egypt"
+     ],
+     "person": true
+    }
+   ]
+  },
+  {
+   "area": "Pizza Margherita",
+   "questions": [
+    {
+     "q": "Which queen is the pizza named after?",
+     "answers": [
+      "Margherita",
+      "Queen Margherita",
+      "Margherita of Savoy"
+     ],
+     "fact": "The story of her visit is doubted.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Pizza_Margherita"
+     ]
+    },
+    {
+     "q": "Which herb goes on it?",
+     "answers": [
+      "Basil",
+      "Basilika"
+     ],
+     "fact": "Green, white and red like the flag.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Pizza_Margherita"
+     ]
+    },
+    {
+     "q": "Which cheese goes on it?",
+     "answers": [
+      "Mozzarella"
+     ],
+     "fact": "Tomato gives the red.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Pizza_Margherita"
      ]
     }
    ]
