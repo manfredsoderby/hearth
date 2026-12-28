@@ -9,6 +9,8 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 - Lamps toggle on tap; the other buttons open a panel (list items, forecast, news, purifier controls).
 - An answer appears under the bar and fades after 30 s unless pinned. Spoken answers show there too.
 
+**0.6: Settings.** A Settings tile is always on the page and leads to Home Assistant and its settings. To open Allegra first, set Home Assistant's default dashboard to Allegra (system-wide setting `default_panel`; the ☰ menu still reaches everything else). To undo, pick Overview again under Settings > Dashboards.
+
 **Old notes (0.1.x)**
 - Allegra, in the state the Voice PE is in (listening, thinking, speaking, interrupted, sleep).
 - Tiles for the lights listed in the app's Configuration. They give the same result as speaking to her.

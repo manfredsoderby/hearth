@@ -120,8 +120,15 @@ const CATS = [
   {id:'play',   name:'Play',   words:'party games fishbowl fake artist', ents:()=>[]},
   {id:'clock',  name:'Clock',  words:'timer timers alarm alarms reminder reminders wake countdown', ents:()=>['todo.alarms','todo.reminders'].filter(e=>S.lists.includes(e))},
   {id:'lists',  name:'Lists',  words:'shopping groceries shop buy food notes features bugs ideas', ents:()=>S.lists.filter(e=>e!=='todo.alarms' && e!=='todo.reminders')},
-  {id:'today',  name:'Today',  words:'weather forecast news police calendar snow rain temperature', ents:()=>[S.weather, 'sensor.allegra_news'].filter(Boolean)}
+  {id:'today',  name:'Today',  words:'weather forecast news police calendar snow rain temperature', ents:()=>[S.weather, 'sensor.allegra_news'].filter(Boolean)},
+  {id:'settings', name:'Settings', words:'home assistant configuration setup dashboard notifications bell', ents:()=>[]}
 ];
+const FIXED = 'cat:settings';   // always on the page: it is the way to the rest of Home Assistant
+/* leave this page for another Home Assistant page. Inside Home Assistant the frame is asked to move (no reload). */
+function goHA(path){
+  if (window.parent !== window) window.parent.postMessage({type:'home-assistant/navigate', path}, location.origin);
+  else location.href = path;
+}
 const catOf = key => CATS.find(c => 'cat:'+c.id === key);
 const available = id => id==='lights' ? S.lights.length>0 : id==='air' ? !!S.fan : id==='listen' ? S.music.length>0 : id==='play' ? !!S.party : true;
 function catalogue(){
@@ -136,6 +143,7 @@ function hintOf(key){
   if (id==='air'){ const s = st(S.fan).state; return !s||s==='unavailable' ? 'purifier not reachable' : 'purifier '+s; }
   if (id==='listen'){ const p = playing(); return p.state==='playing' ? ((p.attrs||{}).media_title || 'playing') : p.state==='paused' ? 'paused' : 'nothing playing'; }
   if (id==='play') return 'games';
+  if (id==='settings') return 'Home Assistant';
   if (id==='clock') return 'timers, alarms, reminders';
   if (id==='lists'){ const n = +st('todo.shopping_list').state; return isFinite(n) && n ? n+' to buy' : 'shopping, notes'; }
   if (id==='today'){ const w = st(S.weather); return w.state ? `${w.attrs&&w.attrs.temperature!=null?Math.round(w.attrs.temperature)+'°, ':''}${COND[w.state]||w.state}` : 'weather, news'; }
@@ -153,7 +161,7 @@ function itemFor(key){
 /* what is saved per person: the categories they keep and their saved questions. Nothing saved yet, or buttons from before categories = every category. */
 function readSaved(j){
   const saved = j.buttons||[], legacy = saved.some(k => !/^(cat|ask):/.test(k));
-  const cats = !j.set || legacy ? CATS.map(c=>'cat:'+c.id) : saved.filter(k=>k.startsWith('cat:'));
+  const cats = (!j.set || legacy ? CATS.map(c=>'cat:'+c.id) : saved.filter(k=>k.startsWith('cat:'))).filter(k=>k!==FIXED);
   return cats.concat(saved.filter(k=>k.startsWith('ask:')));
 }
 function match(q){
@@ -174,7 +182,7 @@ function showResults(){
   sel = q ? 0 : -1;
   $('results').innerHTML = rows.map((r,i) => {
     const has = S.buttons.includes(r.key);
-    const plus = r.ask ? '' : `<button class="add ${has?'on':''}" data-i="${i}" aria-label="${has?'Remove from canvas':'Add to canvas'}">${has?'✓':'+'}</button>`;
+    const plus = r.ask || r.key===FIXED ? '' : `<button class="add ${has?'on':''}" data-i="${i}" aria-label="${has?'Remove from canvas':'Add to canvas'}">${has?'✓':'+'}</button>`;
     return `<div class="res ${r.ask?'ask':''} ${i===sel?'sel':''}" data-i="${i}"><div class="n">${esc(r.name)}${r.hint?`<small>${esc(r.hint)}</small>`:''}</div>${plus}</div>`;
   }).join('') || '<div class="res muted">Nothing found</div>';
   $('results').classList.add('on');
@@ -210,15 +218,16 @@ function act(key){
 
 /* ---------- the canvas: categories only ---------- */
 function paintCanvas(){
-  const keys = S.buttons.filter(k=>k.startsWith('cat:')).concat(S.buttons.some(k=>k.startsWith('ask:')) ? ['cat:ask'] : []);
+  const keys = S.buttons.filter(k=>k.startsWith('cat:')).concat(S.buttons.some(k=>k.startsWith('ask:')) ? ['cat:ask'] : [], [FIXED]);
   const items = keys.map(itemFor).filter(Boolean);
   $('canvas').classList.toggle('editing', S.editing);
   $('canvas').innerHTML = items.map(c => {
     const on = c.key==='cat:lights' && rooms().some(r=>st(r).state==='on');
-    return `<div class="btn ${on?'on':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small>${c.key==='cat:ask'?'':`<button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button>`}</div>`;
+    return `<div class="btn ${on?'on':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small>${c.key==='cat:ask'||c.key===FIXED?'':`<button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button>`}</div>`;
   }).join('');
-  $('empty').style.display = items.length ? 'none' : 'block';
-  $('edit').style.display = items.length ? 'block' : 'none';
+  const own = items.filter(c=>c.key!==FIXED).length;
+  $('empty').style.display = own ? 'none' : 'block';
+  $('edit').style.display = own ? 'block' : 'none';
   $('edit').textContent = S.editing ? 'Done' : 'Edit buttons';
 }
 $('canvas').addEventListener('click', ev => {
@@ -231,7 +240,7 @@ async function toggleButton(key){
   const old = S.buttons; S.buttons = next; paintCanvas();
   try { const r = await post('api/buttons', {buttons:next}, 'PUT'); if (!r.ok) throw 0; S.buttons = (await r.json()).buttons; }
   catch(e){ S.buttons = old; }
-  if (!S.buttons.length) S.editing = false;
+  if (!S.buttons.some(k=>k!==FIXED)) S.editing = false;
   paintCanvas();
 }
 
@@ -324,6 +333,9 @@ async function paintSheet(){
     box.querySelector('[data-cal]').onclick = () => { window.top.location.href = '/calendar'; };
     const j = await getJson('api/forecast'); if (stale() || !$('days')) return;
     $('days').innerHTML = ((j&&j.days)||[]).map(d => `<div><b>${esc(new Date(d.datetime).toLocaleDateString('en-GB',{weekday:'short'}))}</b>${esc(COND[d.condition]||d.condition||'')}<br><b>${d.temperature!=null?Math.round(d.temperature)+'°':''}</b><span class="muted">${d.templow!=null?Math.round(d.templow)+'°':''}</span>${d.precipitation?`<br><span class="muted">${(+d.precipitation).toFixed(d.precipitation<1?1:0)} mm</span>`:''}</div>`).join('') || '<div class="muted" style="grid-column:1/-1">No forecast right now</div>';
+  } else if (id==='settings'){
+    box.innerHTML = '<div class="rooms"><button class="btn all" data-go="/home">Home Assistant</button><button class="btn all" data-go="/config/dashboard">Home Assistant settings</button></div><p class="muted" style="margin-top:12px">The ☰ menu has the calendar, notifications and the way back here.</p>';
+    box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { closeSheet(); goHA(b.dataset.go); });
   } else if (id==='ask'){
     const asks = S.buttons.filter(k=>k.startsWith('ask:'));
     box.innerHTML = `<ul>${asks.map((k,i)=>`<li style="display:flex;gap:8px;align-items:center"><button class="chip" style="flex:1;text-align:left" data-q="${i}">${esc(k.slice(4))}</button><button class="add" data-x="${i}" aria-label="Remove">✕</button></li>`).join('') || '<li class="muted">None saved</li>'}</ul>`;
