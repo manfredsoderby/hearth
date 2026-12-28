@@ -41,7 +41,9 @@ PATTERNS = (
     ("undo_yes", r"yes( please)? undo( it| that)?( please)?"),
     ("stop_yes", r"yes( please)? cancel (them|those|it all|all of them|everything)( please)?"),
     ("stop_all", r"(please )?(stop|cancel) everything( please| now)?"),
-    ("undo", r".*\b(undo|revert|take (that|it) back)\b.*"),
+    ("undo", r"((can|could|would|will) you )?(please )?(undo( that| it| this)?|undo (the |my |your )?last "
+             r"(thing|action|one|change|command|request)( you did)?|undo what you( just)? did|"
+             r"revert (that|it|this|the last change)|take (that|it) back)( please)?"),
     ("wrong", r"(no )?(that('s| is| was)? )?(wrong|not right|not what i (said|asked|meant))( answer)?"),
     ("good", r"(that('s| is| was) )?(good|right|correct|perfect)( answer| job| one)?"),
 )

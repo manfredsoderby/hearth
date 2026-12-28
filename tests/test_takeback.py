@@ -28,6 +28,8 @@ for text, kind in {
     "That was wrong.": "wrong", "wrong": "wrong", "no, that's not what I said": "wrong",
     "stop": "", "stop the music": "", "good morning": "", "turn off the lights": "", "cancel the alarm": "",
     "what is wrong with my sleep": "", "yes remove it": "",
+    "turn on undo test": "", "add undo tape to the shopping list": "",
+    "could you please undo the last change": "undo",
 }.items():
     check(text, app.kind_of(text), kind)
 
