@@ -318,8 +318,8 @@ class Feedback:
 
 
 class Takeback:
-    """The logic. hub supplies runs(), targets(), states(), call(), items(), running(), say_timer(), jobs(),
-    say_job() and calendar_remove()."""
+    """The logic. hub supplies runs(), targets(), states(), call(), items(), running(), say_timer() and
+    calendar_remove()."""
 
     def __init__(self, hub, memory, feedback, now=time.time):
         self.hub, self.memory, self.feedback, self.now = hub, memory, feedback, now
@@ -370,8 +370,6 @@ class Takeback:
                     await self.hub.call(*step[1:])
                 elif step[0] == "timer":
                     await self.hub.say_timer(f"cancel the {step[1]} timer")
-                elif step[0] == "job":
-                    await self.hub.say_job(f"cancel job {step[1]}")
             except Exception as e:
                 log.warning("A step failed: %s", type(e).__name__)
                 failed += 1
@@ -434,10 +432,6 @@ class Takeback:
             waiting.append(plural(len(reminders), "reminder"))
             steps += [("call", "todo", "remove_item", {"entity_id": "todo.reminders", "item": i["uid"]})
                       for i in reminders]
-        jobs = await self.hub.jobs()
-        if jobs:
-            waiting.append(plural(len(jobs), "saved job"))
-            steps += [("job", int(j)) for j in jobs]
         return waiting, steps
 
     async def do_stop_yes(self):
@@ -464,11 +458,11 @@ class Takeback:
 
 
 class Hub:
-    """Home Assistant through the Supervisor proxy, plus the Timers and Inbox apps."""
+    """Home Assistant through the Supervisor proxy, plus the Timers app."""
 
-    def __init__(self, session, token, base, ws_url, timers_url, inbox_url):
+    def __init__(self, session, token, base, ws_url, timers_url):
         self.session, self.base, self.ws_url, self.token = session, base.rstrip("/"), ws_url, token
-        self.timers_url, self.inbox_url = timers_url.rstrip("/"), inbox_url.rstrip("/")
+        self.timers_url = timers_url.rstrip("/")
         self.headers = {"Authorization": f"Bearer {token}"}
         self.ws, self.msg_id, self.pending, self.handlers = None, 0, {}, {}
         self.queue = asyncio.Queue()
@@ -589,17 +583,6 @@ class Hub:
     async def say_timer(self, text):
         await self.app(f"{self.timers_url}/api/say", {"text": text})
 
-    async def jobs(self):
-        try:
-            data = await self.app(f"{self.inbox_url}/api/jobs?status=open")
-            rows = data.get("jobs", []) if isinstance(data, dict) else data
-            return [j["id"] for j in rows]
-        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError):
-            return []
-
-    async def say_job(self, text):
-        await self.app(f"{self.inbox_url}/api/say", {"text": text, "by": "voice"})
-
     async def calendar_remove(self):
         request = f"r{time.time()}"
         await self.command("fire_event", event_type="allegra_calendar",
@@ -641,7 +624,7 @@ async def handle(takeback, hub, data):
 async def run(session, env, feedback):
     hub = Hub(session, env["SUPERVISOR_TOKEN"], env.get("HA_API", "http://supervisor/core/api"),
               env.get("HA_WS", "ws://supervisor/core/websocket"),
-              env.get("TIMERS_URL", "http://local-timers:8099"), env.get("INBOX_URL", "http://2cc80adb-inbox:8099"))
+              env.get("TIMERS_URL", "http://local-timers:8099"))
     await hub.connect()
     reader = asyncio.create_task(hub.read())
     memory = Memory()

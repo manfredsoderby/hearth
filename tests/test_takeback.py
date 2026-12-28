@@ -38,8 +38,8 @@ GROUPS = {"light.main": ["light.kitchen", "light.living"]}
 
 class FakeHub:
     def __init__(self):
-        self.the_runs, self.calls, self.lists, self.said, self.job_said = [], [], {}, [], []
-        self.the_states, self.the_timers, self.the_jobs = {}, set(), []
+        self.the_runs, self.calls, self.lists, self.said = [], [], {}, []
+        self.the_states, self.the_timers = {}, set()
 
     async def runs(self): return self.the_runs
     async def targets(self): return NAMES, GROUPS
@@ -48,8 +48,6 @@ class FakeHub:
     async def items(self, e): return self.lists.get(e, [])
     async def running(self): return self.the_timers
     async def say_timer(self, t): self.said.append(t)
-    async def jobs(self): return self.the_jobs
-    async def say_job(self, t): self.job_said.append(t)
     async def calendar_remove(self): return "Remove Dentist on Friday? Say: Allegra, yes remove it."
 
 
@@ -163,16 +161,16 @@ async def main():
     hub.lists = {"todo.alarms": [{"uid": "w", "summary": "Wake-up", "due": "2026-12-29T07:00:00"},
                                  {"uid": "t", "summary": "Timer 5 minutes", "due": "2026-12-28T19:05:00"}],
                  "todo.reminders": [{"uid": "r", "summary": "call mum"}]}
-    hub.the_timers, hub.the_jobs = {"pasta"}, [3]
+    hub.the_timers = {"pasta"}
     check("stop", await ask(t, "stop everything"),
-          "Stopped the ringing and what was playing. Still set: a wake-up at 7:00 tomorrow, 2 timers, one reminder "
-          "and one saved job. Cancel those too? Say: Allegra, yes cancel them.")
+          "Stopped the ringing and what was playing. Still set: a wake-up at 7:00 tomorrow, 2 timers and one reminder. "
+          "Cancel those too? Say: Allegra, yes cancel them.")
     check("only stops", [c[1] for c in hub.calls], ["turn_off", "media_pause"])
-    check("nothing cancelled yet", (hub.said, hub.job_said), ([], []))
+    check("nothing cancelled yet", hub.said, [])
     hub.calls.clear()
     check("cancel", await ask(t, "yes cancel them"), "Cancelled.")
-    check("cancelled", ([c[2]["item"] for c in hub.calls], hub.said, hub.job_said),
-          (["w", "t", "r"], ["cancel the pasta timer"], ["cancel job 3"]))
+    check("cancelled", ([c[2]["item"] for c in hub.calls], hub.said),
+          (["w", "t", "r"], ["cancel the pasta timer"]))
     await ask(t, "stop everything")
     await ask(t, "good")
     check("moved on", await ask(t, "yes cancel them"), "There is nothing waiting to be cancelled.")
