@@ -9,6 +9,10 @@
 ## Games
 | Game | Players | In short |
 |---|---|---|
+| Quiz | 2+ | Six starters; the first right answer wins 10 points and three bonus questions. Too strict a judge: the other player can count it. |
+| Connections | 2+ | Sixteen words, four groups, take turns, four shared mistakes. |
+| Colour Match | 2+ | Five guesses each, by colour name; closest takes the round. |
+| Two of Us | 2+ | One answers about themselves, the other predicts it. |
 | Fishbowl | 4+ | Everyone puts 3 things in the bowl. Two teams, three rounds: describe, one word, charades. |
 | Fake Artist | 3+ (best 5+) | Everyone but one knows the word. Each draws one line, twice. Find the fake. |
 | Get to Know You | 3+ | Answer a question secretly, then guess who wrote each answer. |
@@ -19,6 +23,7 @@
 - `public_url`: only if phones must use another address than the TV does.
 
 ## Good to know
-- Restarting the app ends the game and clears the scores.
+- Restarting the app ends the game and clears the scores. What has been asked is remembered, so questions do not come back until the rest have been used.
+- Questions are in `quiz.json` (each with two source links), word puzzles in `puzzles.json`.
 - The TV screensaver (5 minutes without the remote) shows the game again while phones are connected. The TV app still closes after 2 hours without a remote press, so press any button now and then.
 - A guest network that is cut off from the home network cannot reach the games.

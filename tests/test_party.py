@@ -2,6 +2,7 @@
 import json
 import random
 import sys
+import tempfile
 import threading
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -167,6 +168,107 @@ phone = json.loads(call("/api/state", headers={"X-Me": me})[1])
 check("Wi-Fi code on the TV only, escaped", tv["wifi"] == "WIFI:T:WPA;S:Home\\;net;P:p\\:w;;" and "wifi" not in phone)
 check("secret ids never leave", me not in json.dumps(tv) + json.dumps(phone))
 srv.shutdown()
+
+# ---- two-player games -------------------------------------------------------------------------
+r, c, ids = room(2)
+do(r, ids[1], "play", game="quiz")
+g = r.game
+check("quiz starts with two", g.phase == "starter")
+view = r.view()["g"]
+check("no screen sees the answer early", "answer" not in view and "answer" not in r.view(ids[1])["g"])
+do(r, ids[1], "answer", card=g.card(), text="certainly wrong")
+do(r, ids[1], "answer", card=g.card(), text=g.q["answers"][0])
+check("one try each on a starter", g.phase == "starter" and r.players[1]["score"] == 0)
+right = g.q["answers"][0]
+do(r, ids[2], "answer", card=g.card(), text=right)
+check("first right answer takes the starter", g.phase == "starter_done" and g.owner == 2 and r.players[2]["score"] == 10)
+old = g.card()
+do(r, ids[1], "next", card=old)
+do(r, ids[1], "next", card=old)
+check("a second tap on Next does not skip", g.phase == "bonus" and g.at == 0)
+do(r, ids[1], "answer", card=g.card(), text=g.q["answers"][0])
+check("only the owner answers a bonus", g.phase == "bonus")
+do(r, ids[2], "answer", card=g.card(), text="certainly wrong")
+do(r, ids[2], "count", card=g.card(), **{"for": 2})
+check("nobody counts their own miss", r.players[2]["score"] == 10)
+do(r, ids[1], "count", card=g.card(), **{"for": 2})
+check("the other player can count it", r.players[2]["score"] == 15)
+bad = g.q["q"]
+do(r, ids[1], "flag", card=g.card())
+check("a flagged question is remembered", bad in r.memory.get("flagged"))
+for _ in range(80):
+    if g.phase == "done":
+        break
+    if g.phase in ("starter", "bonus"):
+        for me in list(ids.values()):
+            do(r, me, "pass", card=g.card())
+    else:
+        do(r, ids[1], "next", card=g.card())
+check("quiz reaches the end", g.phase == "done" and r.view()["g"]["phase"] == "done")
+first = {q["q"] for q in g.starters}
+do(r, ids[1], "play", game="quiz")
+check("the next quiz asks new starters", not first & {q["q"] for q in r.game.starters})
+
+r, c, ids = room(2)
+do(r, ids[1], "play", game="connections")
+g = r.game
+check("links stay secret", not r.view()["g"]["groups"] and len(r.view()["g"]["words"]) == 16)
+turn, other = g.turn, 3 - g.turn
+a, b = g.puzzle["groups"][0]["items"], g.puzzle["groups"][1]["items"]
+do(r, ids[other], "group", card=g.round, words=a)
+check("not your turn, nothing happens", not g.solved)
+do(r, ids[turn], "group", card=g.round, words=a[:3] + b[:1])
+check("one away, turn passes", g.note == "One away!" and g.turn == other)
+do(r, ids[other], "group", card=g.round, words=a)
+check("a right group scores and keeps the turn", g.turn == other and r.players[other]["score"] == 1 and len(g.words) == 12)
+check("junk words refused", refused(lambda: do(r, ids[other], "group", card=g.round, words=["x", "y", "z", "w"])))
+do(r, ids[other], "group", card=g.round, words=b)
+do(r, ids[other], "group", card=g.round, words=g.puzzle["groups"][2]["items"])
+check("three groups settle the fourth", g.phase == "done" and len(r.view()["g"]["groups"]) == 4)
+
+r, c, ids = room(2)
+do(r, ids[1], "play", game="colour")
+g = r.game
+check("secret colour hidden", "secret" not in r.view()["g"] and "secret" not in r.view(ids[1])["g"])
+check("unknown colour is explained", refused(lambda: do(r, ids[1], "guess", card=1, text="qqqzzz")))
+do(r, ids[1], "guess", card=1, text="Black")
+do(r, ids[1], "stop", card=1)
+do(r, ids[2], "guess", card=1, text="White")
+do(r, ids[2], "stop", card=1)
+check("closest takes the round", g.phase == "result" and g.winners and "secret" in r.view()["g"])
+do(r, ids[1], "next", card=1)
+name = g.secret[0]
+do(r, ids[2], "guess", card=2, text=name)
+check("exact colour wins at once", g.phase == "result" and g.winners == [2] and g.guesses[0]["score"] == 100)
+do(r, ids[1], "next", card=2)
+do(r, ids[1], "stop", card=3)
+do(r, ids[2], "stop", card=3)
+do(r, ids[1], "next", card=3)
+check("three colours end the game", g.phase == "done")
+
+r, c, ids = room(2)
+do(r, ids[1], "play", game="us")
+g = r.game
+about, other = g.about, 3 - g.about
+do(r, ids[about], "answer", card=0, text="Tea")
+check("answers hidden until all are in", "answers" not in r.view()["g"] and r.view(ids[other])["g"]["mine"] is None)
+do(r, ids[other], "answer", card=0, text="a warm tea")
+check("both in: revealed", g.phase == "reveal")
+do(r, ids[other], "judge", card=0, right=True, **{"for": other})
+check("the guesser cannot judge", r.players[other]["score"] == 0)
+do(r, ids[about], "judge", card=0, right=True, **{"for": other})
+do(r, ids[about], "judge", card=0, right=True, **{"for": other})
+check("judged once", r.players[other]["score"] == 1)
+for i in range(g.COUNT):
+    do(r, ids[1], "next", card=g.number)
+    for me in ids.values():
+        do(r, me, "answer", card=g.number, text="x%d" % i)
+check("two of us ends", g.phase == "done")
+
+with tempfile.TemporaryDirectory() as d:
+    m = party.Memory(d + "/played.json")
+    m.add("starters", "a")
+    check("what was played survives a restart", party.Memory(d + "/played.json").get("starters") == ["a"])
 
 print("\n%s" % ("all party tests passed" if not fails else "%d failed" % fails))
 sys.exit(1 if fails else 0)

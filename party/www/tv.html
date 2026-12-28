@@ -17,7 +17,13 @@
   .chip.away { opacity: .4; }
   .big { font: 700 18vh system-ui, sans-serif; line-height: 1; }
   .card { background: #fffaf0; color: #211b12; border-radius: 2vh; padding: 4vh 5vw; font: 700 7vh/1.25 system-ui, sans-serif; max-width: 80vw; overflow-wrap: anywhere; }
-  .menu { text-align: left; } .menu div { margin: 1vh 0; } .menu b { font-size: 3.6vh; }
+  .menu { text-align: left; } .menu div { margin: .3vh 0; } .menu .dim { font-size: 2.1vh; } .menu b { font-size: 3vh; }
+  .grid { display: grid; grid-template-columns: repeat(4, 20vw); gap: 1vh; } .grid div { background: #3a3226; border-radius: 1.2vh; padding: 2.4vh .5vw; font-weight: 700; }
+  .group { width: 83vw; border-radius: 1.2vh; padding: .7vh; color: #211b12; } .group.missed { opacity: .6; }
+  .l1 { background: #f2d35e; } .l2 { background: #a5c96a; } .l3 { background: #9db7ee; } .l4 { background: #c79ad6; }
+  .guess { display: flex; align-items: center; gap: 2vw; width: 60vw; text-align: left; } .guess > span:nth-child(2) { flex: 1; }
+  .swatch { width: 5vh; height: 5vh; border-radius: 50%; flex: none; border: .3vh solid #f6eedb; } .guess.big { justify-content: center; font-size: 6vh; } .guess.big .swatch { width: 16vh; height: 16vh; }
+  .card.small { font-size: 4vh; padding: 1.5vh 3vw; }
   canvas.board { width: 84vh; height: 63vh; border-radius: 1.5vh; }
 </style>
 </head>
@@ -27,8 +33,8 @@
 <script src="draw.js"></script>
 <script>
 "use strict";
-var TITLES = { fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
-var ABOUT = { fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
+var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
+var ABOUT = { quiz: "Starter and bonus questions", connections: "Find the four groups", colour: "Name the secret colour", us: "How well do you know each other?", fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
 var S = null, key = "", deadline = 0, stopped = false;
 var fromSaver = /[?&]from=saver/.test(location.search), idleSince = 0;
 qrcode.stringToBytes = function (s) { return Array.from(new TextEncoder().encode(s)); };
@@ -144,6 +150,54 @@ GAME.know = function (b, g) {
     b.appendChild(t("p", (g.right.length ? "Guessed right: " + g.right.map(function (n) { return player(n).name; }).join(", ") : "Nobody got it") + ". Fooled: " + g.fooled));
     b.appendChild(scores());
   }
+};
+
+function swatch(hex) { return el("span", { "class": "swatch", style: "background:" + (/^#[0-9a-f]{6}$/.test(hex) ? hex : "#777") }); }
+function namesOf(ids) { return ids.map(function (n) { return player(n).name; }).join(", "); }
+GAME.quiz = function (b, g) {
+  if (g.phase === "done") { b.appendChild(t("h1", "That was the quiz")); b.appendChild(scores()); return; }
+  var bonus = g.phase.indexOf("bonus") === 0;
+  b.appendChild(t("p", bonus ? "Bonus " + g.at + " of " + g.of + " for " + player(g.owner).name + ": " + g.area : "Starter " + g.number + " of " + g.count, "dim"));
+  b.appendChild(t("h2", g.question));
+  if (g.phase === "starter") b.appendChild(t("p", g.missed.length ? "Missed it: " + namesOf(g.missed) : "First right answer on a phone wins it."));
+  else if (g.phase !== "bonus") {
+    b.appendChild(el("div", { "class": "card", text: g.answer }));
+    b.appendChild(t("h2", g.phase === "starter_done" ? (g.owner ? player(g.owner).name + " got it!" : "Nobody got it") : (g.right ? "Right!" : "Missed")));
+    if (g.fact) b.appendChild(t("p", g.fact, "dim"));
+  }
+  b.appendChild(scores());
+};
+GAME.connections = function (b, g) {
+  g.groups.forEach(function (x) {
+    b.appendChild(el("div", { "class": "group l" + x.level + (x.found ? "" : " missed") }, [t("b", x.link), t("div", x.items.join(", "))]));
+  });
+  if (g.words.length) b.appendChild(el("div", { "class": "grid" }, g.words.map(function (w) { return t("div", w); })));
+  if (g.phase === "done") { if (g.fact) b.appendChild(t("p", g.fact, "dim")); }
+  else b.appendChild(t("p", (g.note ? g.note + " " : "") + player(g.turn).name + "'s turn. " + g.mistakes_left + " mistakes left."));
+  b.appendChild(scores());
+};
+GAME.colour = function (b, g) {
+  if (g.phase === "done") { b.appendChild(t("h1", "That was the last colour")); b.appendChild(scores()); return; }
+  b.appendChild(t("p", "Colour " + g.card + " of " + g.count + ". " + g.hint, "dim"));
+  if (g.phase === "result") {
+    b.appendChild(el("div", { "class": "guess big" }, [swatch(g.secret.hex), t("b", g.secret.name)]));
+    b.appendChild(t("h2", g.winners.length ? (g.winners.length > 1 ? "A tie" : player(g.winners[0]).name + " was closest") : "Nobody guessed"));
+  } else if (!g.guesses.length) b.appendChild(t("h1", "Name a colour on your phone"));
+  g.guesses.slice(0, 8).forEach(function (x) {
+    b.appendChild(el("div", { "class": "guess" }, [swatch(x.hex), t("span", x.name), chip(player(x.n)), t("b", x.score + "%")]));
+  });
+  if (g.phase === "result") b.appendChild(scores());
+};
+GAME.us = function (b, g) {
+  if (g.phase === "done") { b.appendChild(t("h1", "Now you know each other")); b.appendChild(scores()); return; }
+  b.appendChild(t("p", "Question " + g.number + " of " + g.count + ", about " + player(g.about).name, "dim"));
+  b.appendChild(t("h2", g.question));
+  if (g.phase === "answer") { b.appendChild(marked(all(), g.answered)); b.appendChild(join()); return; }
+  g.answers.forEach(function (a) {
+    b.appendChild(t("p", player(a.n).name + (a.n === g.about ? " says" : " guessed") + (a.right === true ? "  ✓" : a.right === false ? "  ✗" : ""), "dim"));
+    b.appendChild(el("div", { "class": "card small", text: a.text }));
+  });
+  b.appendChild(scores());
 };
 
 function render() {

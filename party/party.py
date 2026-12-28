@@ -26,9 +26,40 @@ COLOURS = ("#e8503a", "#2f7de1", "#2a9d5c", "#f2a60c", "#8e4ec6", "#e2559b", "#0
            "#5563d6", "#73901f", "#c0392b", "#46718a")
 
 
+class Memory:
+    """What has been played, so questions and puzzles do not come back. Kept in one small file when given a path."""
+
+    def __init__(self, path=None):
+        self.path, self.data = path, {}
+        if path:
+            try:
+                with open(path) as f:
+                    self.data = {k: list(v) for k, v in json.load(f).items()}
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass
+
+    def get(self, kind):
+        return self.data.get(kind, [])
+
+    def add(self, kind, item):
+        have = self.data.setdefault(kind, [])
+        if item in have:
+            have.remove(item)          # most recently used goes last
+        have.append(item)
+        if not self.path:
+            return
+        try:
+            with open(self.path + ".tmp", "w") as f:
+                json.dump(self.data, f)
+            os.replace(self.path + ".tmp", self.path)
+        except OSError as e:
+            print("Could not save what was played: %s" % e, flush=True)
+
+
 class Room:
-    def __init__(self, now=time.monotonic, rng=None):
+    def __init__(self, now=time.monotonic, rng=None, memory=None):
         self.now, self.rng = now, rng or random.Random()
+        self.memory = memory or Memory()
         self.lock = threading.Lock()
         self.players = {}          # n -> dict
         self.ids = {}              # secret id -> n
@@ -241,7 +272,7 @@ def main():
     port = int(os.environ.get("PARTY_PORT", PORT))
     ThreadingHTTPServer.daemon_threads = True
     print("Party games on port %d" % port, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", port), handler(Room(), opts)).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", port), handler(Room(memory=Memory("/data/played.json")), opts)).serve_forever()
 
 
 if __name__ == "__main__":

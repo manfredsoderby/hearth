@@ -1,0 +1,625 @@
+{
+ "starters": [
+  {
+   "q": "The Oresund Bridge, which dives into a tunnel on the way, links which two cities?",
+   "answers": [
+    "Malmö and Copenhagen"
+   ],
+   "fact": "It opened in 2000 and meets its tunnel on an artificial island, Peberholm.",
+   "sources": [
+    "https://www.oresundsbron.com/about-oresundsbron/about-us/history",
+    "https://ice.org.uk/what-is-civil-engineering/infrastructure-projects/oresund-bridge"
+   ],
+   "all_of": [
+    [
+     "Malmo"
+    ],
+    [
+     "Copenhagen",
+     "Kobenhavn",
+     "Kopenhamn"
+    ]
+   ]
+  },
+  {
+   "q": "Which Baroque composer wrote The Four Seasons?",
+   "answers": [
+    "Antonio Vivaldi"
+   ],
+   "fact": "Each of the four concertos goes with a sonnet about its season.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/The_Four_Seasons_(Vivaldi)",
+    "https://www.aco.com.au/news/2023-february/the-poems-that-inspired-vivaldi-four-seasons"
+   ],
+   "person": true
+  },
+  {
+   "q": "Which architect designed the Sagrada Familia in Barcelona?",
+   "answers": [
+    "Antoni Gaudí"
+   ],
+   "fact": "Building started in 1882.",
+   "sources": [
+    "https://sagradafamilia.org/en/history-of-the-temple",
+    "https://www.ebsco.com/research-starters/construction-and-building/gaudi-begins-barcelonas-sagrada-familia"
+   ],
+   "person": true
+  },
+  {
+   "q": "How many hearts does an octopus have?",
+   "answers": [
+    "3",
+    "three"
+   ],
+   "fact": "Its blood is blue.",
+   "sources": [
+    "https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/",
+    "https://www.livescience.com/how-many-hearts-does-an-octopus-have"
+   ]
+  },
+  {
+   "q": "What is the smallest country in the world by area?",
+   "answers": [
+    "Vatican City",
+    "The Vatican",
+    "Vatican"
+   ],
+   "fact": "It lies entirely inside Rome.",
+   "sources": [
+    "https://www.guinnessworldrecords.com/world-records/smallest-country",
+    "https://www.history.com/articles/what-is-the-smallest-country-in-the-world"
+   ]
+  },
+  {
+   "q": "Who was the first person to win two Nobel Prizes?",
+   "answers": [
+    "Marie Curie",
+    "Curie"
+   ],
+   "fact": "She won for physics in 1903 and chemistry in 1911.",
+   "sources": [
+    "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/facts",
+    "https://www.sciencehistory.org/historical-profile/marie-sklodowska-curie"
+   ],
+   "person": true
+  },
+  {
+   "q": "What is the capital city of Australia?",
+   "answers": [
+    "Canberra"
+   ],
+   "fact": "It was a compromise between Sydney and Melbourne.",
+   "sources": [
+    "https://www.nma.gov.au/defining-moments/resources/founding-of-canberra",
+    "https://www.nca.gov.au/siting-and-naming-canberra"
+   ]
+  },
+  {
+   "q": "Which Swedish warship sank on its first voyage in 1628 and now has its own museum?",
+   "answers": [
+    "Vasa",
+    "Wasa",
+    "The Vasa"
+   ],
+   "fact": "It was raised in 1961.",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Vasa_(ship)",
+    "https://www.vrak.se/en/explore/dive-deep-among-the-wrecks/1600-talet/1628-vasa"
+   ]
+  },
+  {
+   "q": "Who wrote Frankenstein?",
+   "answers": [
+    "Mary Shelley"
+   ],
+   "fact": "It came out in 1818, after a summer by Lake Geneva.",
+   "sources": [
+    "https://www.nlm.nih.gov/exhibition/frankenstein/exhibition1.html",
+    "https://www.penguin.co.uk/articles/2022/08/geneva-holiday-frankenstein-mary-shelley"
+   ],
+   "person": true
+  },
+  {
+   "q": "Which Japanese film won the Oscar for best animated feature in 2003?",
+   "answers": [
+    "Spirited Away",
+    "Sen to Chihiro"
+   ],
+   "fact": "Hayao Miyazaki directed it.",
+   "sources": [
+    "https://japantimes.co.jp/news/2003/03/25/national/spirited-away-bags-academy-award",
+    "https://www.guinnessworldrecords.com/world-records/first-anime-film-to-win-an-oscar"
+   ]
+  },
+  {
+   "q": "Which spice is picked by hand from the flower of a crocus?",
+   "answers": [
+    "Saffron"
+   ],
+   "fact": "It is often called the most expensive spice in the world.",
+   "sources": [
+    "https://daily.jstor.org/saffron-the-story-of-the-worlds-most-expensive-spice/",
+    "https://www.nationalgeographic.com/culture/article/history-origin-of-saffron-spice-iran"
+   ]
+  },
+  {
+   "q": "How many bones does an adult human usually have? Within five will do.",
+   "answers": [
+    "206"
+   ],
+   "fact": "A baby is born with more, and many fuse as it grows.",
+   "sources": [
+    "https://health.clevelandclinic.org/how-many-bones-does-a-baby-have",
+    "https://www.healthline.com/health/how-many-bones-does-a-baby-have"
+   ],
+   "numeric": {
+    "min": 201,
+    "max": 211
+   }
+  },
+  {
+   "q": "In which year did the Berlin Wall fall?",
+   "answers": [
+    "1989"
+   ],
+   "fact": "The border opened on the evening of 9 November.",
+   "sources": [
+    "https://www.bundesregierung.de/breg-en/service/the-day-berlin-wall-fell-in-november-1989-404490",
+    "https://history.state.gov/milestones/1989-1992/fall-of-communism"
+   ]
+  },
+  {
+   "q": "Which element has the chemical symbol Au?",
+   "answers": [
+    "Gold",
+    "Guld"
+   ],
+   "fact": "Au is short for aurum, the Latin word for gold.",
+   "sources": [
+    "https://en.wiktionary.org/wiki/aurum",
+    "https://www.etymonline.com/word/au"
+   ]
+  },
+  {
+   "q": "What is the main ingredient of guacamole?",
+   "answers": [
+    "Avocado",
+    "Avocados"
+   ],
+   "fact": "The name goes back to an Aztec word, ahuacamolli.",
+   "sources": [
+    "https://www.dictionary.com/browse/guacamole",
+    "https://avocadosfrommexico.com/blog/guacamole/guacamole-origin-and-history/"
+   ]
+  },
+  {
+   "q": "What is the deepest lake in the world?",
+   "answers": [
+    "Lake Baikal",
+    "Baikal"
+   ],
+   "fact": "It is in Siberia.",
+   "sources": [
+    "https://www.guinnessworldrecords.com/world-records/deepest-lake",
+    "https://www.usgs.gov/media/images/lake-baikal-space-largest-oldest-and-deepest-lake"
+   ]
+  },
+  {
+   "q": "What is the only even prime number?",
+   "answers": [
+    "2",
+    "two"
+   ],
+   "fact": "Every other even number can be divided by two.",
+   "sources": [
+    "https://mathworld.wolfram.com/EvenPrime.html",
+    "https://t5k.org/curios/page.php/2.html"
+   ]
+  },
+  {
+   "q": "Which author created Pippi Longstocking?",
+   "answers": [
+    "Astrid Lindgren",
+    "Lindgren"
+   ],
+   "fact": "The book was first published in 1945.",
+   "sources": [
+    "https://astridlindgren.com/en/characters/pippi-longstocking/the-history",
+    "https://www.irishtimes.com/news/the-woman-who-created-pippi-longstocking-1.1048994"
+   ],
+   "person": true
+  },
+  {
+   "q": "On which planet does one full turn take longer than one trip around the Sun?",
+   "answers": [
+    "Venus"
+   ],
+   "fact": "It also turns the opposite way to most planets.",
+   "sources": [
+    "https://www.rmg.co.uk/explore/interesting-facts-about-venus",
+    "https://www.universetoday.com/articles/venus-length-of-day"
+   ]
+  },
+  {
+   "q": "Which landmark, built for the 1889 World's Fair, was only meant to stand for twenty years?",
+   "answers": [
+    "The Eiffel Tower",
+    "Eiffel Tower"
+   ],
+   "fact": "Its use as a radio mast helped save it.",
+   "sources": [
+    "https://www.history.com/articles/eiffel-tower-survival",
+    "https://www.livescience.com/29391-eiffel-tower.html"
+   ]
+  },
+  {
+   "q": "Which painting's theft from the Louvre in 1911 helped make it world famous?",
+   "answers": [
+    "Mona Lisa",
+    "La Gioconda"
+   ],
+   "fact": "It was found again about two years later.",
+   "sources": [
+    "https://www.npr.org/2011/07/30/138800110/the-theft-that-made-the-mona-lisa-a-masterpiece",
+    "https://www.historytoday.com/archive/months-past/mona-lisa-stolen-louvre"
+   ]
+  },
+  {
+   "q": "Which 1995 film was the first fully computer animated feature?",
+   "answers": [
+    "Toy Story"
+   ],
+   "fact": "It was made by Pixar.",
+   "sources": [
+    "https://www.guinnessworldrecords.com/news/2015/8/60/1995-first-feature-length-computer-animated-movie-392883",
+    "https://thewaltdisneycompany.com/news/toy-story-pixar-history/"
+   ]
+  },
+  {
+   "q": "In which street did the Great Fire of London start in 1666?",
+   "answers": [
+    "Pudding Lane"
+   ],
+   "fact": "The fire began in a bakery.",
+   "sources": [
+    "https://www.londonmuseum.org.uk/collections/london-stories/great-fire-of-london/",
+    "https://www.london-fire.gov.uk/museum/history-and-stories/the-great-fire-of-london"
+   ]
+  }
+ ],
+ "bonuses": [
+  {
+   "area": "Famous bridges",
+   "questions": [
+    {
+     "q": "The Golden Gate Bridge is in which city?",
+     "answers": [
+      "San Francisco"
+     ],
+     "fact": "It opened in 1937, painted International Orange.",
+     "sources": [
+      "https://www.nationalgeographic.com/travel/article/the-icon-golden-gate-bridge",
+      "https://structurae.net/structures/golden-gate-bridge"
+     ]
+    },
+    {
+     "q": "Tower Bridge crosses which river?",
+     "answers": [
+      "The Thames",
+      "River Thames"
+     ],
+     "fact": "It opened in 1894.",
+     "sources": [
+      "https://www.fodors.com/news/photos/worlds-most-beautiful-bridges",
+      "https://ibtimes.com/13-famous-bridges-around-world-189034"
+     ]
+    },
+    {
+     "q": "The Rialto Bridge is in which city?",
+     "answers": [
+      "Venice",
+      "Venedig"
+     ],
+     "fact": "The stone bridge was finished in 1591.",
+     "sources": [
+      "https://www.fodors.com/news/photos/worlds-most-beautiful-bridges",
+      "https://ibtimes.com/13-famous-bridges-around-world-189034"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Alfred Nobel",
+   "questions": [
+    {
+     "q": "Which explosive did Alfred Nobel invent?",
+     "answers": [
+      "Dynamite"
+     ],
+     "fact": "He patented it in 1867.",
+     "sources": [
+      "https://www.pbs.org/newshour/health/the-story-behind-alfred-nobela-spirit-of-discovery",
+      "https://www.wikipedia.org/wiki/Alfred_Nobel"
+     ]
+    },
+    {
+     "q": "In which city is the Nobel Peace Prize presented?",
+     "answers": [
+      "Oslo"
+     ],
+     "fact": "The other prizes are presented in Stockholm.",
+     "sources": [
+      "https://www.nobelprize.org/ceremonies/the-nobel-prize-award-ceremonies-and-banquets/",
+      "https://www.history.com/this-day-in-history/december-10/first-nobel-prizes-awarded"
+     ]
+    },
+    {
+     "q": "On which date are the Nobel Prizes presented? Day and month.",
+     "answers": [
+      "10 December",
+      "December 10",
+      "10th of December",
+      "December 10th",
+      "10th December",
+      "tenth of December",
+      "December the tenth"
+     ],
+     "fact": "It is the day Alfred Nobel died.",
+     "sources": [
+      "https://www.nobelprize.org/ceremonies/the-nobel-prize-award-ceremonies-and-banquets/",
+      "https://www.history.com/this-day-in-history/december-10/first-nobel-prizes-awarded"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Jane Austen",
+   "questions": [
+    {
+     "q": "Which Austen novel features Mr Darcy?",
+     "answers": [
+      "Pride and Prejudice"
+     ],
+     "fact": "It was published in 1813.",
+     "sources": [
+      "https://www.jasna.org/austen/works/",
+      "https://www.historyhit.com/jane-austens-books-in-order/"
+     ]
+    },
+    {
+     "q": "Which Austen heroine is described as handsome, clever and rich?",
+     "answers": [
+      "Emma",
+      "Emma Woodhouse"
+     ],
+     "fact": "Austen expected nobody but herself to like her much.",
+     "sources": [
+      "https://www.jasna.org/austen/works/",
+      "https://www.historyhit.com/jane-austens-books-in-order/"
+     ]
+    },
+    {
+     "q": "Which of her novels is about Anne Elliot and a second chance?",
+     "answers": [
+      "Persuasion"
+     ],
+     "fact": "It was published after Austen died.",
+     "sources": [
+      "https://www.jasna.org/austen/works/",
+      "https://www.historyhit.com/jane-austens-books-in-order/"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Apollo 11",
+   "questions": [
+    {
+     "q": "Who was the first person to walk on the Moon?",
+     "answers": [
+      "Neil Armstrong"
+     ],
+     "fact": "He stepped out in July 1969.",
+     "sources": [
+      "https://www.nasa.gov/history/apollo-11-mission-overview/",
+      "https://airandspace.si.edu/apollo-missions/apollo-11-moon-landing"
+     ],
+     "person": true
+    },
+    {
+     "q": "Who walked on the Moon second, on that same mission?",
+     "answers": [
+      "Buzz Aldrin",
+      "Edwin Aldrin"
+     ],
+     "fact": "The landing site was the Sea of Tranquility.",
+     "sources": [
+      "https://www.nasa.gov/history/apollo-11-mission-overview/",
+      "https://airandspace.si.edu/apollo-missions/apollo-11-moon-landing"
+     ],
+     "person": true
+    },
+    {
+     "q": "Who stayed in orbit around the Moon?",
+     "answers": [
+      "Michael Collins"
+     ],
+     "fact": "He flew the command module.",
+     "sources": [
+      "https://www.nasa.gov/history/apollo-11-mission-overview/",
+      "https://airandspace.si.edu/apollo-missions/apollo-11-moon-landing"
+     ],
+     "person": true
+    }
+   ]
+  },
+  {
+   "area": "Cheese",
+   "questions": [
+    {
+     "q": "Parmesan takes its name from which Italian city?",
+     "answers": [
+      "Parma"
+     ],
+     "fact": "The protected name is Parmigiano Reggiano.",
+     "sources": [
+      "https://www.eataly.com/us_en/magazine/how-to/how-to-taste/milk-behind-cheese",
+      "https://www.jamieoliver.com/inspiration/italian-cheeses-a-regional-guide"
+     ]
+    },
+    {
+     "q": "Traditional Italian mozzarella di bufala is made from the milk of which animal?",
+     "answers": [
+      "Buffalo",
+      "Water buffalo",
+      "Buffel"
+     ],
+     "fact": "Cow's milk mozzarella is called fior di latte.",
+     "sources": [
+      "https://www.eataly.com/us_en/magazine/how-to/how-to-taste/milk-behind-cheese",
+      "https://www.jamieoliver.com/inspiration/italian-cheeses-a-regional-guide"
+     ]
+    },
+    {
+     "q": "Feta comes from which country?",
+     "answers": [
+      "Greece",
+      "Grekland"
+     ],
+     "fact": "It is made mainly from sheep's milk.",
+     "sources": [
+      "https://www.healthline.com/nutrition/is-feta-goat-cheese",
+      "https://www.americastestkitchen.com/articles/6214-feta-101-deep-dive-into-the-world-of-feta"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Beatles",
+   "questions": [
+    {
+     "q": "Which city did the Beatles come from?",
+     "answers": [
+      "Liverpool"
+     ],
+     "fact": "It is a port on the River Mersey.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Abbey_Road",
+      "https://www.encyclopedia.com/people/literature-and-arts/music-popular-and-jazz-biographies/ringo-starr"
+     ]
+    },
+    {
+     "q": "Who was the Beatles' drummer on Abbey Road?",
+     "answers": [
+      "Ringo Starr",
+      "Ringo"
+     ],
+     "fact": "His real name is Richard Starkey.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Abbey_Road",
+      "https://www.encyclopedia.com/people/literature-and-arts/music-popular-and-jazz-biographies/ringo-starr"
+     ],
+     "person": true
+    },
+    {
+     "q": "On which 1969 album cover do they walk over a zebra crossing?",
+     "answers": [
+      "Abbey Road"
+     ],
+     "fact": "The street is where their studio was.",
+     "sources": [
+      "https://en.wikipedia.org/wiki/Abbey_Road",
+      "https://www.encyclopedia.com/people/literature-and-arts/music-popular-and-jazz-biographies/ringo-starr"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "ABBA at Eurovision",
+   "questions": [
+    {
+     "q": "With which song did ABBA win Eurovision?",
+     "answers": [
+      "Waterloo"
+     ],
+     "fact": "It was their breakthrough.",
+     "sources": [
+      "https://eurovision.tv/story/milestone-moments-1974-the-arrival-of-abba",
+      "https://www.rte.ie/archives/2014/0404/606651-abba-win-eurovision"
+     ]
+    },
+    {
+     "q": "In which year was that?",
+     "answers": [
+      "1974"
+     ],
+     "fact": "Sweden had not won before.",
+     "sources": [
+      "https://eurovision.tv/story/milestone-moments-1974-the-arrival-of-abba",
+      "https://www.rte.ie/archives/2014/0404/606651-abba-win-eurovision"
+     ]
+    },
+    {
+     "q": "In which English seaside town was the contest held?",
+     "answers": [
+      "Brighton"
+     ],
+     "fact": "The show was at the Brighton Dome.",
+     "sources": [
+      "https://eurovision.tv/story/milestone-moments-1974-the-arrival-of-abba",
+      "https://www.rte.ie/archives/2014/0404/606651-abba-win-eurovision"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Cats",
+   "questions": [
+    {
+     "q": "What is a group of cats called?",
+     "answers": [
+      "A clowder",
+      "clowder",
+      "a glaring",
+      "glaring"
+     ],
+     "fact": "A group of kittens is a kindle.",
+     "sources": [
+      "https://www.sleepfoundation.org/animals/how-much-do-cats-sleep",
+      "https://www.rover.com/blog/what-group-cats-called"
+     ]
+    },
+    {
+     "q": "Within three hours, how long does a typical adult cat sleep in a day?",
+     "answers": [
+      "14"
+     ],
+     "fact": "Kittens and old cats often sleep even more.",
+     "sources": [
+      "https://www.sleepfoundation.org/animals/how-much-do-cats-sleep",
+      "https://www.rover.com/blog/what-group-cats-called"
+     ],
+     "numeric": {
+      "min": 11,
+      "max": 17
+     }
+    },
+    {
+     "q": "What sound does a contented cat make, a low rumble?",
+     "answers": [
+      "Purr",
+      "Purring",
+      "A purr",
+      "spinna",
+      "spinner"
+     ],
+     "fact": "Cats can also purr when they are unwell.",
+     "sources": [
+      "https://www.sleepfoundation.org/animals/how-much-do-cats-sleep",
+      "https://www.rover.com/blog/what-group-cats-called"
+     ]
+    }
+   ]
+  }
+ ]
+}

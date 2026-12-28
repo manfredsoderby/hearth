@@ -50,3 +50,31 @@ IDEAS = [
     "Mona Lisa", "a sneeze", "Harry Potter", "a penalty kick", "a vacuum cleaner", "ABBA", "a tax return",
     "a snowball fight", "Darth Vader", "a job interview", "karaoke", "a mosquito", "the northern lights",
 ]
+
+# Two of Us: answered by one about themselves, predicted by the other.
+ABOUT_US = [
+    "Tea or coffee on a slow morning?",
+    "What would you order for dinner tonight if anything was possible?",
+    "Which season is your favourite?",
+    "What is the first thing you want when you are ill?",
+    "Which film would you put on right now?",
+    "If we could leave tomorrow, where would you go?",
+    "What is the funniest thing the cat does?",
+    "What is your comfort food?",
+    "Which chore do you like least?",
+    "What would you buy first with a lottery win?",
+    "Sea, mountains, forest or city?",
+    "Which animal would you be for a day?",
+    "Which song gets stuck in your head most often?",
+    "What is your favourite sweet?",
+    "What time would you get up if nothing was planned?",
+    "Which job would you try for a week?",
+    "What annoys you most in a supermarket?",
+    "Cook, clean up or order in?",
+    "What was your favourite toy as a child?",
+    "Which superpower would you pick?",
+    "What is the best smell there is?",
+    "Which room at home do you like most?",
+    "What would you never eat on a pizza?",
+    "Early flight or late flight?",
+]

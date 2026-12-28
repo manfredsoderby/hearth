@@ -1,0 +1,418 @@
+{
+ "puzzles": [
+  {
+   "title": "Rooks and cranes",
+   "fact": "The rook, the chess piece that castles with the king, is also a bird of the crow family.",
+   "groups": [
+    {
+     "link": "Chess pieces",
+     "level": 1,
+     "items": [
+      "Bishop",
+      "Knight",
+      "Pawn",
+      "King"
+     ]
+    },
+    {
+     "link": "Birds",
+     "level": 2,
+     "items": [
+      "Rook",
+      "Swift",
+      "Wren",
+      "Raven"
+     ]
+    },
+    {
+     "link": "Construction machines",
+     "level": 3,
+     "items": [
+      "Crane",
+      "Digger",
+      "Bulldozer",
+      "Excavator"
+     ]
+    },
+    {
+     "link": "Sound like numbers",
+     "level": 4,
+     "items": [
+      "Won",
+      "Too",
+      "For",
+      "Ate"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "River cities",
+   "fact": "The Danube flows through four national capitals: Vienna, Bratislava, Budapest and Belgrade.",
+   "groups": [
+    {
+     "link": "Cities on the Danube",
+     "level": 1,
+     "items": [
+      "Vienna",
+      "Budapest",
+      "Bratislava",
+      "Belgrade"
+     ]
+    },
+    {
+     "link": "Places on the Thames",
+     "level": 2,
+     "items": [
+      "London",
+      "Oxford",
+      "Reading",
+      "Windsor"
+     ]
+    },
+    {
+     "link": "Cities on the Seine",
+     "level": 3,
+     "items": [
+      "Paris",
+      "Rouen",
+      "Troyes",
+      "Melun"
+     ]
+    },
+    {
+     "link": "Cities on the Rhine",
+     "level": 4,
+     "items": [
+      "Basel",
+      "Cologne",
+      "Dusseldorf",
+      "Mainz"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Where they were born",
+   "fact": "Handel was born in Halle, Germany, and became a British subject in 1727.",
+   "groups": [
+    {
+     "link": "German-born composers",
+     "level": 1,
+     "items": [
+      "Bach",
+      "Handel",
+      "Beethoven",
+      "Brahms"
+     ]
+    },
+    {
+     "link": "Russian composers",
+     "level": 2,
+     "items": [
+      "Tchaikovsky",
+      "Stravinsky",
+      "Rachmaninoff",
+      "Mussorgsky"
+     ]
+    },
+    {
+     "link": "Austrian-born composers",
+     "level": 3,
+     "items": [
+      "Mozart",
+      "Haydn",
+      "Schubert",
+      "Bruckner"
+     ]
+    },
+    {
+     "link": "Italian Baroque and earlier composers",
+     "level": 4,
+     "items": [
+      "Vivaldi",
+      "Monteverdi",
+      "Corelli",
+      "Scarlatti"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Periodic naming",
+   "fact": "Titanium is named after the Titans of Greek mythology.",
+   "groups": [
+    {
+     "link": "Elements named after places",
+     "level": 1,
+     "items": [
+      "Americium",
+      "Francium",
+      "Germanium",
+      "Polonium"
+     ]
+    },
+    {
+     "link": "Elements named after people",
+     "level": 2,
+     "items": [
+      "Einsteinium",
+      "Curium",
+      "Bohrium",
+      "Nobelium"
+     ]
+    },
+    {
+     "link": "Elements named after colours",
+     "level": 3,
+     "items": [
+      "Chlorine",
+      "Iodine",
+      "Rhodium",
+      "Caesium"
+     ]
+    },
+    {
+     "link": "Elements named after mythological figures",
+     "level": 4,
+     "items": [
+      "Titanium",
+      "Promethium",
+      "Thorium",
+      "Vanadium"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Named after somewhere",
+   "fact": "Denim comes from serge de Nimes, a fabric from Nimes in France.",
+   "groups": [
+    {
+     "link": "Cheeses named after places",
+     "level": 1,
+     "items": [
+      "Cheddar",
+      "Brie",
+      "Gouda",
+      "Camembert"
+     ]
+    },
+    {
+     "link": "Fabrics named after places",
+     "level": 2,
+     "items": [
+      "Denim",
+      "Cashmere",
+      "Muslin",
+      "Damask"
+     ]
+    },
+    {
+     "link": "Things named after people",
+     "level": 3,
+     "items": [
+      "Cardigan",
+      "Sandwich",
+      "Wellington",
+      "Mackintosh"
+     ]
+    },
+    {
+     "link": "Hats named after places",
+     "level": 4,
+     "items": [
+      "Fez",
+      "Panama",
+      "Homburg",
+      "Balaclava"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Under the sea",
+   "fact": "An octopus has three hearts.",
+   "groups": [
+    {
+     "link": "Sea creatures",
+     "level": 1,
+     "items": [
+      "Octopus",
+      "Lobster",
+      "Jellyfish",
+      "Seahorse"
+     ]
+    },
+    {
+     "link": "Chess terms",
+     "level": 2,
+     "items": [
+      "Gambit",
+      "Castle",
+      "Check",
+      "Fork"
+     ]
+    },
+    {
+     "link": "Kitchen tools",
+     "level": 3,
+     "items": [
+      "Whisk",
+      "Ladle",
+      "Grater",
+      "Colander"
+     ]
+    },
+    {
+     "link": "___ board",
+     "level": 4,
+     "items": [
+      "Surf",
+      "Skate",
+      "Card",
+      "Dart"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Weather or not",
+   "fact": "Lightning heats the air around it to far hotter than the surface of the Sun.",
+   "groups": [
+    {
+     "link": "Weather",
+     "level": 1,
+     "items": [
+      "Hail",
+      "Drizzle",
+      "Sleet",
+      "Fog"
+     ]
+    },
+    {
+     "link": "Dances",
+     "level": 2,
+     "items": [
+      "Tango",
+      "Waltz",
+      "Salsa",
+      "Polka"
+     ]
+    },
+    {
+     "link": "Planets",
+     "level": 3,
+     "items": [
+      "Venus",
+      "Mars",
+      "Saturn",
+      "Neptune"
+     ]
+    },
+    {
+     "link": "Hiding an animal",
+     "level": 4,
+     "items": [
+      "Scowl",
+      "Brat",
+      "Pigment",
+      "Antenna"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "In a pinch",
+   "fact": "Saffron is the stigmas of a crocus, picked by hand.",
+   "groups": [
+    {
+     "link": "Spices",
+     "level": 1,
+     "items": [
+      "Cumin",
+      "Saffron",
+      "Nutmeg",
+      "Paprika"
+     ]
+    },
+    {
+     "link": "Trees",
+     "level": 2,
+     "items": [
+      "Birch",
+      "Maple",
+      "Willow",
+      "Alder"
+     ]
+    },
+    {
+     "link": "Card games",
+     "level": 3,
+     "items": [
+      "Bridge",
+      "Snap",
+      "Rummy",
+      "Whist"
+     ]
+    },
+    {
+     "link": "London ___",
+     "level": 4,
+     "items": [
+      "Eye",
+      "Marathon",
+      "Broil",
+      "Calling"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Colour me",
+   "fact": "Ruby and sapphire are the same mineral, corundum.",
+   "groups": [
+    {
+     "link": "Shades of red",
+     "level": 1,
+     "items": [
+      "Crimson",
+      "Scarlet",
+      "Vermilion",
+      "Carmine"
+     ]
+    },
+    {
+     "link": "Gems",
+     "level": 2,
+     "items": [
+      "Ruby",
+      "Opal",
+      "Topaz",
+      "Garnet"
+     ]
+    },
+    {
+     "link": "Stone ___",
+     "level": 3,
+     "items": [
+      "Age",
+      "Fruit",
+      "Mason",
+      "Henge"
+     ]
+    },
+    {
+     "link": "The ___ (film titles)",
+     "level": 4,
+     "items": [
+      "Matrix",
+      "Godfather",
+      "Shining",
+      "Sting"
+     ]
+    }
+   ]
+  }
+ ]
+}

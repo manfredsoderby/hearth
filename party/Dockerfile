@@ -6,7 +6,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-COPY party.py games.py content.py /opt/
+COPY party.py base.py games.py duo.py judge.py colour.py content.py colours.csv COLOUR-NAMES-LICENSE.txt quiz.json puzzles.json /opt/
 COPY www /opt/www
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh

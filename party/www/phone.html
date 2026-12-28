@@ -22,6 +22,12 @@
   .clock { font: 700 44px system-ui, sans-serif; text-align: center; }
   canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; display: block; touch-action: none; }
   #err { position: fixed; left: 10px; right: 10px; bottom: 12px; background: #c0392b; color: #fff; padding: 12px; border-radius: 10px; display: none; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } .grid button { margin: 0; padding: 16px 1px; font-size: 12px; letter-spacing: -.2px; overflow-wrap: anywhere; min-width: 0; }
+  .group { border-radius: 10px; padding: 8px 10px; margin: 6px 0; color: #211b12; text-align: center; } .group.missed { opacity: .6; }
+  .l1 { background: #f2d35e; } .l2 { background: #a5c96a; } .l3 { background: #9db7ee; } .l4 { background: #c79ad6; }
+  .guess { display: flex; align-items: center; gap: 10px; margin: 8px 0; } .guess > span:nth-child(2) { flex: 1; }
+  .swatch { width: 34px; height: 34px; border-radius: 50%; flex: none; border: 2px solid #f6eedb; } .guess.big { font-size: 22px; } .guess.big .swatch { width: 70px; height: 70px; }
+  .card.small { font-size: 22px; padding: 14px; }
   details { margin-top: 24px; border-top: 1px solid #3a3226; padding-top: 10px; }
   summary { color: #b3a488; }
 </style>
@@ -32,8 +38,8 @@
 <script src="draw.js"></script>
 <script>
 "use strict";
-var TITLES = { fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
-var ABOUT = { fishbowl: "Two teams, three rounds: describe, one word, act", artist: "Everyone draws one line. One of you is guessing the word", know: "Answer secretly, then guess who wrote it", puffer: "Krillion's own game, on everyone's phone" };
+var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
+var ABOUT = { quiz: "A starter for both, then three bonus questions for whoever got it", connections: "Sixteen words, four hidden groups. Take turns", colour: "Guess the secret colour by its name. Closest wins", us: "One answers about themselves, the other guesses it", fishbowl: "Two teams, three rounds: describe, one word, act", artist: "Everyone draws one line. One of you is guessing the word", know: "Answer secretly, then guess who wrote it", puffer: "Krillion's own game, on everyone's phone" };
 var me = null, S = null, keys = {}, drafts = {}, line = [], lineTurn = -1, deadline = 0, drawing = false, errT = 0;
 try { me = localStorage.getItem("party-me"); } catch (e) {}
 
@@ -53,7 +59,7 @@ function player(n) { return S.players.filter(function (x) { return x.n === n; })
 function names(list) { return list.map(function (n) { return player(n).name; }).join(", "); }
 function error(t) {
   var e = document.getElementById("err"); e.textContent = t; e.style.display = "block";
-  clearTimeout(errT); errT = setTimeout(function () { e.style.display = "none"; }, 3000);
+  clearTimeout(errT); errT = setTimeout(function () { e.style.display = "none"; }, Math.max(3000, t.length * 80));
 }
 function post(url, body) {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -267,6 +273,132 @@ GAME.know = function (b, g, host) {
   }
 };
 
+// ---- two-player games -------------------------------------------------------------------------
+var picks = [];
+function dot(n) { return el("span", { "class": "dot", style: "background:" + player(n).colour }); }
+function swatch(hex) { return el("span", { "class": "swatch", style: "background:" + (/^#[0-9a-f]{6}$/.test(hex) ? hex : "#777") }); }
+function ask(b, id, placeholder, label, send, max) {   // a text box and its button; Enter sends too
+  var i = input(id, placeholder, max || 80);
+  var go = function () { if (!i.value.trim()) return error("Type something first."); i.blur(); send(i.value).then(function () { delete drafts[id]; }, function () {}); };
+  i.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+  b.appendChild(i); b.appendChild(btn(label, go));
+}
+
+GAME.quiz = function (b, g, host) {
+  if (g.phase === "done") { b.appendChild(el("h2", { text: "That was the quiz" })); b.appendChild(scoreList()); return; }
+  var send = function (type, data) { return act(type, Object.assign({ card: g.card }, data || {})); };
+  var bonus = g.phase.indexOf("bonus") === 0;
+  b.appendChild(p(bonus ? "Bonus " + g.at + " of " + g.of + ": " + g.area : "Starter " + g.number + " of " + g.count + ". First right answer wins it.", "dim"));
+  b.appendChild(el("h2", { text: g.question }));
+  if (g.phase === "starter") {
+    if (g.missed.indexOf(S.you) >= 0) b.appendChild(p("Not that. See if the others get it."));
+    else if (g.passed.indexOf(S.you) >= 0) b.appendChild(p("You passed."));
+    else {
+      ask(b, "q" + g.card, "Your answer", "Answer", function (t) { return send("answer", { text: t }); });
+      b.appendChild(btn("No idea", function () { send("pass"); }, "soft"));
+    }
+    if (g.missed.length) b.appendChild(p("Missed it: " + names(g.missed), "dim"));
+  } else if (g.phase === "bonus") {
+    if (g.owner === S.you) {
+      ask(b, "q" + g.card, "Your answer", "Answer", function (t) { return send("answer", { text: t }); });
+      b.appendChild(btn("No idea", function () { send("pass"); }, "soft"));
+    } else {
+      b.appendChild(p(player(g.owner).name + " is answering this one."));
+      if (host) b.appendChild(btn("Skip it", function () { send("pass"); }, "soft"));
+    }
+  } else {
+    b.appendChild(el("div", { "class": "card", text: g.answer }));
+    var won = g.phase === "starter_done" ? (g.owner ? player(g.owner).name + " got it: 10 points" : "Nobody got it") : (g.right ? "Right: 5 points" : "Missed");
+    b.appendChild(el("h2", { text: won }));
+    if (g.fact) b.appendChild(p(g.fact, "dim"));
+    g.typed.forEach(function (t) {
+      b.appendChild(p(player(t.n).name + " wrote: " + t.text));
+      if (t.n !== S.you && !(g.phase === "starter_done" && g.owner)) b.appendChild(btn("Count it as right", function () { send("count", { "for": t.n }); }, "soft"));
+    });
+    b.appendChild(btn("Next", function () { send("next"); }));
+    b.appendChild(btn("Bad question, never ask again", function () { send("flag"); }, "soft"));
+  }
+};
+
+GAME.connections = function (b, g) {
+  var send = function (type, data) { return act(type, Object.assign({ card: g.card }, data || {})); };
+  g.groups.forEach(function (x) {
+    b.appendChild(el("div", { "class": "group l" + x.level + (x.found ? "" : " missed") }, [el("b", { text: x.link }), el("div", { text: x.items.join(", ") })]));
+  });
+  if (g.note) b.appendChild(p(g.note));
+  if (g.phase === "done") {
+    picks = [];
+    if (g.fact) b.appendChild(p(g.fact, "dim"));
+    b.appendChild(scoreList());
+    b.appendChild(btn("Another puzzle", function () { send("next"); }));
+    return;
+  }
+  var mine = g.turn === S.you;
+  b.appendChild(el("h2", { text: mine ? "Your turn: pick four" : player(g.turn).name + "'s turn" }));
+  picks = picks.filter(function (w) { return g.words.indexOf(w) >= 0; });
+  var go = btn("These four", function () { send("group", { words: picks }).then(function () { picks = []; keys.main = ""; }, function () {}); });
+  go.disabled = !mine || picks.length !== 4;
+  b.appendChild(el("div", { "class": "grid" }, g.words.map(function (w) {
+    var x = btn(w, function () {
+      var at = picks.indexOf(w);
+      if (at >= 0) picks.splice(at, 1); else if (picks.length < 4) picks.push(w);
+      x.classList.toggle("sel", picks.indexOf(w) >= 0);
+      go.disabled = !mine || picks.length !== 4;
+    }, "soft" + (picks.indexOf(w) >= 0 ? " sel" : ""));
+    return x;
+  })));
+  b.appendChild(go);
+  b.appendChild(p(g.mistakes_left + " mistakes left, shared.", "dim"));
+  if (!mine && player(g.turn).away) b.appendChild(btn("Take the turn", function () { send("skip_player"); }, "soft"));
+};
+
+GAME.colour = function (b, g) {
+  if (g.phase === "done") { b.appendChild(el("h2", { text: "That was the last colour" })); b.appendChild(scoreList()); return; }
+  var send = function (type, data) { return act(type, Object.assign({ card: g.card }, data || {})); };
+  b.appendChild(p("Colour " + g.card + " of " + g.count + ". " + g.hint, "dim"));
+  var used = g.guesses.filter(function (x) { return x.n === S.you; }).length;
+  if (g.phase === "guess") {
+    if (g.stopped.indexOf(S.you) >= 0 || used >= g.each) b.appendChild(p("You are done. Waiting."));
+    else {
+      ask(b, "c" + g.card, "A colour name, like teal", "Guess (" + (g.each - used) + " left)", function (t) { return send("guess", { text: t }); }, 60);
+      b.appendChild(btn("I'll stop here", function () { send("stop"); }, "soft"));
+    }
+  } else {
+    b.appendChild(el("h2", { text: g.winners.length ? (g.winners.length > 1 ? "A tie" : player(g.winners[0]).name + " was closest") : "Nobody guessed" }));
+    b.appendChild(el("div", { "class": "guess big" }, [swatch(g.secret.hex), el("b", { text: g.secret.name })]));
+  }
+  g.guesses.forEach(function (x) {
+    b.appendChild(el("div", { "class": "guess" }, [swatch(x.hex), el("span", { text: x.name }), dot(x.n), el("b", { text: x.score + "%" })]));
+  });
+  if (g.phase === "result") b.appendChild(btn(g.card < g.count ? "Next colour" : "Finish", function () { send("next"); }));
+};
+
+GAME.us = function (b, g) {
+  if (g.phase === "done") { b.appendChild(el("h2", { text: "That was the last question" })); b.appendChild(scoreList()); return; }
+  var send = function (type, data) { return act(type, Object.assign({ card: g.card }, data || {})); };
+  var me_ = g.about === S.you, who = player(g.about).name;
+  b.appendChild(p("Question " + g.number + " of " + g.count + ", about " + (me_ ? "you" : who), "dim"));
+  b.appendChild(el("h2", { text: g.question }));
+  if (g.phase === "answer") {
+    b.appendChild(p(me_ ? "Answer for yourself." : "What will " + who + " say?"));
+    ask(b, "u" + g.card, "Your answer", g.mine ? "Change my answer" : "Send", function (t) { return send("answer", { text: t }); }, 100);
+    if (g.mine) b.appendChild(p("Sent: " + g.mine + ". Waiting.", "dim"));
+    return;
+  }
+  g.answers.forEach(function (a) {
+    var own = a.n === g.about;
+    b.appendChild(p(player(a.n).name + (own ? " says:" : " guessed:")));
+    b.appendChild(el("div", { "class": "card small", text: a.text }));
+    if (own) return;
+    if (a.right === true || a.right === false) b.appendChild(p(a.right ? "Right: 1 point" : "Not quite", "dim"));
+    else if (me_) {
+      b.appendChild(el("div", { "class": "row" }, [btn("Close enough", function () { send("judge", { "for": a.n, right: true }); }),
+        btn("No", function () { send("judge", { "for": a.n, right: false }); }, "soft")]));
+    } else b.appendChild(p(who + " decides.", "dim"));
+  });
+  b.appendChild(btn("Next", function () { send("next"); }));
+};
+
 function render() {
   if (!S.you) return joinScreen();
   var host = S.host === S.you, me_ = player(S.you);
@@ -281,7 +413,7 @@ function render() {
   part("main", JSON.stringify([S.game, g, host, S.host, S.link, who]), function (b) {
     drawing = false;
     if (S.game) GAME[S.game](b, S.g, host); else lobby(b, host);
-  }, [S.game, g && g.phase, g && (g.question || g.turn || g.round), host].join());
+  }, [S.game, g && g.phase, g && [g.card && g.card.id || g.card, g.question || g.turn || g.round], host].join());
   part("host", JSON.stringify([host, S.host_away, S.game, S.link, who]), function (b) {
     var d = el("details", {}, [el("summary", { text: host ? "Host controls" : "More" })]);
     if (host) {

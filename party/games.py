@@ -6,34 +6,8 @@ view(n) is what that player's phone gets; view(None) is the TV and must never ho
 import random
 
 import content
-
-
-class Bad(Exception):
-    """An action that is not allowed right now; the message is shown to the player."""
-
-
-def clean(text, limit):
-    if not isinstance(text, str):
-        return ""
-    return " ".join("".join(c for c in text if c.isprintable()).split())[:limit]
-
-
-class Game:
-    name = ""
-    minimum = 2
-
-    def __init__(self, room):
-        self.room, self.rng = room, room.rng
-
-    def add(self, n):
-        """A player joined while the game runs."""
-
-    def remove(self, n):
-        """A player was removed by the host."""
-
-    def tick(self):
-        """Run anything time has made due; returns True when something changed."""
-        return False
+import duo
+from base import Bad, Game, clean
 
 
 class Fishbowl(Game):
@@ -429,6 +403,7 @@ class KnowYou(Game):
         return v
 
 
-GAMES = {g.name: g for g in (Fishbowl, FakeArtist, KnowYou)}
+# two-player games first: that is the usual evening
+GAMES = {g.name: g for g in duo.GAMES + (Fishbowl, FakeArtist, KnowYou)}
 # Games that live elsewhere: the TV only shows a QR code to their own page.
 LINKS = {"puffer": ("Krillion Puffer Party", "https://krillion.io/party")}
