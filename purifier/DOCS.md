@@ -13,6 +13,10 @@ Tested with: AC0950/10, firmware 0.3.3.
    - PM2.5, allergen index, filter and pre-filter remaining
    - child lock and beep switches, signal strength and error code
 
+## Short drops
+The purifier sometimes leaves a request unanswered. The app reconnects within seconds and logs it, and Home
+Assistant shows the purifier as unavailable only after 45 seconds without an answer.
+
 ## MQTT topics
 - `home/<room>/purifier/state` — the full status as JSON (retained)
 - `home/<room>/purifier/availability` — `online` / `offline`
