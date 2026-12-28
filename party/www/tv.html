@@ -18,8 +18,14 @@
   .big { font: 700 18vh system-ui, sans-serif; line-height: 1; }
   .card { background: #fffaf0; color: #211b12; border-radius: 2vh; padding: 4vh 5vw; font: 700 7vh/1.25 system-ui, sans-serif; max-width: 80vw; overflow-wrap: anywhere; }
   .menu { text-align: left; } .menu div { margin: .3vh 0; } .menu .dim { font-size: 2.1vh; } .menu b { font-size: 3vh; }
-  .grid { display: grid; grid-template-columns: repeat(4, 20vw); gap: 1vh; } .grid div { background: #3a3226; border-radius: 1.2vh; padding: 2.4vh .5vw; font-weight: 700; }
-  .group { width: 83vw; border-radius: 1.2vh; padding: .7vh; color: #211b12; } .group.missed { opacity: .6; }
+  .big.small { font-size: 9vh; }
+  .walls { display: flex; gap: 2vw; align-items: flex-start; justify-content: center; width: 90vw; }
+  .wall { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .8vh; min-width: 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6vh; width: 100%; } .grid div { background: #3a3226; border-radius: 1vh; padding: 2.4vh .2vw; font-weight: 700; font-size: 2.3vh; overflow-wrap: anywhere; }
+  .options { display: flex; flex-direction: column; gap: 1.2vh; width: 50vw; } .options > div { background: #3a3226; border-radius: 1.2vh; padding: 1.4vh 1vw; display: flex; gap: 1vw; justify-content: center; align-items: center; }
+  .options > div.it { background: #fffaf0; color: #211b12; font-weight: 700; }
+  .group i { display: block; font-size: 2vh; }
+  .group { width: 100%; font-size: 2.2vh; border-radius: 1.2vh; padding: .7vh; color: #211b12; } .group.missed { opacity: .6; }
   .l1 { background: #f2d35e; } .l2 { background: #a5c96a; } .l3 { background: #9db7ee; } .l4 { background: #c79ad6; }
   .guess { display: flex; align-items: center; gap: 2vw; width: 60vw; text-align: left; } .guess > span:nth-child(2) { flex: 1; }
   .swatch { width: 5vh; height: 5vh; border-radius: 50%; flex: none; border: .3vh solid #f6eedb; } .guess.big { justify-content: center; font-size: 6vh; } .guess.big .swatch { width: 16vh; height: 16vh; }
@@ -34,7 +40,7 @@
 <script>
 "use strict";
 var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
-var ABOUT = { quiz: "Starter and bonus questions", connections: "Find the four groups", colour: "Name the secret colour", us: "How well do you know each other?", fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
+var ABOUT = { quiz: "Starter and bonus questions", connections: "A wall each, against the clock", colour: "Name the secret colour", us: "How well do you know each other?", fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
 var S = null, key = "", deadline = 0, stopped = false;
 var fromSaver = /[?&]from=saver/.test(location.search), idleSince = 0;
 qrcode.stringToBytes = function (s) { return Array.from(new TextEncoder().encode(s)); };
@@ -168,13 +174,18 @@ GAME.quiz = function (b, g) {
   b.appendChild(scores());
 };
 GAME.connections = function (b, g) {
-  g.groups.forEach(function (x) {
-    b.appendChild(el("div", { "class": "group l" + x.level + (x.found ? "" : " missed") }, [t("b", x.link), t("div", x.items.join(", "))]));
-  });
-  if (g.words.length) b.appendChild(el("div", { "class": "grid" }, g.words.map(function (w) { return t("div", w); })));
-  if (g.phase === "done") { if (g.fact) b.appendChild(t("p", g.fact, "dim")); }
-  else b.appendChild(t("p", (g.note ? g.note + " " : "") + player(g.turn).name + "'s turn. " + g.mistakes_left + " mistakes left."));
-  b.appendChild(scores());
+  var head = g.phase === "name" ? "Time! Name each link on your phone" : g.phase === "judge" ? "Judge the other wall on your phone" : "";
+  if (g.phase === "play") b.appendChild(el("div", { "class": "big small", id: "clock" }));
+  else if (head) b.appendChild(t("h2", head));
+  b.appendChild(el("div", { "class": "walls" }, g.walls.map(function (w) {
+    var groups = w.groups.map(function (x) {
+      var said = x.said == null ? null : (x.said || "no answer") + (x.right === true ? "  ✓" : x.right === false ? "  ✗" : "");
+      return el("div", { "class": "group l" + x.level + (x.found ? "" : " missed") }, [
+        x.link ? t("b", x.link) : null, t("div", x.items.join(", ")), said ? t("i", "Said: " + said) : null]);
+    });
+    return el("div", { "class": "wall" }, [chip(player(w.n), "  " + player(w.n).score)].concat(groups,
+      w.words.length ? [el("div", { "class": "grid" }, w.words.map(function (word) { return t("div", word); }))] : []));
+  })));
 };
 GAME.colour = function (b, g) {
   if (g.phase === "done") { b.appendChild(t("h1", "That was the last colour")); b.appendChild(scores()); return; }
@@ -192,11 +203,12 @@ GAME.us = function (b, g) {
   if (g.phase === "done") { b.appendChild(t("h1", "Now you know each other")); b.appendChild(scores()); return; }
   b.appendChild(t("p", "Question " + g.number + " of " + g.count + ", about " + player(g.about).name, "dim"));
   b.appendChild(t("h2", g.question));
+  var picks = g.picks || [], own = picks.filter(function (a) { return a.n === g.about; })[0];
+  b.appendChild(el("div", { "class": "options" }, g.options.map(function (o, k) {
+    var who = picks.filter(function (a) { return a.n !== g.about && a.pick === k; }).map(function (a) { return chip(player(a.n)); });
+    return el("div", { "class": own && own.pick === k ? "it" : "" }, [t("span", o)].concat(who));
+  })));
   if (g.phase === "answer") { b.appendChild(marked(all(), g.answered)); b.appendChild(join()); return; }
-  g.answers.forEach(function (a) {
-    b.appendChild(t("p", player(a.n).name + (a.n === g.about ? " says" : " guessed") + (a.right === true ? "  ✓" : a.right === false ? "  ✗" : ""), "dim"));
-    b.appendChild(el("div", { "class": "card small", text: a.text }));
-  });
   b.appendChild(scores());
 };
 

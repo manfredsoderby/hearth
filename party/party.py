@@ -15,6 +15,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import duo
 import games
 from games import Bad, clean
 
@@ -221,6 +222,10 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
                 if wifi and not me:
                     v["wifi"] = wifi
                 self._send(200, json.dumps(v))
+            elif url.path == "/api/colours":
+                # the list a phone searches while naming a colour; reads nothing of the game
+                text = clean((urllib.parse.parse_qs(url.query).get("q") or [""])[0], 40)
+                self._send(200, json.dumps({"colours": duo.colours().search(text)}))
             elif url.path == "/api/report":
                 # which questions were marked bad and how much has been played; no names, no answers
                 with room.lock:

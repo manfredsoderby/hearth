@@ -89,3 +89,49 @@ class Colours:
         found = difflib.get_close_matches(t, cands, n=n, cutoff=0.7)
         found += [k for k in self.names if t and t in k.split() and k not in found]
         return [self.by_name[k][0] for k in found[:n]]
+
+    def search(self, text, n=30):
+        """Names holding every word of `text`, best first: the name itself, then names that start with it."""
+        t = norm(text)
+        words = t.split()
+        if not words:
+            return [self.by_name[norm(b)] for b in BASICS if norm(b) in self.by_name]
+        found = [k for k in self.names if all(w in k for w in words)]
+        found.sort(key=lambda k: (k != t, not k.startswith(t), not all(w in k.split() for w in words), len(k), k))
+        return [self.by_name[k] for k in found[:n]]
+
+
+# what the list shows before anything is typed
+BASICS = ("Red Orange Yellow Green Cyan Blue Purple Pink Brown Black White Grey Teal Navy Olive Maroon Lime Turquoise "
+          "Lavender Beige Gold Coral Salmon Magenta").split()
+
+# The secret is always one of these: clear colours with names people know, so it can be found.
+SECRETS = """Red|Crimson|Scarlet|Ruby|Cherry|Tomato|Brick Red|Maroon|Burgundy|Wine|Raspberry|Strawberry|Coral|Salmon|Peach|
+Apricot|Tangerine|Orange|Pumpkin|Carrot|Burnt Orange|Rust|Terracotta|Amber|Mustard|Gold|Yellow|Lemon|Canary|Sunflower|Banana|
+Lime|Chartreuse|Olive|Moss Green|Avocado|Pistachio|Grass Green|Kelly Green|Green|Emerald|Forest Green|Pine Green|Jade|Mint|
+Sea Green|Teal|Turquoise|Aqua|Cyan|Sky Blue|Cornflower Blue|Azure|Cerulean|Cobalt|Royal Blue|Blue|Navy|Sapphire|Denim|
+Indigo|Violet|Purple|Plum|Eggplant|Grape|Orchid|Lavender|Lilac|Amethyst|Magenta|Fuchsia|Hot Pink|Pink|Rose|Bubblegum|
+Flamingo|Watermelon|Brown|Chocolate|Coffee|Cinnamon|Caramel|Chestnut|Mahogany""".replace("\n", "").split("|")
+
+
+def toward(guess_hex, secret_hex):
+    """Which way to move from a guess, in plain words; empty when it is very close."""
+    a, b = to_lab(guess_hex), to_lab(secret_hex)
+    say = []
+    if abs(b[0] - a[0]) > 8:
+        say.append("lighter" if b[0] > a[0] else "darker")
+    ca, cb = math.hypot(a[1], a[2]), math.hypot(b[1], b[2])
+    if abs(cb - ca) > 15:
+        say.append("stronger" if cb > ca else "softer")
+    if ca > 12 and cb > 12:
+        ha, hb = hsl(guess_hex)[0], hsl(secret_hex)[0]
+        d = (hb - ha + 540) % 360 - 180
+        if abs(d) > 9:
+            wheel = ((0, "red"), (30, "orange"), (60, "yellow"), (120, "green"), (180, "turquoise"), (240, "blue"),
+                     (280, "purple"), (325, "pink"))
+            if d > 0:
+                name = next((nm for h, nm in wheel if h > ha + 9), "red")
+            else:
+                name = next((nm for h, nm in reversed(wheel) if h < ha - 9), "pink")
+            say.append("more towards " + name)
+    return ", ".join(say)

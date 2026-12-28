@@ -9,6 +9,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "party"))
+import colour         # noqa: E402
+import duo            # noqa: E402
 import party          # noqa: E402
 from games import Bad  # noqa: E402
 
@@ -212,19 +214,43 @@ check("the next quiz asks new starters", not first & {q["q"] for q in r.game.sta
 r, c, ids = room(2)
 do(r, ids[1], "play", game="connections")
 g = r.game
-check("links stay secret", not r.view()["g"]["groups"] and len(r.view()["g"]["words"]) == 16)
-turn, other = g.turn, 3 - g.turn
-a, b = g.puzzle["groups"][0]["items"], g.puzzle["groups"][1]["items"]
-do(r, ids[other], "group", card=g.round, words=a)
-check("not your turn, nothing happens", not g.solved)
-do(r, ids[turn], "group", card=g.round, words=a[:3] + b[:1])
-check("one away, turn passes", g.note == "One away!" and g.turn == other)
-do(r, ids[other], "group", card=g.round, words=a)
-check("a right group scores and keeps the turn", g.turn == other and r.players[other]["score"] == 1 and len(g.words) == 12)
-check("junk words refused", refused(lambda: do(r, ids[other], "group", card=g.round, words=["x", "y", "z", "w"])))
-do(r, ids[other], "group", card=g.round, words=b)
-do(r, ids[other], "group", card=g.round, words=g.puzzle["groups"][2]["items"])
-check("three groups settle the fourth", g.phase == "done" and len(r.view()["g"]["groups"]) == 4)
+walls = r.view()["g"]["walls"]
+check("a wall each, different puzzles", len(walls) == 2 and g.walls[1]["puzzle"] is not g.walls[2]["puzzle"])
+check("links and groups stay secret", not walls[0]["groups"] and len(walls[0]["words"]) == 16)
+a, b = g.walls[1]["puzzle"]["groups"][0]["items"], g.walls[1]["puzzle"]["groups"][1]["items"]
+do(r, ids[1], "group", card=1, words=a[:3] + b[:1])
+check("one away is told, no limit", g.walls[1]["note"] == "One away!" and g.phase == "play")
+do(r, ids[1], "group", card=1, words=a)
+check("a group scores", r.players[1]["score"] == 1 and len(g.walls[1]["words"]) == 12)
+check("the other wall is untouched", len(g.walls[2]["words"]) == 16)
+c.t += 121
+view = r.view()["g"]
+check("two minutes, then name the links", view["phase"] == "name" and len(view["walls"][1]["groups"]) == 4 and "link" not in view["walls"][1]["groups"][0])
+do(r, ids[1], "group", card=1, words=b)
+check("no groups after time", len(g.walls[1]["solved"]) == 1)
+first = view["walls"][0]["groups"][0]["id"]
+right = g.walls[1]["puzzle"]["groups"][first]["link"]
+do(r, ids[1], "name", card=1, links=[right, "something", "", ""])
+do(r, ids[2], "name", card=1, links=["", "", "", "loose words"])
+check("an exact link is accepted at once", g.phase == "judge" and r.players[1]["score"] == 2)
+open_one = next(i for i in range(4) if i not in g.walls[1]["judged"])
+do(r, ids[1], "judge", card=1, group=open_one, right=True, **{"for": 1})
+check("nobody judges their own", open_one not in g.walls[1]["judged"])
+do(r, ids[2], "judge", card=1, group=open_one, right=True, **{"for": 1})
+check("the other player accepts", r.players[1]["score"] == 3)
+do(r, ids[1], "move_on", card=1)
+check("the host can stop waiting", g.phase == "done")
+do(r, ids[2], "next", card=1)
+check("two new walls", g.phase == "play" and g.round == 2)
+for n in (1, 2):
+    for grp in list(g.walls[n]["puzzle"]["groups"])[:3]:
+        do(r, ids[n], "group", card=2, words=grp["items"])
+check("both walls solved ends the clock early", g.phase == "name" and len(g.walls[1]["solved"]) == 4)
+before = r.players[1]["score"]
+for n in (1, 2):
+    order = g._order(g.walls[n])
+    do(r, ids[n], "name", card=2, links=[g.walls[n]["puzzle"]["groups"][i]["link"] for i in order])
+check("a perfect wall earns the bonus", g.phase == "done" and r.players[1]["score"] == before + 4 + 2)
 
 r, c, ids = room(2)
 do(r, ids[1], "play", game="colour")
@@ -250,20 +276,22 @@ r, c, ids = room(2)
 do(r, ids[1], "play", game="us")
 g = r.game
 about, other = g.about, 3 - g.about
-do(r, ids[about], "answer", card=0, text="Tea")
-check("answers hidden until all are in", "answers" not in r.view()["g"] and r.view(ids[other])["g"]["mine"] is None)
-do(r, ids[other], "answer", card=0, text="a warm tea")
-check("both in: revealed", g.phase == "reveal")
-do(r, ids[other], "judge", card=0, right=True, **{"for": other})
-check("the guesser cannot judge", r.players[other]["score"] == 0)
-do(r, ids[about], "judge", card=0, right=True, **{"for": other})
-do(r, ids[about], "judge", card=0, right=True, **{"for": other})
-check("judged once", r.players[other]["score"] == 1)
+check("four choices", len(g.options) == 4)
+do(r, ids[about], "answer", card=0, pick=2)
+check("picks hidden until all are in", "picks" not in r.view()["g"] and r.view(ids[other])["g"]["mine"] is None)
+do(r, ids[other], "answer", card=0, pick=7)
+check("junk pick ignored", g.phase == "answer")
+do(r, ids[other], "answer", card=0, pick=2)
+check("same pick scores by itself", g.phase == "reveal" and r.players[other]["score"] == 1 and r.players[about]["score"] == 0)
 for i in range(g.COUNT):
     do(r, ids[1], "next", card=g.number)
     for me in ids.values():
-        do(r, me, "answer", card=g.number, text="x%d" % i)
+        do(r, me, "answer", card=g.number, pick=1)
 check("two of us ends", g.phase == "done")
+
+check("search finds a name by any part", "Elephant Toothpaste" in [n for n, _ in duo.colours().search("toothpaste")])
+check("an empty search shows the basics", len(duo.colours().search("")) == 24)
+check("secrets are clear named colours", len(duo.secrets()) > 70 and all(n in colour.SECRETS for n, _ in duo.secrets()))
 
 with tempfile.TemporaryDirectory() as d:
     m = party.Memory(d + "/played.json")

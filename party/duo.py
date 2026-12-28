@@ -29,6 +29,11 @@ def colours():
     return _colours
 
 
+def secrets():
+    found = [colours().find(name) for name in colour.SECRETS]
+    return [c for c in found if c]
+
+
 def fresh(memory, kind, items, key, rng, count):
     """`count` items not played yet; when they run out, the ones played longest ago come back first."""
     age = {k: i for i, k in enumerate(memory.get(kind))}
@@ -170,84 +175,148 @@ class Quiz(Game):
 
 
 class Connections(Game):
-    """Sixteen words, four hidden groups. Take turns; a right group scores and you go again."""
+    """A wall each, side by side, against one clock; then say what links each group, and the other player judges."""
     name, minimum = "connections", 2
-    MISTAKES = 4
+    SECONDS = 120
 
     def __init__(self, room):
         super().__init__(room)
-        self.turn = self.rng.choice(room.numbers())
         self.round = 0
         self._deal()
 
     def _deal(self):
-        self.puzzle = fresh(self.room.memory, "puzzles", PUZZLES, lambda p: p["title"], self.rng, 1)[0]
-        self.room.memory.add("puzzles", self.puzzle["title"])
-        self.words = [w for g in self.puzzle["groups"] for w in g["items"]]
-        self.rng.shuffle(self.words)
-        self.phase, self.solved, self.mistakes, self.note, self.tried = "play", [], 0, "", []
+        players = self.room.numbers()
+        puzzles = fresh(self.room.memory, "puzzles", PUZZLES, lambda p: p["title"], self.rng, min(len(players), len(PUZZLES)))
+        self.walls = {}
+        for i, n in enumerate(players):
+            puzzle = puzzles[i % len(puzzles)]
+            self.room.memory.add("puzzles", puzzle["title"])
+            words = [w for g in puzzle["groups"] for w in g["items"]]
+            self.rng.shuffle(words)
+            self.walls[n] = {"puzzle": puzzle, "words": words, "solved": [], "note": "", "misses": 0,
+                             "links": None, "judged": {}}
         self.round += 1
+        self.phase, self.deadline = "play", self.room.now() + self.SECONDS
 
-    def _pass_turn(self):
-        order = self.room.numbers()
-        self.turn = order[(order.index(self.turn) + 1) % len(order)] if self.turn in order else order[0]
+    def tick(self):
+        if self.phase == "play" and self.room.now() >= self.deadline:
+            self.phase = "name"
+            return True
+        return False
+
+    def judge_of(self, n):
+        """Who decides about n's answers: the next player with a wall."""
+        order = list(self.walls)
+        return order[(order.index(n) + 1) % len(order)] if len(order) > 1 else None
+
+    def _check(self):
+        walls = self.walls.values()
+        if self.phase == "play" and all(len(w["solved"]) == 4 for w in walls):
+            self.phase = "name"
+        if self.phase == "name" and all(w["links"] is not None for w in walls):
+            self.phase = "judge"
+        if self.phase == "judge" and all(len(w["judged"]) == 4 for w in walls):
+            self.phase = "done"
+            for n, w in self.walls.items():
+                if len(w["solved"]) == 4 and all(w["judged"].values()):
+                    self.room.award(n, 2)
 
     def remove(self, n):
-        if n == self.turn and self.room.numbers():
-            self.turn = self.room.numbers()[0]
+        self.walls.pop(n, None)
+        if self.walls:
+            self._check()
+
+    def _accept(self, n, i, right):
+        self.walls[n]["judged"][i] = right
+        if right:
+            self.room.award(n, 1)
 
     def act(self, n, host, kind, data):
         if data.get("card") != self.round:
             return
-        if self.phase == "done":
-            if kind == "next":
-                self._deal()
-                self._pass_turn()
-            return
-        if kind == "skip_player" and n != self.turn:
-            self._pass_turn()
-            return
-        if kind != "group" or n != self.turn:
-            return
-        picked = data.get("words")
-        if not (isinstance(picked, list) and len(picked) == 4 and all(isinstance(w, str) for w in picked)
-                and len(set(picked)) == 4 and set(picked) <= set(self.words)):
-            raise Bad("Pick four of the words.")
-        if set(picked) in self.tried:
-            raise Bad("That one has been tried.")
-        groups = self.puzzle["groups"]
-        best = max(range(4), key=lambda i: len(set(picked) & set(groups[i]["items"])))
-        hit = len(set(picked) & set(groups[best]["items"]))
-        if hit == 4:
-            self._solve(best)
-            self.note = "Yes! One point."
-            self.room.award(n, 1)
-            if len(self.solved) == 3:          # the last four are what is left
-                self._solve(next(i for i in range(4) if i not in self.solved))
-                self.phase = "done"
-        else:
-            self.tried.append(set(picked))
-            self.mistakes += 1
-            self.note = "One away!" if hit == 3 else "Not a group."
-            if self.mistakes >= self.MISTAKES:
-                self.phase = "done"
-            else:
-                self._pass_turn()
+        wall = self.walls.get(n)
+        if kind == "next" and self.phase == "done":
+            self._deal()
+        elif kind == "move_on" and host:          # somebody has put the phone down
+            if self.phase == "name":
+                for w in self.walls.values():
+                    w["links"] = w["links"] or [""] * 4
+                    for i, text in enumerate(w["links"]):
+                        if not text:
+                            w["judged"][i] = False
+                self.phase = "judge"
+                self._check()
+            elif self.phase == "judge":
+                for w in self.walls.values():
+                    for i in range(4):
+                        w["judged"].setdefault(i, False)
+                self._check()
+        elif kind == "group" and self.phase == "play" and wall:
+            picked = data.get("words")
+            if not (isinstance(picked, list) and len(picked) == 4 and all(isinstance(w, str) for w in picked)
+                    and len(set(picked)) == 4 and set(picked) <= set(wall["words"])):
+                raise Bad("Pick four of the words.")
+            groups = wall["puzzle"]["groups"]
+            best = max(range(4), key=lambda i: len(set(picked) & set(groups[i]["items"])))
+            hit = len(set(picked) & set(groups[best]["items"]))
+            if hit < 4:
+                wall["misses"] += 1
+                wall["note"] = "One away!" if hit == 3 else "Not a group."
+                return
+            self._solve(n, best)
+            wall["note"] = "Yes! One point."
+            if len(wall["solved"]) == 3:          # the last four are what is left, but only three were found
+                self._solve(n, next(i for i in range(4) if i not in wall["solved"]))
+            self._check()
+        elif kind == "name" and self.phase == "name" and wall and wall["links"] is None:
+            got = data.get("links")
+            if not (isinstance(got, list) and len(got) == 4):
+                raise Bad("Send all four, empty is fine.")
+            wall["links"] = [""] * 4
+            for i, text in zip(self._order(wall), got):
+                wall["links"][i] = clean(text, 60)
+                right = judge.norm(wall["puzzle"]["groups"][i]["link"])
+                if not wall["links"][i]:
+                    wall["judged"][i] = False
+                elif judge.norm(wall["links"][i]) == right:
+                    self._accept(n, i, True)
+            self._check()
+        elif kind == "judge" and self.phase == "judge":
+            who, i = data.get("for"), data.get("group")
+            if (type(who) is int and type(i) is int and who in self.walls and self.judge_of(who) == n
+                    and 0 <= i < 4 and i not in self.walls[who]["judged"]):
+                self._accept(who, i, data.get("right") is True)
+                self._check()
 
-    def _solve(self, i):
-        self.solved.append(i)
-        self.words = [w for w in self.words if w not in self.puzzle["groups"][i]["items"]]
+    def _solve(self, n, i):
+        wall = self.walls[n]
+        wall["solved"].append(i)
+        wall["words"] = [w for w in wall["words"] if w not in wall["puzzle"]["groups"][i]["items"]]
+        self.room.award(n, 1)
+
+    @staticmethod
+    def _order(wall):
+        return wall["solved"] + [i for i in range(4) if i not in wall["solved"]]
 
     def view(self, n):
-        def show(i, found):
-            g = self.puzzle["groups"][i]
-            return {"link": g["link"], "level": g["level"], "items": g["items"], "found": found}
-        v = {"phase": self.phase, "card": self.round, "turn": self.turn, "words": self.words, "note": self.note,
-             "mistakes_left": self.MISTAKES - self.mistakes, "groups": [show(i, True) for i in self.solved]}
-        if self.phase == "done":
-            v["groups"] += [show(i, False) for i in range(4) if i not in self.solved]
-            v["words"] = []
-            v["fact"] = self.puzzle.get("fact", "")
+        shown = self.phase in ("judge", "done")
+        walls = []
+        for who, w in self.walls.items():
+            groups = []
+            for i in (self._order(w) if self.phase != "play" else w["solved"]):
+                g = w["puzzle"]["groups"][i]
+                x = {"id": i, "level": g["level"], "items": g["items"], "found": i in w["solved"]}
+                if shown:
+                    x.update(link=g["link"], said=w["links"][i], right=w["judged"].get(i))
+                groups.append(x)
+            v = {"n": who, "groups": groups, "words": w["words"] if self.phase == "play" else [], "note": w["note"],
+                 "sent": w["links"] is not None, "judge": self.judge_of(who)}
+            if self.phase == "done":
+                v["fact"] = w["puzzle"].get("fact", "")
+            walls.append(v)
+        v = {"phase": self.phase, "card": self.round, "walls": walls}
+        if self.phase == "play":
+            v["seconds"] = max(0.0, self.deadline - self.room.now())
         return v
 
 
@@ -255,6 +324,7 @@ class ColourMatch(Game):
     """A secret colour; guess by colour name. Closest after five guesses each takes the round."""
     name, minimum = "colour", 2
     ROUNDS, GUESSES = 3, 5
+    CLOSE = 95        # near enough: ends the round
 
     def __init__(self, room):
         super().__init__(room)
@@ -262,7 +332,7 @@ class ColourMatch(Game):
         self._deal()
 
     def _deal(self):
-        self.secret = colours().by_name[self.rng.choice(colours().names)]
+        self.secret = self.rng.choice(secrets())
         self.phase, self.guesses, self.winners, self.stopped = "guess", [], [], set()
         self.number += 1
 
@@ -270,7 +340,7 @@ class ColourMatch(Game):
         return sum(1 for g in self.guesses if g["n"] == n)
 
     def _check(self):
-        exact = any(g["exact"] for g in self.guesses)
+        exact = any(g["score"] >= self.CLOSE for g in self.guesses)
         if not exact and not all(p in self.stopped or self._used(p) >= self.GUESSES for p in self.room.numbers()):
             return
         self.phase = "result"
@@ -312,14 +382,13 @@ class ColourMatch(Game):
                 raise Bad("You already guessed that colour.")
             exact = code == self.secret[1]
             score = 100.0 if exact else min(99.9, colour.percent(code, self.secret[1]))
-            self.guesses.append({"n": n, "name": name, "hex": code, "score": score, "exact": exact})
+            self.guesses.append({"n": n, "name": name, "hex": code, "score": score, "exact": exact,
+                                 "go": "" if exact else colour.toward(code, self.secret[1])})
             self._check()
 
     def view(self, n):
-        light = colour.hsl(self.secret[1])[2]
-        shade = "dark" if light < 0.35 else "light" if light > 0.65 else "neither dark nor light"
         v = {"phase": self.phase, "card": self.number, "count": self.ROUNDS, "each": self.GUESSES,
-             "hint": "It is in the %s family, and %s." % (colour.family(self.secret[1]), shade),
+             "hint": "The secret is in the %s family." % colour.family(self.secret[1]),
              "guesses": sorted(self.guesses, key=lambda g: -g["score"]), "stopped": sorted(self.stopped)}
         if self.phase in ("result", "done"):
             v.update(secret={"name": self.secret[0], "hex": self.secret[1]}, winners=self.winners)
@@ -327,21 +396,21 @@ class ColourMatch(Game):
 
 
 class TwoOfUs(Game):
-    """One answers about themselves, the others predict what they will say."""
+    """One picks their own answer out of four; the others guess which they picked."""
     name, minimum = "us", 2
     COUNT = 8
 
     def __init__(self, room):
         super().__init__(room)
-        self.questions = fresh(room.memory, "us", content.ABOUT_US, lambda q: q, self.rng, self.COUNT)
+        self.questions = fresh(room.memory, "us", content.ABOUT_US, lambda q: q[0], self.rng, self.COUNT)
         self.order = room.numbers()
         self.rng.shuffle(self.order)
         self.number = 0
         self._ask()
 
     def _ask(self):
-        self.phase, self.answers, self.judged = "answer", {}, {}
-        self.question = self.questions[self.number]
+        self.phase, self.picks = "answer", {}
+        self.question, self.options = self.questions[self.number]
         self.room.memory.add("us", self.question)
         self.about = self.order[self.number % len(self.order)]
 
@@ -353,39 +422,29 @@ class TwoOfUs(Game):
         if n not in self.order:
             return
         self.order.remove(n)
-        self.answers.pop(n, None)
-        self.judged.pop(n, None)
+        self.picks.pop(n, None)
         if n == self.about and self.order:
             self.about = self.order[self.number % len(self.order)]
-            self.phase, self.answers, self.judged = "answer", {}, {}
+            self.phase, self.picks = "answer", {}
         elif self.phase == "answer":
             self._check()
 
     def _check(self):
         players = self.room.numbers()
-        if len(players) >= 2 and set(players) <= set(self.answers):
+        if len(players) >= 2 and set(players) <= set(self.picks):
             self.phase = "reveal"
-            for p, text in self.answers.items():
-                if p != self.about and judge.norm(text) == judge.norm(self.answers[self.about]):
-                    self._judge(p, True)
-
-    def _judge(self, p, right):
-        self.judged[p] = right
-        if right:
-            self.room.award(p, 1)
+            for p, pick in self.picks.items():
+                if p != self.about and pick == self.picks[self.about]:
+                    self.room.award(p, 1)
 
     def act(self, n, host, kind, data):
         if self.phase == "done" or data.get("card") != self.number:
             return
         if self.phase == "answer":
-            text = clean(data.get("text"), 100)
-            if kind == "answer" and text:
-                self.answers[n] = text
+            pick = data.get("pick")
+            if kind == "answer" and type(pick) is int and 0 <= pick < len(self.options):
+                self.picks[n] = pick
                 self._check()
-        elif kind == "judge":
-            who = data.get("for")
-            if n == self.about and type(who) is int and who in self.answers and who != n and who not in self.judged:
-                self._judge(who, data.get("right") is True)
         elif kind == "next":
             if self.number + 1 >= len(self.questions):
                 self.phase = "done"
@@ -395,11 +454,11 @@ class TwoOfUs(Game):
 
     def view(self, n):
         v = {"phase": self.phase, "number": self.number + 1, "card": self.number, "count": len(self.questions),
-             "question": self.question, "about": self.about, "answered": sorted(self.answers)}
+             "question": self.question, "options": self.options, "about": self.about, "answered": sorted(self.picks)}
         if n:
-            v["mine"] = self.answers.get(n)
+            v["mine"] = self.picks.get(n)
         if self.phase == "reveal":
-            v["answers"] = [{"n": p, "text": t, "right": self.judged.get(p)} for p, t in self.answers.items()]
+            v["picks"] = [{"n": p, "pick": i} for p, i in self.picks.items()]
         return v
 
 

@@ -10,9 +10,9 @@
 | Game | Players | In short |
 |---|---|---|
 | Quiz | 2+ | Six starters; the first right answer wins 10 points and three bonus questions. Too strict a judge: the other player can count it. |
-| Connections | 2+ | Sixteen words, four groups, take turns, four shared mistakes. |
-| Colour Match | 2+ | Five guesses each, by colour name; closest takes the round. |
-| Two of Us | 2+ | One answers about themselves, the other predicts it. |
+| Connections | 2+ | A wall of sixteen words each, two minutes, then name each link; the other player judges. |
+| Colour Match | 2+ | Five guesses each, picked from a searchable list with swatches; closest takes the round. |
+| Two of Us | 2+ | One picks their own answer out of four, the other guesses it. |
 | Fishbowl | 4+ | Everyone puts 3 things in the bowl. Two teams, three rounds: describe, one word, charades. |
 | Fake Artist | 3+ (best 5+) | Everyone but one knows the word. Each draws one line, twice. Find the fake. |
 | Get to Know You | 3+ | Answer a question secretly, then guess who wrote each answer. |
