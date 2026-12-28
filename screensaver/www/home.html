@@ -174,7 +174,7 @@
     watch:  [["se.svt.svti.android.svtplay", "SVT Play"], ["com.netflix.ninja", "Netflix"], ["com.google.android.youtube.tv", "YouTube"],
              ["com.disney.disneyplus", "Disney+"], ["com.wbd.stream", "HBO Max"]],
     listen: [[null, "Allegra narrator"], [null, "Radio"], ["com.spotify.tv.android", "Spotify"]],
-    play:   [[null, "Games made"]],
+    play:   [["hearth:party", "Party games"], [null, "Games made"]],
     home:   [[null, "Home controls"], [null, "Home stats"], [null, "Modes"]]
   };
   var FAKE = [["com.netflix.ninja", "Netflix"], ["com.google.android.youtube.tv", "YouTube"], ["com.spotify.tv.android", "Spotify"],
@@ -184,7 +184,17 @@
   var okInWheel = false, mode = "bar", cur = null, wi = 0, pickItems = [], pi = 0, downAt = 0, holdT = null, held = false;
 
   function load(id) {
-    try { var v = JSON.parse(localStorage.getItem("hearth-wheel-" + id)); if (v && v.length != null) return v; } catch (e) {}
+    try {
+      var v = JSON.parse(localStorage.getItem("hearth-wheel-" + id));
+      if (v && v.length != null) {
+        // a Play wheel saved before the party games existed gets the tile once; removing it afterwards sticks
+        if (id === "play" && !localStorage.getItem("hearth-party-added")) {
+          if (!v.some(function (a) { return a[0] === "hearth:party"; })) { v.unshift(DEFAULTS.play[0]); save(id, v); }
+          localStorage.setItem("hearth-party-added", "1");
+        }
+        return v;
+      }
+    } catch (e) {}
     return DEFAULTS[id].slice();
   }
   function save(id, list) { try { localStorage.setItem("hearth-wheel-" + id, JSON.stringify(list)); } catch (e) {} }
@@ -201,6 +211,7 @@
   }
   function launch(pkg, label) {
     if (!pkg) return;   // placeholder tile
+    if (pkg === "hearth:party") { location.href = "http://" + location.hostname + ":8177/tv"; return; }   // the Party games app on the same hub
     try { if (window.HearthTV && HearthTV.open) { HearthTV.open(pkg, label || ""); return; } } catch (e) {}
     console.log("open " + pkg);
   }

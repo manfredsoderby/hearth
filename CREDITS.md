@@ -17,6 +17,8 @@ Kyutai's model. The name "Vera" is Kyutai's name for this speaker's preset.
 The audio this app produces is synthetic speech. It is not a recording of a real person speaking, and must not
 be presented as one or used to impersonate anyone.
 
+**QR codes (Party games):** `party/www/qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence (notice kept in the file). "QR Code" is a registered trademark of DENSO WAVE.
+
 **Purifier protocol:** the Philips purifier app uses the protocol client from [philips-airctrl](https://github.com/tinkerologie/philips-airctrl) (Apache 2.0, by Ruaan Deysel, building on work by betaboon), installed at build time.
 
 **Other software installed at build time:** [Wyoming](https://github.com/OHF-Voice/wyoming) (MIT),

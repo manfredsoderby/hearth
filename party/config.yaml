@@ -1,0 +1,23 @@
+name: Party games
+version: "0.1.0"
+slug: party
+description: "Party games on the TV with guests joining from their own phones by QR code, on the home network. Fishbowl, Fake Artist and Get to Know You, plus a link to Krillion Puffer Party. Nothing to install on the phones; nothing leaves the home."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Phones and the TV open this on the home network (no router change). It holds no Home Assistant token.
+ports:
+  8177/tcp: 8177
+ports_description:
+  8177/tcp: "Party games for phones and the TV (home network only)"
+options:
+  wifi_name: ""
+  wifi_password: ""
+  public_url: ""
+schema:
+  wifi_name: str?
+  wifi_password: password?
+  public_url: str?

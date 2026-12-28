@@ -183,6 +183,26 @@
   var oldStop2 = window.hearthStop;
   window.hearthStop = function () { clearTimeout(clockT); clearTimeout(clockDriftT); clockEl.textContent = ""; oldStop2(); };
 
+  // A party is on (the Party games app has phones connected): show its TV page instead of photos.
+  // Without this the screensaver would cover the game after 5 minutes, because players only touch their phones.
+  var partyT = null, host = location.hostname;
+  function party() {
+    if (stopped || !host) return;
+    var x = new XMLHttpRequest();
+    x.open("GET", "http://" + host + ":8177/status.json", true);
+    x.timeout = 4000;
+    x.onload = function () {
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (!stopped && d && d.active === true) location.replace("http://" + host + ":8177/tv?from=saver");
+      else partyT = setTimeout(party, 20000);
+    };
+    x.onerror = x.ontimeout = function () { partyT = setTimeout(party, 60000); };
+    x.send();
+  }
+  var oldStop3 = window.hearthStop;
+  window.hearthStop = function () { clearTimeout(partyT); oldStop3(); };
+  party();
+
   loadList();
 })();
 </script>

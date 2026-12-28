@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party games</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1b1712; color: #f6eedb; font: 3vh/1.35 system-ui, sans-serif; }
+  #screen { position: absolute; inset: 5vh 5vw; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.2vh; }
+  h1 { font-size: 7vh; line-height: 1.15; } h2 { font-size: 5vh; line-height: 1.2; max-width: 80vw; } .dim { color: #b3a488; }
+  .cols { display: flex; gap: 5vw; align-items: center; justify-content: center; }
+  .qr { background: #fff; padding: 2.2vh; border-radius: 2vh; color: #222; } .qr canvas { display: block; width: 36vh; height: 36vh; image-rendering: pixelated; }
+  .qr div { font-weight: 700; margin-top: 1vh; }
+  .chips { display: flex; flex-wrap: wrap; gap: 1.2vh; justify-content: center; max-width: 80vw; }
+  .chip { padding: .8vh 2.2vh; border-radius: 5vh; color: #fff; font-weight: 600; white-space: nowrap; }
+  .chip.away { opacity: .4; }
+  .big { font: 700 18vh system-ui, sans-serif; line-height: 1; }
+  .card { background: #fffaf0; color: #211b12; border-radius: 2vh; padding: 4vh 5vw; font: 700 7vh/1.25 system-ui, sans-serif; max-width: 80vw; overflow-wrap: anywhere; }
+  .menu { text-align: left; } .menu div { margin: 1vh 0; } .menu b { font-size: 3.6vh; }
+  canvas.board { width: 84vh; height: 63vh; border-radius: 1.5vh; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<script src="qrcode.js"></script>
+<script src="draw.js"></script>
+<script>
+"use strict";
+var TITLES = { fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
+var ABOUT = { fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
+var S = null, key = "", deadline = 0, stopped = false;
+var fromSaver = /[?&]from=saver/.test(location.search), idleSince = 0;
+qrcode.stringToBytes = function (s) { return Array.from(new TextEncoder().encode(s)); };
+
+function el(tag, props, kids) {
+  var e = document.createElement(tag);
+  for (var k in props || {}) { if (k === "text") e.textContent = props[k]; else e.setAttribute(k, props[k]); }
+  (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+  return e;
+}
+function t(tag, text, c) { return el(tag, { text: text, "class": c || "" }); }
+function qr(text, label, small) {
+  var q = qrcode(0, "M"); q.addData(text); q.make();
+  var n = q.getModuleCount(), cv = el("canvas", { width: n * 8, height: n * 8 }), c = cv.getContext("2d");
+  c.fillStyle = "#fff"; c.fillRect(0, 0, n * 8, n * 8); c.fillStyle = "#000";
+  for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (q.isDark(y, x)) c.fillRect(x * 8, y * 8, 8, 8);
+  if (small) cv.style.width = cv.style.height = "24vh";
+  return el("div", { "class": "qr" }, [cv, t("div", label)]);
+}
+function player(n) { return S.players.filter(function (x) { return x.n === n; })[0] || { n: n, name: "someone", colour: "#777" }; }
+function chip(x, extra) { return el("span", { "class": "chip" + (x.away ? " away" : ""), style: "background:" + x.colour, text: x.name + (extra || "") }); }
+function chips(list, extra) { return el("div", { "class": "chips" }, list.map(function (x) { return chip(x, extra ? extra(x) : ""); })); }
+function scores() { return chips(S.players.slice().sort(function (a, b) { return b.score - a.score; }), function (x) { return "  " + x.score; }); }
+function marked(ids, done) { return chips(ids.map(player), function (x) { return done.indexOf(x.n) >= 0 ? "  ✓" : ""; }); }
+function all() { return S.players.map(function (x) { return x.n; }); }
+function join() { return t("p", "Join at " + S.url.replace("http://", ""), "dim"); }
+
+function lobby(b) {
+  if (S.link) {
+    b.appendChild(t("h1", S.link.title));
+    b.appendChild(el("div", { "class": "cols" }, [qr(S.link.url, "Scan to play")]));
+    b.appendChild(t("p", "One person creates a room and shares the code."));
+    return;
+  }
+  b.appendChild(t("h1", "Party games"));
+  var codes = [];
+  if (S.wifi) codes.push(qr(S.wifi, "1. Join the Wi-Fi"));
+  codes.push(qr(S.url, S.wifi ? "2. Join the game" : "Scan to join"));
+  var menu = el("div", { "class": "menu" }, S.games.map(function (g) {
+    return el("div", {}, [t("b", TITLES[g.id]), t("div", ABOUT[g.id], "dim")]);
+  }));
+  b.appendChild(el("div", { "class": "cols" }, codes.concat(S.wifi ? [] : [menu])));
+  b.appendChild(t("p", (S.wifi ? "Then open " : "On the same Wi-Fi as this TV: ") + S.url.replace("http://", ""), "dim"));
+  if (S.players.length) {
+    b.appendChild(chips(S.players));
+    b.appendChild(t("p", player(S.host).name + " picks the game on their phone.", "dim"));
+  }
+}
+
+var GAME = {};
+GAME.fishbowl = function (b, g) {
+  var team = function (i) { return "Team " + (i ? "B" : "A"); };
+  if (g.phase === "write") {
+    b.appendChild(t("h1", "Fill the bowl"));
+    b.appendChild(t("p", "Write " + g.need + " things on your phone."));
+    [0, 1].forEach(function (i) { b.appendChild(t("h2", team(i))); b.appendChild(marked(g.teams[i], g.written)); });
+    b.appendChild(join()); return;
+  }
+  b.appendChild(t("p", "Round " + (g.round + 1) + " of 3. " + g.rule, "dim"));
+  b.appendChild(t("h2", team(0) + "  " + g.score[0] + "  :  " + g.score[1] + "  " + team(1)));
+  if (g.phase === "ready") {
+    b.appendChild(t("h1", player(g.giver).name + ", you are up for " + team(g.team)));
+    b.appendChild(t("p", "Press Start on your phone."));
+  } else if (g.phase === "turn") {
+    b.appendChild(el("div", { "class": "big", id: "clock" }));
+    b.appendChild(t("h2", player(g.giver).name + " is playing for " + team(g.team)));
+    b.appendChild(t("p", g.got_count + " got, " + g.left + " left in the bowl"));
+  } else if (g.phase === "done") {
+    b.appendChild(t("h1", g.score[0] === g.score[1] ? "A draw!" : team(g.score[0] > g.score[1] ? 0 : 1) + " wins!"));
+    [0, 1].forEach(function (i) { b.appendChild(chips(g.teams[i].map(player))); });
+  } else {
+    b.appendChild(t("h1", g.phase === "turn_end" ? "Time!" : "The bowl is empty"));
+    b.appendChild(chips(g.got.map(function (c) { return { name: c.word, colour: "#4a4031" }; })));
+  }
+};
+GAME.artist = function (b, g) {
+  var board = el("canvas", { width: 1200, height: 900, "class": "board" });
+  paintStrokes(board, g.strokes, S.players);
+  var by = chips(g.order.map(player));
+  if (g.phase === "peek") {
+    b.appendChild(t("h1", "Check your phone"));
+    b.appendChild(t("h2", "Category: " + g.category));
+    b.appendChild(t("p", "Everyone gets the same word, except one fake artist."));
+    b.appendChild(marked(g.order, g.ready)); return;
+  }
+  var head = g.phase === "draw" ? player(g.drawer).name + " draws (" + g.category + ")"
+    : g.phase === "vote" ? "Who is the fake artist?"
+    : g.phase === "guess" ? player(g.fake).name + " was caught! Can they guess the word?"
+    : !g.caught ? player(g.fake).name + " was the fake and got away!"
+    : g.right ? player(g.fake).name + " was caught, but knew it was " + g.word
+    : player(g.fake).name + " was the fake. It was " + g.word;
+  b.appendChild(t("h2", head));
+  b.appendChild(board);
+  if (g.phase === "vote") b.appendChild(marked(g.order, g.voted));
+  else if (g.phase === "guess") b.appendChild(t("h2", g.guess ? "Guess: " + g.guess : "..."));
+  else if (g.phase === "result") b.appendChild(scores());
+  else b.appendChild(by);
+};
+GAME.know = function (b, g) {
+  if (g.phase === "done") { b.appendChild(t("h1", "Now you know each other")); b.appendChild(scores()); return; }
+  b.appendChild(t("p", "Question " + g.number + " of " + g.count, "dim"));
+  b.appendChild(t("h2", g.question));
+  if (g.phase === "answer") {
+    b.appendChild(t("p", "Answer on your phone. Nobody sees who wrote what."));
+    b.appendChild(marked(all(), g.answered)); b.appendChild(join()); return;
+  }
+  b.appendChild(el("div", { "class": "card", text: g.answer }));
+  if (g.phase === "guess") {
+    b.appendChild(t("p", "Who wrote it? (" + g.at + " of " + g.of + ")"));
+    b.appendChild(marked(all(), g.guessed));
+  } else {
+    b.appendChild(t("h1", player(g.author).name + "!"));
+    b.appendChild(t("p", (g.right.length ? "Guessed right: " + g.right.map(function (n) { return player(n).name; }).join(", ") : "Nobody got it") + ". Fooled: " + g.fooled));
+    b.appendChild(scores());
+  }
+};
+
+function render() {
+  var copy = JSON.parse(JSON.stringify(S));
+  if (copy.g) { delete copy.g.seconds; }
+  var k = JSON.stringify(copy);
+  if (k === key) return;
+  key = k;
+  var b = document.getElementById("screen"); b.textContent = "";
+  if (S.game) GAME[S.game](b, S.g); else lobby(b);
+}
+function tick() {
+  var c = document.getElementById("clock");
+  if (c) c.textContent = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+}
+function home() { location.href = "http://" + location.hostname + ":8098/" + (fromSaver ? "" : "home"); }
+function poll() {
+  if (stopped) return;
+  fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+    if (stopped) return;
+    S = s;
+    if (s.g && s.g.seconds != null) deadline = Date.now() + s.g.seconds * 1000;
+    render(); tick();
+    // shown by the screensaver: give the TV back once every phone has been gone for a while
+    if (fromSaver) return fetch("/status.json").then(function (r) { return r.json(); }).then(function (st) { if (!st.active) home(); });
+  }).catch(function () {}).then(function () { setTimeout(poll, 700); });
+}
+// the TV shell's hooks: Back goes to the TV home screen; stop = this page is being replaced
+window.hearthBack = function () { fromSaver = false; home(); return true; };
+window.hearthStop = function () { stopped = true; };
+addEventListener("keydown", function (e) {
+  if (stopped) location.reload();
+  else if (e.key === "Escape" || e.key === "Backspace") window.hearthBack();
+});
+setInterval(tick, 250);
+poll();
+</script>
+</body>
+</html>
