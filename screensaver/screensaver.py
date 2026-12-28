@@ -913,7 +913,7 @@ class TvPairing:
             return False
 
 
-PAIR_BOX = """<div style="font:16px system-ui;margin:2em auto;max-width:36em;padding:0 1em"><h3>Pair the TV</h3>
+PAIR_BOX = """<div style="font:16px system-ui;margin:0 0 2em;max-width:36em"><h3>Pair the TV</h3>
 <p>On the TV home screen, press the cog. Type the four digits it shows.</p>
 <form id="pf"><input id="pc" inputmode="numeric" maxlength="4" size="6" style="font-size:24px"> <button style="font-size:18px">Pair</button></form><p id="pm"></p></div>
 <script>document.getElementById("pf").onsubmit=function(e){e.preventDefault();
@@ -1333,7 +1333,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             elif "/fonts/" in path and path.rsplit("/", 1)[-1] in fonts:
                 fn = path.rsplit("/", 1)[-1]
                 self._send(200, fonts[fn], "text/plain; charset=utf-8" if fn.endswith(".txt") else "font/woff2")
-            elif path.endswith("/stats.json"):
+            elif path.endswith("/stats.json") and (not pairing or self._paired()):
                 self._send(200, json.dumps(stats.view() if stats else {"rows": [], "at": 0}), "application/json")
             elif "/home/menu/" in path:
                 if not menus or not home_network_host(self.headers.get("Host")):
@@ -1373,7 +1373,7 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
             elif path.endswith("/status.json"):
                 self._send(200, json.dumps(lib.status()), "application/json")
             elif path.endswith("/credits") or self.headers.get("X-Ingress-Path") and path.rstrip("/") in ("", "/"):
-                self._send(200, credits_page(lib, sets) + (PAIR_BOX if pairing and self._from_sidebar() else ""), "text/html; charset=utf-8")
+                self._send(200, credits_page(lib, sets).replace("<body>", "<body>" + (PAIR_BOX if pairing and self._from_sidebar() else ""), 1), "text/html; charset=utf-8")
             elif path.endswith("/allegra"):
                 try:
                     with open(allegra_page or ALLEGRA_PAGE, "rb") as f:
