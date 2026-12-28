@@ -1,0 +1,20 @@
+name: Calendar
+version: "0.1.0"
+slug: sharedcal
+description: "The home's shared calendar by voice: add events (with repeats), ask what's on and who is free, remove with a confirmation. Events live in Home Assistant's local calendars, so phones see and edit them. Stays on the hub."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# Reads and writes only the calendars named below, reads sensor.voice_id_speaker, sets sensor.allegra_calendar.
+homeassistant_api: true
+options:
+  people: "Alex=calendar.alex,Sam=calendar.sam"
+  shared: calendar.home_shared
+  log_level: info
+schema:
+  people: str
+  shared: str
+  log_level: list(debug|info|warning)

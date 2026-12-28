@@ -21,6 +21,7 @@ Published so the hub can install and update them.
 | [Journal](journal/) | Allegra's action journal: every action she takes (handled on the hub, by Claude, or reported by a routine) is written to one file with time, what and why, and the last 10 lines go to one sensor for her prompt, so she stops denying what she did. Stays on the hub. |
 | [Router](router/) | Decides where each sentence goes: the hub's local action, local data, search, then Claude. Starts in observe mode, which only records. |
 | [Inbox](inbox/) | Failed requests and saved jobs wait in a scrubbed queue on the hub; a person approves each one and Claude proposes a fix. |
+| [Calendar](sharedcal/) | The shared home calendar by voice: add events with repeats, ask what is on and who is free, remove after a question back. Events live in Home Assistant's local calendars, so the phones see and edit them. Stays on the hub. |
 
 ## Install
 In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.
