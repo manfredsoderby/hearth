@@ -423,15 +423,17 @@
     }
     if (!d) el("div", "line", menu.failed ? "The hub is not answering." : "Reading\u2026");
     else if (menu.name === "lights") {
-      d.lights.forEach(function (l) { row(l.name, onOff(l.state), function () { act({ action: "light", entity: l.entity }); }); });
-      row("All lights off", null, function () { act({ action: "lights_off" }); }, "apart");
+      d.lights.forEach(function (l) { row(l.name, onOff(l.state), d.locked ? null : function () { act({ action: "light", entity: l.entity }); }); });
+      if (d.locked) el("div", "line", "Switching from the TV is off for now.");
+      else row("All lights off", null, function () { act({ action: "lights_off" }); }, "apart");
     } else if (menu.name === "air") {
       var p = d.purifier;
-      row("Purifier", onOff(p.state), function () { act({ action: "purifier" }); });
-      p.modes.forEach(function (m) { row(m.charAt(0).toUpperCase() + m.slice(1), p.state === "on" && p.mode === m ? "Chosen" : "", function () { act({ action: "purifier_mode", mode: m }); }); });
+      row("Purifier", onOff(p.state), d.locked ? null : function () { act({ action: "purifier" }); });
+      if (d.locked) el("div", "line", "Switching from the TV is off for now.");
+      else p.modes.forEach(function (m) { row(m.charAt(0).toUpperCase() + m.slice(1), p.state === "on" && p.mode === m ? "Chosen" : "", function () { act({ action: "purifier_mode", mode: m }); }); });
       d.readings.forEach(function (r) { el("div", "line", r.name + ": " + r.value + " " + r.unit); });
-    } else if (menu.name === "clock") lines(d.alarms, "No alarms set");
-    else if (menu.name === "lists") { el("h4", "", "Shopping list"); lines(d.shopping, "Nothing to buy"); }
+    } else if (menu.name === "clock") { if (d.locked) el("div", "line", "Not shown on the TV for now."); else lines(d.alarms, "No alarms set"); }
+    else if (menu.name === "lists") { el("h4", "", "Shopping list"); if (d.locked) el("div", "line", "Not shown on the TV for now."); else lines(d.shopping, "Nothing to buy"); }
     else if (menu.name === "today") {
       el("h4", "", "Weather");
       el("div", "line", (d.weather.temperature != null ? Math.round(d.weather.temperature) + "\u00b0, " : "") + (SKY[d.weather.state] || d.weather.state || "") + " now");

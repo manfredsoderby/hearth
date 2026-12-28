@@ -60,8 +60,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   assert.ok(t.every(x => Math.abs(x.x - 960) >= 400), "no tile in her column: " + t.map(x => x.x));
   assert.strictEqual(t.find(x => x.f).label, "Lights"); await key("Enter"); await sleep(600);
   assert.strictEqual(await txt("#menu h2"), "Lights"); assert.ok(await pg.evaluate(() => document.body.classList.contains("parting")), "she moves aside");
-  assert.strictEqual(await pg.$$eval("#menu .row", r => r.length), 5);
-  await key("ArrowDown"); await key("Enter"); await sleep(700); assert.ok((await txt("#menu .row.f")).includes("On"), "lamp switched on the fake hub");
+  assert.strictEqual(await pg.$$eval("#menu .row", r => r.length), 4); assert.strictEqual(await pg.$$eval("#menu .row.f", r => r.length), 0);
+  assert.ok((await txt("#menu")).includes("Switching from the TV is off"), "nothing to switch");
   await key("Escape"); assert.ok(await pg.$eval("#wheel", e => e.classList.contains("on")) && !(await pg.$eval("#menu", e => e.classList.contains("on"))), "Back returns to the Home wheel");
   for (const name of ["Air", "Clock", "Lists", "Today"]) {
     for (let i = 0; i < 8 && (await tiles()).find(x => x.f).label !== name; i++) await key("ArrowDown");

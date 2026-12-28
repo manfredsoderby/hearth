@@ -29,9 +29,8 @@ Port 8098 on the home network: `/` the screensaver page, `/photos.json` the publ
 
 ## Home menus (TV home page)
 
-The Home wheel holds categories: Lights, Air, Clock, Lists and Today. Each opens its own menu (`/home/menu/<name>`). Lights and Air can
-switch the four listed ceiling lamps and the purifier (`POST /home/act`). There is no login on the TV page, so **any device on the home
-network can read these menus and switch those lamps and the purifier**. Requests from other web pages are refused.
+The Home wheel holds categories: Lights, Air, Clock, Lists and Today. Each opens its own menu (`/home/menu/<name>`). The TV page has no
+login, so switching (`POST /home/act`) is **off** and the shopping list and alarms are not served. Lamp and purifier states are shown.
 
 ## Allegra moments (TV home page)
 

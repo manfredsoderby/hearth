@@ -33,5 +33,5 @@ class HA:
         res = {"service_response": {"todo.alarms": {"items": []}, "todo.shopping_list": {"items": [{"summary": "Milk"}]},
                "weather.smhi": {"forecast": [{"datetime": "2026-12-2%dT11:00:00+00:00" % d, "condition": "cloudy", "temperature": 3} for d in (8, 9)]}}}
         return json.dumps(res).encode(), "application/json"
-srv = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ss.make_handler(Lib(), www="screensaver/www", feed=Feed(), stats=Stats(), menus=ss.HomeMenus(HA()), allegra_page=(sys.argv[2] if len(sys.argv) > 2 else None)))
+srv = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ss.make_handler(Lib(), www="screensaver/www", feed=Feed(), stats=Stats(), menus=ss.HomeMenus(HA(), control=__import__("os").environ.get("FAKE_CONTROL", "0") == "1"), allegra_page=(sys.argv[2] if len(sys.argv) > 2 else None)))
 srv.serve_forever()

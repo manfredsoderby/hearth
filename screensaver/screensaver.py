@@ -782,14 +782,17 @@ class HomeStats:
 
 class HomeMenus:
     """The category menus of the TV home page (Lights, Air, Clock, Lists, Today). Reads a fixed set of entities when the page asks,
-    and may switch only the listed lamps and the purifier. The Home Assistant token stays in this app."""
+    and may switch only the listed lamps and the purifier. The Home Assistant token stays in this app.
+
+    The TV page has no login, so by default (control=False) nothing can be switched and the shopping list and alarms are not read."""
     LIGHTS = ("light.wiz_tunable_white_482464", "light.wiz_tunable_white_3c46c2", "light.corridor", "light.bedroom_ceiling_lamp")
     PURIFIER, WEATHER, NEWS = "fan.living_room_air_purifier", "weather.smhi", "sensor.allegra_news"
     SHOPPING, ALARMS = "todo.shopping_list", "todo.alarms"
     SENSORS = (("sensor.living_room_air_purifier_pm2_5", "Particles PM2.5"), ("sensor.living_room_air_purifier_filter_remaining", "Filter left"))
 
-    def __init__(self, ha, now=time.time):
+    def __init__(self, ha, now=time.time, control=False):
         self.ha, self.now, self.forecast, self.forecast_at = ha, now, [], 0.0
+        self.control = control
 
     def _state(self, eid):
         try:
@@ -828,7 +831,7 @@ class HomeMenus:
                 s = self._state(eid)
                 name = re.sub(r" (ceiling )?lamps?$", "", str((s.get("attributes") or {}).get("friendly_name") or eid), flags=re.I)
                 out.append({"entity": eid, "name": name[:30], "state": s.get("state")})
-            return {"lights": out}
+            return {"lights": out, "locked": not self.control}
         if menu == "air":
             f = self._state(self.PURIFIER)
             a = f.get("attributes") or {}
@@ -837,11 +840,11 @@ class HomeMenus:
                 s = self._state(eid)
                 if s.get("state") not in ("unavailable", "unknown", None):
                     readings.append({"name": label, "value": s["state"], "unit": str((s.get("attributes") or {}).get("unit_of_measurement") or "")[:8]})
-            return {"purifier": {"state": f.get("state"), "mode": a.get("preset_mode"), "modes": list(a.get("preset_modes") or [])[:5]}, "readings": readings}
+            return {"purifier": {"state": f.get("state"), "mode": a.get("preset_mode"), "modes": list(a.get("preset_modes") or [])[:5]}, "readings": readings, "locked": not self.control}
         if menu == "clock":
-            return {"alarms": self._todo(self.ALARMS)}
+            return {"alarms": self._todo(self.ALARMS)} if self.control else {"locked": True}
         if menu == "lists":
-            return {"shopping": self._todo(self.SHOPPING)}
+            return {"shopping": self._todo(self.SHOPPING)} if self.control else {"locked": True}
         if menu == "today":
             w, news = self._state(self.WEATHER), self._state(self.NEWS).get("attributes") or {}
             return {"weather": {"state": w.get("state"), "temperature": (w.get("attributes") or {}).get("temperature")}, "days": self._days(),
@@ -849,6 +852,8 @@ class HomeMenus:
         raise ValueError("unknown menu")
 
     def act(self, body):
+        if not self.control:
+            raise PermissionError("switching is off")
         action, eid = body.get("action"), body.get("entity")
         if action == "light" and eid in self.LIGHTS:
             self._service("light", "toggle", {"entity_id": eid})
@@ -1344,6 +1349,9 @@ def make_handler(lib, www=WWW, nowplaying=None, data_dir=DATA, feed=None, allegr
                 if not isinstance(body, dict):
                     raise ValueError("bad body")
                 menus.act(body)
+            except PermissionError:
+                self._send(403, "switching is off on the TV page", "text/plain")
+                return
             except (ValueError, TypeError):
                 self._send(400, "not allowed", "text/plain")
                 return

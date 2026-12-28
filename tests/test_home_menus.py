@@ -16,7 +16,7 @@ class HA:
         return b"{}", "application/json"
 
 
-srv = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(None, www="screensaver/www", menus=ss.HomeMenus(HA())))
+srv = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(None, www="screensaver/www", menus=ss.HomeMenus(HA(), control=True)))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_port}"
 GOOD = {"Content-Type": "application/json", "X-Hearth-Tv": "1"}
@@ -39,6 +39,17 @@ assert post(lamp, {**GOOD, "Host": "rebind.example.com"}) == 403                
 assert post({"action": "light", "entity": "switch.anything"}, GOOD) == 400
 assert post({"action": "purifier_mode", "mode": "other"}, GOOD) == 400
 assert post({"action": "restart"}, GOOD) == 400
+assert not calls
+srv.shutdown()
+
+# what the app really runs: nothing switches, private lists are never read
+closed = ss.HomeMenus(HA())
+srv = ThreadingHTTPServer(("127.0.0.1", 0), ss.make_handler(None, www="screensaver/www", menus=closed))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_port}"
+for body in (lamp, {"action": "lights_off"}, {"action": "purifier"}):
+    assert post(body, GOOD) == 403
+assert closed.view("lists") == {"locked": True} and closed.view("clock") == {"locked": True}
 assert not calls
 srv.shutdown()
 print("home menus: all tests passed")
