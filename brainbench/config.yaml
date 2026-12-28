@@ -1,0 +1,30 @@
+name: Brain bench
+version: "0.1.0"
+slug: brainbench
+description: "Speed and understanding test of small local language models on this hub. Runs only when you press Start. Never touches lights, music or settings."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: manual
+ingress: true
+ingress_port: 8099
+panel_admin: true
+# The downloaded models are large and can be fetched again: keep them out of backups.
+backup_exclude:
+  - "models/*"
+options:
+  threads: 5
+  repeats: 5
+  accuracy: true
+  busy_test: true
+  vera_uri: tcp://2cc80adb-vera:10210
+  stt_uri: tcp://core-whisper:10300
+schema:
+  threads: int(1,6)
+  repeats: int(1,20)
+  accuracy: bool
+  busy_test: bool
+  vera_uri: str
+  stt_uri: str
