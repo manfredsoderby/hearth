@@ -5,9 +5,12 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   GET  api/events   a live stream of changes to those entities and of finished requests (voice or typed)
   POST api/say      send text to the same pipeline as the voice (same agent, same prefer-local rule)
   POST api/light    on, off or toggle one of the listed lights
+  POST api/lights_off  switch off all listed lights
   POST api/fan      on, off or a preset for the listed air purifier
   GET  api/lists    the items of the listed to-do lists (shopping, reminders, notes, alarms), read when the page asks
   GET  api/forecast the daily forecast of the listed weather entity, read when the page asks (no timer)
+  GET  api/timers   the running timers from the Timers app, read when the page asks
+  POST api/music    play/pause, next, previous, volume on the listed music players (same choice of player as by voice)
   GET/PUT api/buttons  the logged-in person's own buttons on the canvas (kept on the hub per Home Assistant user)
 Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
 Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
@@ -120,7 +123,8 @@ class Hub:
 
 
 ATTR_KEEP = ("temperature", "temperature_unit", "preset_mode", "preset_modes", "unit_of_measurement",
-             "sweden", "alerts", "police", "updated", "feeds_ok")
+             "sweden", "alerts", "police", "updated", "feeds_ok",
+             "media_title", "media_artist", "volume_level")
 
 
 def shape_state(s):
@@ -130,7 +134,7 @@ def shape_state(s):
             "attrs": {k: a[k] for k in ATTR_KEEP if k in a}}
 
 
-BUTTON_RE = re.compile(r"^(light|fan|list|weather|news|ask):[A-Za-z0-9_.' ?!,-]{0,120}$")
+BUTTON_RE = re.compile(r"^(light|fan|list|weather|news|ask|music|timers|party|lights):[A-Za-z0-9_.' ?!,-]{0,120}$")
 
 
 class Buttons:
@@ -163,10 +167,13 @@ class Buttons:
 
 
 class Front:
-    def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=(), buttons=None):
+    def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=(), buttons=None,
+                 music=(), timers_url=None, party_port=0, fetch=None):
         self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
         self.fan, self.weather, self.sensors, self.lists = fan, weather, list(sensors), list(lists)
-        self.watch = {satellite, mute, *self.lights, *extra, *self.sensors, *self.lists, *(x for x in (fan, weather) if x)}
+        self.music, self.timers_url, self.party_port = list(music), timers_url, party_port
+        self.fetch = fetch or self._fetch_json
+        self.watch = {satellite, mute, *self.lights, *extra, *self.sensors, *self.lists, *self.music, *(x for x in (fan, weather) if x)}
         self.forecast_cache = (None, 0.0)
         self.buttons = buttons or Buttons("/data/buttons.json")
         self.states = {}
@@ -181,7 +188,8 @@ class Front:
 
     def snapshot(self):
         return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "satellite": self.satellite, "mute": self.mute,
-                "fan": self.fan, "weather": self.weather, "sensors": self.sensors, "lists": self.lists}
+                "fan": self.fan, "weather": self.weather, "sensors": self.sensors, "lists": self.lists,
+                "music": self.music, "party_port": self.party_port, "timers": bool(self.timers_url)}
 
     # -- Home Assistant side --------------------------------------------------
     async def on_event(self, event):
@@ -253,6 +261,9 @@ class Front:
         service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
         await self.hub.command("call_service", domain="light", service=service, service_data={"entity_id": entity})
 
+    async def lights_off(self):
+        await self.hub.command("call_service", domain="light", service="turn_off", service_data={"entity_id": self.lights})
+
     async def fan_action(self, action, preset=None):
         if not self.fan:
             raise web.HTTPForbidden(text="no purifier listed")
@@ -294,6 +305,45 @@ class Front:
         self.forecast_cache = (data, time.time())
         return data
 
+    async def _fetch_json(self, url):
+        async with self.hub.session.get(url, timeout=aiohttp.ClientTimeout(total=4)) as r:
+            r.raise_for_status()
+            return await r.json(content_type=None)
+
+    async def read_timers(self):
+        """Running timers from the Timers app: name and seconds left. None = the app did not answer."""
+        if not self.timers_url:
+            return []
+        try:
+            running = (await self.fetch(self.timers_url)).get("running") or []
+            return [{"name": str(r.get("name") or "")[:30], "seconds_left": max(0, int(float(r.get("seconds_left"))))} for r in running][:20]
+        except Exception as e:
+            log.warning("Timers not read: %s", e)
+            return None
+
+    def music_target(self):
+        """The first listed player (the Voice speaker), unless it is silent and another listed one is playing."""
+        if not self.music:
+            raise web.HTTPForbidden(text="no music player listed")
+        state = lambda e: self.states.get(e, {}).get("state")
+        if state(self.music[0]) not in ("playing", "paused"):
+            for other in self.music[1:]:
+                if state(other) == "playing":
+                    return other
+        return self.music[0]
+
+    async def music_action(self, action):
+        target = self.music_target()
+        if action in ("up", "down"):
+            target = self.music[0]
+            now = (self.states.get(target, {}).get("attrs") or {}).get("volume_level")
+            level = 0.5 if now is None else float(now)
+            level = min(0.9, max(0.0, round(level + (0.1 if action == "up" else -0.1), 2)))
+            await self.hub.command("call_service", domain="media_player", service="volume_set", service_data={"entity_id": target, "volume_level": level})
+            return
+        service = {"playpause": "media_play_pause", "next": "media_next_track", "previous": "media_previous_track"}[action]
+        await self.hub.command("call_service", domain="media_player", service=service, service_data={"entity_id": target})
+
     async def session(self):
         await self.hub.connect()
         res = await self.hub.command("get_states")
@@ -311,6 +361,13 @@ def make_app(front):
     @routes.get("/")
     async def index(_):
         return web.FileResponse(WWW / "index.html", headers=no_cache)
+
+    @routes.get("/fonts/{name}")
+    async def font(request):
+        path = WWW / "fonts" / Path(request.match_info["name"]).name
+        if not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "max-age=86400"})
 
     @routes.get("/img/{name}")
     async def img(request):
@@ -369,6 +426,11 @@ def make_app(front):
         await front.light(str(body.get("entity")), body["action"])
         return web.json_response({"ok": True})
 
+    @routes.post("/api/lights_off")
+    async def lights_off(_):
+        await front.lights_off()
+        return web.json_response({"ok": True})
+
     @routes.post("/api/fan")
     async def fan(request):
         body = await request.json()
@@ -405,6 +467,18 @@ def make_app(front):
             log.warning("forecast failed: %s", e)
             return web.json_response({"days": [], "error": str(e)}, headers=no_cache)
 
+    @routes.get("/api/timers")
+    async def timers(_):
+        return web.json_response({"running": await front.read_timers()}, headers=no_cache)
+
+    @routes.post("/api/music")
+    async def music(request):
+        body = await request.json()
+        if body.get("action") not in ("playpause", "next", "previous", "up", "down"):
+            raise web.HTTPBadRequest(text="action")
+        await front.music_action(body["action"])
+        return web.json_response({"ok": True})
+
     app = web.Application()
     app.add_routes(routes)
     return app
@@ -422,10 +496,14 @@ async def amain():
     weather = env("WEATHER") or "weather.smhi"
     sensors = split(os.environ.get("SENSORS")) or ["sensor.living_room_air_purifier_pm2_5", "sensor.living_room_air_purifier_filter_remaining", "sensor.allegra_news"]
     lists = split(os.environ.get("LISTS")) or ["todo.alarms", "todo.reminders", "todo.shopping_list", "todo.wanted_features"]
+    music = split(os.environ.get("MUSIC")) or ["media_player.home_assistant_voice_0ad65f", "media_player.spotify_gorillagod56"]
+    timers_url = env("TIMERS_URL") or "http://local-timers:8099/api/timers"
+    party_port = int(env("PARTY_PORT") or 8177)
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
         front = Front(hub, satellite, lights, mute, ["input_boolean.alarm_ringing", "sensor.allegra_context"], img_dir,
-                      fan=fan, weather=weather, sensors=sensors, lists=lists)
+                      fan=fan, weather=weather, sensors=sensors, lists=lists,
+                      music=music, timers_url=timers_url, party_port=party_port)
         runner = web.AppRunner(make_app(front))
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("PORT") or 8099)).start()

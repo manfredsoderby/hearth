@@ -1,7 +1,7 @@
 name: Front page
-version: "0.3.0"
+version: "0.4.0"
 slug: frontpage
-description: "Allegra's controller page inside Home Assistant: one search bar that finds every control, list and tool, and a blank canvas where each person adds their own buttons. Needs the Home Assistant login."
+description: "Allegra's controller page inside Home Assistant: one search bar that finds every control, list and tool, and a blank canvas where each person adds their own buttons (lights, music, timers, party games). Needs the Home Assistant login."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64
@@ -36,6 +36,11 @@ options:
     - todo.reminders
     - todo.shopping_list
     - todo.wanted_features
+  music:
+    - media_player.home_assistant_voice_0ad65f
+    - media_player.spotify_gorillagod56
+  timers_url: http://local-timers:8099/api/timers
+  party_port: 8177
   log_level: info
 schema:
   satellite: str
@@ -47,4 +52,8 @@ schema:
     - str?
   lists:
     - str?
+  music:
+    - str?
+  timers_url: str?
+  party_port: int?
   log_level: list(debug|info|warning)

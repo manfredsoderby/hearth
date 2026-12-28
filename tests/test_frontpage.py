@@ -100,6 +100,10 @@ async def main():
         check("bad action refused", r.status == 400)
         r = await c.post("/api/light", json={"entity": "light.a", "action": "toggle"})
         check("listed light accepted", r.status == 200 and ("call_service", {"domain": "light", "service": "toggle", "service_data": {"entity_id": "light.a"}}) in hub.calls)
+        r = await c.post("/api/lights_off", json={})
+        check("all lights off: only the listed lights", r.status == 200 and hub.calls[-1] == ("call_service", {"domain": "light", "service": "turn_off", "service_data": {"entity_id": front.lights}}))
+        r = await c.get("/fonts/Xmind-Regular.woff2")
+        check("font served", r.status == 200)
         r = await c.post("/api/fan", json={"action": "preset", "preset": "sleep"})
         check("purifier preset accepted", r.status == 200 and ("call_service", {"domain": "fan", "service": "set_preset_mode", "service_data": {"entity_id": "fan.p", "preset_mode": "sleep"}}) in hub.calls)
         r = await c.post("/api/fan", json={"action": "preset", "preset": "turbo-hack"})
@@ -160,6 +164,32 @@ async def main():
     check("alarm ringing: no read", len(calls) == 1)
 
 
+
+async def consistency():
+    async def fetch(url):
+        return {"running": [{"name": "quick", "seconds_left": 61.7}]}
+    hub = FakeHub()
+    front = fp.Front(hub, "assist_satellite.s", [], "switch.m", [], tempfile.mkdtemp(), buttons=fp.Buttons(Path(tempfile.mkdtemp()) / "b.json"),
+                     music=["media_player.v", "media_player.s"], timers_url="http://t", party_port=8177, fetch=fetch)
+    front.states["media_player.v"] = {"state": "playing", "attrs": {"volume_level": 0.85}}
+    front.states["media_player.s"] = {"state": "playing", "attrs": {}}
+    async with TestClient(TestServer(fp.make_app(front))) as c:
+        j = await (await c.get("/api/timers")).json()
+        check("timers: read from the Timers app", j["running"] == [{"name": "quick", "seconds_left": 61}])
+        r = await c.post("/api/music", json={"action": "up"})
+        check("volume capped at 90 %", r.status == 200 and hub.calls[-1][1]["service_data"]["volume_level"] == 0.9)
+        await c.post("/api/music", json={"action": "next"})
+        check("next goes to the Voice speaker while it plays", hub.calls[-1][1]["service_data"]["entity_id"] == "media_player.v")
+        front.states["media_player.v"]["state"] = "idle"
+        await c.post("/api/music", json={"action": "next"})
+        check("next goes to Spotify when only Spotify plays", hub.calls[-1][1]["service_data"]["entity_id"] == "media_player.s")
+        r = await c.post("/api/music", json={"action": "stop_everything"})
+        check("unknown music action refused", r.status == 400)
+        r = await c.put("/api/buttons", json={"buttons": ["music:home", "timers:all", "party:games"]})
+        check("new button kinds accepted", r.status == 200)
+
+
 asyncio.run(main())
+asyncio.run(consistency())
 print(f"\n{'all frontpage tests pass' if not fails else f'{fails} failed'}")
 sys.exit(1 if fails else 0)
