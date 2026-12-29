@@ -61,6 +61,8 @@ async def outside_checks(store):
               True)
         check("no password change outside", (await s.post(url + "/api/password", json={}, headers=head)).status
               in (404, 405), True)
+        r = await s.post(url + "/login", data={"name": "alex", "password": "x" * 5000})
+        check("big sign-in refused", r.status, 413)
         for _ in range(8):
             await s.post(url + "/login", data={"name": "alex", "password": "nope"})
         r = await s.post(url + "/login", data={"name": "alex", "password": "correct horse 9"})

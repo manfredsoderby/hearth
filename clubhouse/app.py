@@ -224,6 +224,8 @@ def make_app(store, ingress="172.30.32.2", auth=None, tunnel=None, public=False)
         return login_page()
 
     async def do_login(request):
+        if request.content_length is None or request.content_length > 4096:     # nobody unknown sends much
+            raise web.HTTPRequestEntityTooLarge(max_size=4096, actual_size=request.content_length or 0)
         form = await request.post()
         address = request.headers.get("X-Forwarded-For", request.remote or "").split(",")[-1].strip()
         if auth.blocked(address):
