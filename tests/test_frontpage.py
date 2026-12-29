@@ -100,6 +100,14 @@ async def main():
         check("bad action refused", r.status == 400)
         r = await c.post("/api/light", json={"entity": "light.a", "action": "toggle"})
         check("listed light accepted", r.status == 200 and ("call_service", {"domain": "light", "service": "toggle", "service_data": {"entity_id": "light.a"}}) in hub.calls)
+        r = await c.post("/api/light_set", json={"entities": ["light.a"], "brightness": 40, "kelvin": 9000})
+        check("brightness and warmth set, warmth kept in range", r.status == 200 and hub.calls[-1] == ("call_service", {"domain": "light", "service": "turn_on", "service_data": {"entity_id": ["light.a"], "brightness_pct": 40, "color_temp_kelvin": 6500}}))
+        n = len(hub.calls)
+        for bad, code in (({"entities": ["light.a", "light.hidden"], "brightness": 10}, 403), ({"entities": [], "brightness": 10}, 403),
+                          ({"entities": ["light.a"], "brightness": 0}, 400), ({"entities": ["light.a"], "brightness": "50"}, 400),
+                          ({"entities": ["light.a"], "effect": "nope"}, 400), ({"entities": ["light.a"]}, 400)):
+            r = await c.post("/api/light_set", json=bad)
+            check(f"refused: {bad}", r.status == code and len(hub.calls) == n)
         r = await c.post("/api/lights_off", json={})
         check("all lights off: only the listed lights", r.status == 200 and hub.calls[-1] == ("call_service", {"domain": "light", "service": "turn_off", "service_data": {"entity_id": front.lights}}))
         r = await c.get("/fonts/Xmind-Regular.woff2")

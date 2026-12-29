@@ -124,7 +124,8 @@ class Hub:
 
 ATTR_KEEP = ("temperature", "temperature_unit", "preset_mode", "preset_modes", "unit_of_measurement",
              "sweden", "alerts", "police", "updated", "feeds_ok",
-             "media_title", "media_artist", "volume_level")
+             "media_title", "media_artist", "volume_level",
+             "brightness", "color_temp_kelvin", "min_color_temp_kelvin", "max_color_temp_kelvin", "effect", "effect_list")
 
 
 def shape_state(s):
@@ -263,6 +264,31 @@ class Front:
             raise web.HTTPForbidden(text="not a listed light")
         service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
         await self.hub.command("call_service", domain="light", service=service, service_data={"entity_id": entity})
+
+    async def light_set(self, entities, brightness=None, kelvin=None, effect=None):
+        """Brightness (1-100 %), white temperature or a scene, for one or several of the listed lights. Turns them on."""
+        if not isinstance(entities, list) or not entities or any(e not in self.lights for e in entities):
+            raise web.HTTPForbidden(text="not a listed light")
+        number = lambda v: isinstance(v, int) and not isinstance(v, bool)
+        data = {}
+        if brightness is not None:
+            if not number(brightness) or not 1 <= brightness <= 100:
+                raise web.HTTPBadRequest(text="brightness")
+            data["brightness_pct"] = brightness
+        attrs = [(self.states.get(e) or {}).get("attrs") or {} for e in entities]
+        if kelvin is not None:
+            if not number(kelvin):
+                raise web.HTTPBadRequest(text="kelvin")
+            low = max([a.get("min_color_temp_kelvin") or 2000 for a in attrs])
+            high = min([a.get("max_color_temp_kelvin") or 6500 for a in attrs])
+            data["color_temp_kelvin"] = max(low, min(high, kelvin))
+        if effect is not None:
+            if not all(effect in (a.get("effect_list") or []) for a in attrs):
+                raise web.HTTPBadRequest(text="scene")
+            data["effect"] = effect
+        if not data:
+            raise web.HTTPBadRequest(text="nothing to set")
+        await self.hub.command("call_service", domain="light", service="turn_on", service_data={"entity_id": entities, **data})
 
     async def lights_off(self):
         await self.hub.command("call_service", domain="light", service="turn_off", service_data={"entity_id": self.lights})
@@ -427,6 +453,14 @@ def make_app(front):
         if body.get("action") not in ("on", "off", "toggle"):
             raise web.HTTPBadRequest(text="action")
         await front.light(str(body.get("entity")), body["action"])
+        return web.json_response({"ok": True})
+
+    @routes.post("/api/light_set")
+    async def light_set(request):
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text="body")
+        await front.light_set(body.get("entities"), body.get("brightness"), body.get("kelvin"), body.get("effect"))
         return web.json_response({"ok": True})
 
     @routes.post("/api/lights_off")

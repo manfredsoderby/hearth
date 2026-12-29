@@ -80,6 +80,17 @@
   .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .chip { min-height:46px; padding:10px 16px; border-radius:99px; border:2px solid var(--line); background:var(--card); font-weight:500; }
   .rooms { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .rooms .btn small { display:block; } .rooms .all { grid-column:1/-1; min-height:58px; align-items:center; justify-content:center; }
+  .adj { margin-top:18px; } .adj .chips { gap:6px; margin-top:6px; } .adj .chip { min-height:40px; padding:6px 12px; font-size:.9rem; }
+  @media (prefers-color-scheme: dark) { .adj input.warm { opacity:.6; } }
+  .adj label { display:flex; justify-content:space-between; margin-top:14px; font-size:.9rem; }
+  .adj label span { color:var(--soft); }
+  .adj input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:44px; margin:0; background:transparent; }
+  .adj input[type=range]::-webkit-slider-runnable-track { height:14px; border-radius:99px; background:var(--track, var(--line)); }
+  .adj input[type=range]::-moz-range-track { height:14px; border-radius:99px; background:var(--track, var(--line)); }
+  .adj input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:34px; height:34px; margin-top:-10px; border-radius:50%; background:var(--gold); border:3px solid var(--ink); }
+  .adj input[type=range]::-moz-range-thumb { width:28px; height:28px; border-radius:50%; background:var(--gold); border:3px solid var(--ink); }
+  .adj .warm { --track:linear-gradient(90deg, #ffb46b, #fff3e2 60%, #d6e6ff); }
+  .adj select { width:100%; min-height:46px; margin-top:6px; padding:8px 14px; border-radius:99px; border:2px solid var(--line); background:var(--card); color:inherit; font:inherit; }
   .chip.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
   #sheet p { margin:0 0 12px; }
   #sheet h3 { margin:18px 0 6px; font-size:.78rem; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--soft); } #sheet h3:first-child { margin-top:0; }
@@ -284,9 +295,10 @@ async function paintSheet(){
   const box = $('menu');
   if (id==='lights'){
     box.innerHTML = `<div class="rooms">${rooms().map(r => { const s = st(r).state, dead = !s||s==='unavailable';
-        return `<button class="btn ${s==='on'?'on':''} ${dead?'dead':''}" data-l="${esc(r)}" ${dead?'disabled':''}><span>${esc(roomName(r))}</span><small>${dead?'not reachable':s==='on'?'On':'Off'}</small></button>`; }).join('')}<button class="btn all" data-off>All lights off</button></div>`;
+        return `<button class="btn ${s==='on'?'on':''} ${dead?'dead':''}" data-l="${esc(r)}" ${dead?'disabled':''}><span>${esc(roomName(r))}</span><small>${dead?'not reachable':s==='on'?'On':'Off'}</small></button>`; }).join('')}<button class="btn all" data-off>All lights off</button></div><div class="adj" id="adj"></div>`;
     box.querySelectorAll('[data-l]').forEach(b => b.onclick = () => post('api/light', {entity:b.dataset.l, action:'toggle'}));
     box.querySelector('[data-off]').onclick = () => post('api/lights_off', {});
+    paintAdjust();
   } else if (id==='air'){
     const f = st(S.fan), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
     const pm = st('sensor.living_room_air_purifier_pm2_5'), fl = st('sensor.living_room_air_purifier_filter_remaining');
@@ -343,6 +355,42 @@ async function paintSheet(){
     box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => toggleButton(asks[+b.dataset.x]).then(paintSheet));
   }
 }
+/* ---------- brightness, warmth and scenes, for one lamp or all of them ---------- */
+let lightSel = 'all', sliding = false, missed = false;
+/* "All" changes the lamps that are on; with everything off it turns them all on. */
+function targets(){
+  const reach = rooms().filter(r => st(r).state==='on' || st(r).state==='off');
+  if (lightSel!=='all') return reach.filter(r => r===lightSel);
+  const lit = reach.filter(r => st(r).state==='on'); return lit.length ? lit : reach;
+}
+function paintAdjust(){
+  const box = $('adj'); if (!box) return;
+  if (lightSel!=='all' && !rooms().includes(lightSel)) lightSel = 'all';
+  const t = targets(), attrs = t.map(r => st(r).attrs||{}), lit = t.filter(r => st(r).state==='on').map(r => st(r).attrs||{});
+  const mean = key => { const v = lit.map(a=>a[key]).filter(x=>x!=null); return v.length ? v.reduce((s,x)=>s+x,0)/v.length : null; };
+  const br = mean('brightness'), k = mean('color_temp_kelvin');
+  const low = Math.max(2000, ...attrs.map(a=>a.min_color_temp_kelvin||0)), high = Math.min(10000, ...attrs.map(a=>a.max_color_temp_kelvin||6500));
+  const pct = br==null ? null : Math.max(1, Math.round(br/2.55)), kv = k==null ? null : Math.round(k/100)*100;
+  const scenes = attrs.length ? attrs.map(a=>a.effect_list||[]).reduce((x,y)=>x.filter(e=>y.includes(e))).slice().sort() : [];
+  const now = lit.length && lit.every(a=>a.effect && a.effect===lit[0].effect) ? lit[0].effect : '';
+  const dis = t.length ? '' : 'disabled';
+  box.innerHTML = `<h3>Adjust</h3><div class="chips">${[['all','All']].concat(rooms().map(r=>[r, roomName(r)])).map(([v,n]) => `<button class="chip ${v===lightSel?'on':''}" data-sel="${esc(v)}">${esc(n)}</button>`).join('')}</div>
+    <label for="br">Brightness<span id="brv">${pct==null?'off':pct+' %'}</span></label><input id="br" type="range" min="1" max="100" value="${pct??50}" ${dis}>
+    <label for="ct">Warm to cool<span id="ctv">${kv==null?'':kv+' K'}</span></label><input id="ct" class="warm" type="range" min="${low}" max="${high}" step="100" value="${kv??low}" ${dis}>
+    ${scenes.length?`<label for="fx">Scene</label><select id="fx" ${dis}><option value="">${now?'':'Choose a scene'}</option>${scenes.map(e=>`<option ${e===now?'selected':''}>${esc(e)}</option>`).join('')}</select>`:''}
+    <p class="muted" style="margin-top:12px">${t.length ? (lightSel==='all' ? (lit.length?'Changes the lamps that are on.':'All lamps are off. A change turns them all on.') : (lit.length?'':'This lamp is off. A change turns it on.')) : 'Not reachable.'}</p>`;
+  box.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => { lightSel = b.dataset.sel; paintAdjust(); });
+  const set = change => post('api/light_set', {entities:targets(), ...change});
+  const slider = (id, label, unit, key) => { const el = $(id);
+    el.addEventListener('pointerdown', () => { sliding = true; });
+    el.addEventListener('input', () => { $(label).textContent = el.value+unit; });
+    el.addEventListener('change', () => { set({[key]: +el.value}); released(); }); };
+  slider('br', 'brv', ' %', 'brightness'); slider('ct', 'ctv', ' K', 'kelvin');
+  if ($('fx')) $('fx').onchange = () => { if ($('fx').value) set({effect:$('fx').value}); };
+}
+/* a lamp reporting in must not pull the slider out from under a finger */
+function released(){ if (!sliding) return; sliding = false; if (missed){ missed = false; if (sheetKey==='cat:lights') paintSheet(); } }
+['pointerup','pointercancel'].forEach(e => window.addEventListener(e, () => setTimeout(released, 50)));
 function clock(s){ const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0'); }
 function fmtDue(d){ const t = new Date(d); if (isNaN(t)) return d; return t.toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'}) + (String(d).length>10 ? ' '+t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : ''); }
 
@@ -361,7 +409,7 @@ function connect(){
     paintState(); paintCanvas(); });
   es.addEventListener('state', ev => { const m = JSON.parse(ev.data); S.states[m.entity] = m; paintState(); paintCanvas();
     const open = sheetKey && catOf(sheetKey);
-    if (open && open.ents().includes(m.entity)) paintSheet();
+    if (open && open.ents().includes(m.entity)){ const busy = sliding || (document.activeElement && document.activeElement.id==='fx'); if (busy) missed = true; else { const y = $('sheet').scrollTop; paintSheet(); $('sheet').scrollTop = y; } }
     refreshIfOpen(); });
   es.addEventListener('run', ev => showAnswer(JSON.parse(ev.data)));
   es.onerror = () => { $('stateWord').textContent = 'reconnecting'; $('dot').className=''; };

@@ -9,6 +9,8 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 - Lamps toggle on tap; the other buttons open a panel (list items, forecast, news, purifier controls).
 - An answer appears under the bar and fades after 30 s unless pinned. Spoken answers show there too.
 
+**0.7: brightness, warmth and scenes.** The Lights menu has an Adjust part for all lamps or one: brightness, warm to cool, and the lamps' own scenes. "All" changes the lamps that are on, or turns all on if none is.
+
 **0.6: Settings.** A Settings tile is always on the page and leads to Home Assistant and its settings. To open Allegra first, set Home Assistant's default dashboard to Allegra (system-wide setting `default_panel`; the ☰ menu still reaches everything else). To undo, pick Overview again under Settings > Dashboards.
 
 **Old notes (0.1.x)**
@@ -21,6 +23,6 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 
 **Pictures:** Allegra's artwork is not in the public repository. Copy the folder `img` (the .webp files) to `share/frontpage/img` on the hub (the Samba share "share"). The page says so if they are missing.
 
-**Safety:** the page never gets a Home Assistant token. The app talks to Home Assistant and offers the page state, a live event stream, send text, on/off/toggle for the listed lights, on/off/preset for the listed purifier, and read-only list items and forecast. Only a short list of harmless attributes is passed on.
+**Safety:** the page never gets a Home Assistant token. The app talks to Home Assistant and offers the page state, a live event stream, send text, on/off/toggle, brightness, white temperature and scenes for the listed lights, on/off/preset for the listed purifier, and read-only list items and forecast. Only a short list of harmless attributes is passed on.
 
 **Rollback:** stop and uninstall the app. Nothing else changes on the hub.
