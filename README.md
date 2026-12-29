@@ -23,6 +23,7 @@ Published so the hub can install and update them.
 | [Inbox](inbox/) | Failed requests and saved jobs wait in a scrubbed queue on the hub; a person approves each one and Claude proposes a fix. |
 | [Calendar](sharedcal/) | The shared home calendar by voice: add events with repeats, ask what is on and who is free, remove after a question back. Events live in Home Assistant's local calendars, so the phones see and edit them. Stays on the hub. |
 | [Take back](takeback/) | "Undo" (names what it will undo and asks first), "stop everything" (asks before cancelling anything set for later) and "good" / "wrong" (stored for tuning), by voice. Stays on the hub. |
+| [List link](shoplink/) | Sends new shopping-list items to a Claude scheduled task that adds them to the household's own list, so they are there away from home. Outgoing calls only; item names and the recognised speaker leave the hub. |
 
 ## Install
 In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.
