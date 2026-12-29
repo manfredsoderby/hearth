@@ -23,7 +23,7 @@ Published so the hub can install and update them.
 | [Inbox](inbox/) | Failed requests and saved jobs wait in a scrubbed queue on the hub; a person approves each one and Claude proposes a fix. |
 | [Calendar](sharedcal/) | The shared home calendar by voice: add events with repeats, ask what is on and who is free, remove after a question back. Events live in Home Assistant's local calendars, so the phones see and edit them. Stays on the hub. |
 | [Take back](takeback/) | "Undo" (names what it will undo and asks first), "stop everything" (asks before cancelling anything set for later) and "good" / "wrong" (stored for tuning), by voice. Stays on the hub. |
-| [List link](shoplink/) | Sends new shopping-list items to a Claude scheduled task that adds them to the household's own list, so they are there away from home. Outgoing calls only; item names and the recognised speaker leave the hub. |
+| [Clubhouse](clubhouse/) | The household's own page run on the hub, behind the Home Assistant login, sharing one shopping list with Allegra; can be reached from outside through Tailscale Funnel behind its own login. Page and data are imported and stored only on the hub. |
 
 ## Install
 In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add this repository's URL, then install the app.

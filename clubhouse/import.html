@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubhouse</title>
+<style>body{font:16px/1.5 system-ui;background:#111;color:#eee;margin:0;padding:32px;max-width:28em}input{margin-top:12px}</style>
+<h1>Clubhouse</h1>
+<p>Nothing is here yet. Choose the Clubhouse file (clubhouse-import.json) to copy the page and its data onto the hub.</p>
+<input type="file" id="f" accept=".json,application/json">
+<p id="s" role="status"></p>
+<script>
+document.getElementById('f').addEventListener('change', async e => {
+  const file = e.target.files[0], s = document.getElementById('s');
+  if (!file) return;
+  s.textContent = 'Copying…';
+  try {
+    const r = await fetch('api/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: file });
+    if (r.ok) location.reload(); else s.textContent = await r.text();
+  } catch (err) { s.textContent = 'It did not go through. Try again.'; }
+});
+</script>

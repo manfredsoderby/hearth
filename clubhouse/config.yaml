@@ -1,0 +1,26 @@
+name: Clubhouse
+version: "0.1.0"
+slug: clubhouse
+description: "The household's own page on the hub, sharing one shopping list with Allegra."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:home-heart
+panel_title: Clubhouse
+panel_admin: false
+# Reads and writes the shopping list, reads who spoke. With "outside" on, the page (nothing else of Home
+# Assistant) gets an address on the internet through Tailscale Funnel, behind its own login.
+homeassistant_api: true
+options:
+  list_entity: todo.shopping_list
+  outside: false
+  log_level: info
+schema:
+  list_entity: str
+  outside: bool
+  log_level: list(debug|info|warning)

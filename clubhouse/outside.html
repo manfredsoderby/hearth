@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubhouse away from home</title>
+<style>body{font:16px/1.5 system-ui;background:#111;color:#eee;margin:0;padding:28px;max-width:28em}a{color:#8cd}input,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}</style>
+<h1>Clubhouse away from home</h1>
+<p>Choose a password for <b id="who"></b>. You use it when you open Clubhouse outside Home Assistant.</p>
+<form id="f"><input id="p" type="password" autocomplete="new-password" minlength="10" required placeholder="At least 10 characters"><button>Save password</button></form>
+<p id="s" role="status"></p>
+<p id="t"></p>
+<p><a href="./?open">Open Clubhouse</a></p>
+<script>
+const $ = i => document.getElementById(i);
+async function show() {
+  const r = await (await fetch('api/outside')).json();
+  $('who').textContent = r.name;
+  const t = $('t'); t.textContent = 'Outside access: ' + r.status + (r.set ? ' · your password is saved' : '') + ' ';
+  const u = r.address || r.link;
+  if (u && u.startsWith('https://')) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = u; t.append(a); }
+}
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await fetch('api/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('p').value }) });
+  $('s').textContent = r.ok ? 'Saved.' : await r.text(); if (r.ok) $('p').value = ''; show();
+});
+show(); setInterval(show, 8000);
+</script>
