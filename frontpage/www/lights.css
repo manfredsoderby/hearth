@@ -1,0 +1,74 @@
+
+/* The Lights menu: the household's own paintings (art/) and Cormorant Garamond (fonts/OFL-Cormorant.txt).
+   Everything is scoped to #sheet.lights so the rest of the page keeps its own look. Day here, night below. */
+@font-face { font-family:"Cormorant"; src:url(fonts/Cormorant-500.woff2) format("woff2"); font-weight:500; font-display:swap; }
+@font-face { font-family:"Cormorant"; src:url(fonts/Cormorant-600.woff2) format("woff2"); font-weight:600; font-display:swap; }
+@font-face { font-family:"Cormorant"; src:url(fonts/Cormorant-700.woff2) format("woff2"); font-weight:700; font-display:swap; }
+#sheet.lights { --ink:#332217; --muted:#735035; --bar:#E5D9BF; --canvas:#F6F1E3; --line:rgba(51,34,23,.10); --ring:#B29472; --under:#FCF6E4;
+  --dotx:28px; --chevx:56px; --rowslice:0 110 0 120; --rowW:0 41px 0 45px; --btnslice:70; --btnW:17px;
+  --lp-paper:url(art/paper-day.webp); --row:url(art/row-day.webp); --padart:url(art/pad-day.webp); --track:url(art/track-day.webp); --btn:url(art/button-day.webp);
+  max-width:440px; height:780px; max-height:94vh; max-height:94dvh; padding:0; overflow:hidden; display:flex; flex-direction:column; isolation:isolate;
+  background:var(--canvas); color:var(--ink); border-radius:28px 28px 0 0; font-family:Cormorant, serif; font-weight:600; font-size:16px; line-height:normal;
+  font-variant-numeric:lining-nums tabular-nums; -webkit-tap-highlight-color:transparent; }
+@media (prefers-color-scheme: dark) { #sheet.lights { --ink:#F6F1E3; --muted:#C7B496; --bar:#523724; --canvas:#211711; --line:rgba(246,241,227,.09); --ring:#735035; --under:#29241A;
+  --dotx:24px; --chevx:52px; --rowslice:0 115 0 130; --rowW:0 36px 0 40px; --btnslice:48; --btnW:15px;
+  --lp-paper:url(art/paper-night.webp); --row:url(art/row-night.webp); --padart:url(art/pad-night.webp); --track:url(art/track-night.webp); --btn:url(art/button-night.webp); }
+  #sheet.lights h1 { padding-left:26px; } }
+#sheet.lights * { box-sizing:border-box; margin:0; }
+#sheet.lights button, #sheet.lights select { font:inherit; color:inherit; border:0; background:none; cursor:pointer; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; padding:0; }
+#sheet.lights :focus-visible { outline:3px solid #44748F; outline-offset:2px; }
+/* the paper, never stretched: the top half is pinned to the top and the bottom half to the bottom */
+#sheet.lights::before, #sheet.lights::after { content:""; position:absolute; z-index:-1; left:0; right:0; height:50%; background:var(--lp-paper) top center/100% auto no-repeat; }
+#sheet.lights::before { top:0; } #sheet.lights::after { bottom:0; height:calc(50% + 1px); background-position:bottom center; }
+#sheet.lights header { position:relative; display:flex; justify-content:center; align-items:flex-start; height:92px; flex:none; padding:8px 0 0; }
+#sheet.lights h1 { font-size:32px; font-weight:600; line-height:48px; }
+#sheet.lights .close { position:absolute; right:14px; top:12px; width:44px; height:44px; font-size:24px; color:var(--muted); }
+#sheet.lights .list { flex:1; min-height:0; overflow:auto; padding:0 12px 96px; overscroll-behavior:contain; }
+#sheet.lights .item { margin-top:6px; }
+#sheet.lights .row { display:flex; align-items:center; height:56px; border-style:solid; border-width:0; border-image-source:var(--row); border-image-slice:var(--rowslice) fill; border-image-width:var(--rowW); }
+/* the room painting is the on/off switch; it sits over the dot painted into the row */
+#sheet.lights .dot { position:relative; flex:none; width:44px; height:44px; margin-left:calc(var(--dotx) - 22px); margin-right:8px; display:grid; place-items:center; }
+#sheet.lights .dot::before { content:""; position:absolute; left:10px; top:10px; width:24px; height:24px; border-radius:50%; background:var(--under); }
+#sheet.lights .dot i { position:relative; width:48px; height:48px; background:var(--icon) center/contain no-repeat; opacity:.65; filter:saturate(.45); }
+#sheet.lights .on > .row .dot i { opacity:1; filter:saturate(1.35) drop-shadow(0 0 3px var(--tint)); }
+#sheet.lights .head { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:6px; padding-right:var(--chevx); text-align:left; }
+#sheet.lights .name { font-size:20.8px; color:var(--muted); white-space:nowrap; }
+#sheet.lights .on > .row .name { color:var(--ink); }
+#sheet.lights .count, #sheet.lights .read { font-size:16.8px; color:var(--muted); white-space:nowrap; }
+#sheet.lights .read { margin-left:auto; }
+@media (max-width:380px) { #sheet.lights .count, #sheet.lights .hint { display:none; } }
+#sheet.lights .drawer { max-width:362px; margin:4px auto 0; padding:12px 10px 10px; border-style:solid; border-width:0; border-image-source:var(--btn); border-image-slice:var(--btnslice) fill; border-image-width:var(--btnW); }
+#sheet.lights .tools { display:flex; justify-content:space-between; gap:8px; margin-bottom:8px; }
+#sheet.lights .who { position:relative; flex:1; }
+#sheet.lights .who > button, #sheet.lights .menu button { display:flex; align-items:center; gap:10px; width:100%; height:44px; padding:0 12px; font-size:20px; text-align:left; }
+#sheet.lights .who > button, #sheet.lights .match, #sheet.lights .menu, #sheet.lights .scene, #sheet.lights .alloff { border-style:solid; border-width:0; border-image-source:var(--btn); border-image-slice:var(--btnslice) fill; border-image-width:var(--btnW); }
+#sheet.lights .who > button::after { content:""; margin-left:auto; width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+#sheet.lights .menu { position:absolute; z-index:5; left:0; right:-60px; top:48px; padding:8px; filter:drop-shadow(0 6px 14px rgba(33,23,17,.45)); }
+#sheet.lights .menu[hidden] { display:none; }
+#sheet.lights .menu button { height:48px; border-radius:10px; }
+#sheet.lights .menu button[aria-checked=true] { background:var(--bar); }
+#sheet.lights .menu small { margin-left:auto; font-size:16.8px; color:var(--muted); }
+#sheet.lights .key { flex:none; width:30px; height:30px; display:grid; place-items:center; line-height:1; background-size:contain; background-repeat:no-repeat; background-position:center; color:#211711; font-size:13.6px; }
+#sheet.lights .menu:not(.allsel) button[aria-checked=false] .key { opacity:.45; }
+#sheet.lights .match { height:44px; padding:0 16px; font-size:19.2px; white-space:nowrap; }
+#sheet.lights .match:disabled { opacity:.4; }
+#sheet.lights .control { display:grid; grid-template-columns:40px 1fr; gap:6px 8px; }
+#sheet.lights .slide { position:relative; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:pointer; }
+#sheet.lights .slide.v { grid-column:1; grid-row:1; }
+#sheet.lights .slide.h { grid-column:2; grid-row:2; height:46px; }
+#sheet.lights .slide::before { content:""; position:absolute; inset:0; }
+#sheet.lights .slide.v::before { background:var(--track) center/auto 100% no-repeat; }
+#sheet.lights .slide.h::before { background:url(art/track-warm.webp) center/100% auto no-repeat; }
+#sheet.lights .slide i { position:absolute; background:center/contain no-repeat; }
+#sheet.lights .slide.v i { left:50%; width:15px; margin-left:-7.5px; height:48px; margin-bottom:-24px; background-image:url(art/handle.webp); }
+#sheet.lights .slide.h i { top:50%; height:15px; margin-top:-7.5px; width:48px; margin-left:-24px; background-image:url(art/handle-v.webp); }
+#sheet.lights .slide.asleep i { opacity:.35; }
+#sheet.lights .pad { grid-column:2; grid-row:1; display:block; width:100%; aspect-ratio:1; overflow:visible; background:var(--padart) center/100% 100% no-repeat; touch-action:none; cursor:crosshair; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+#sheet.lights .pad.asleep .puck { opacity:.45; }
+#sheet.lights .axes { display:flex; justify-content:space-between; padding-left:48px; margin-top:4px; font-size:16.8px; color:var(--muted); }
+#sheet.lights .axes span { white-space:nowrap; }
+/* the lamps' own scenes, and everything off */
+#sheet.lights .scene { display:block; width:100%; height:44px; margin-top:10px; padding:0 14px; font-size:19.2px; -webkit-appearance:none; appearance:none; text-align:center; text-align-last:center; }
+#sheet.lights .scene option { background:var(--canvas); color:var(--ink); }
+#sheet.lights .alloff { display:block; min-height:44px; margin:12px auto 0; padding:0 22px; font-size:19.2px; }
+#sheet.lights .alloff:disabled { opacity:.4; }

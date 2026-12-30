@@ -201,7 +201,28 @@ async def consistency():
         check("saved is remembered as set", (await (await c.get("/api/buttons")).json())["set"] is True)
 
 
+async def lights_menu():
+    hub = FakeHub()
+    front = fp.Front(hub, "assist_satellite.s", ["light.group", "light.hall"], "switch.m", [], tempfile.mkdtemp(), buttons=fp.Buttons(Path(tempfile.mkdtemp()) / "b.json"))
+    front.read_groups([{"entity_id": "light.group", "state": "off", "attributes": {"entity_id": ["light.bulb1", "light.bulb2"]}},
+                       {"entity_id": "light.hall", "state": "off", "attributes": {}}])
+    check("a listed group's lamps are watched", {"light.bulb1", "light.bulb2"} <= front.watch and front.snapshot()["groups"] == {"light.group": ["light.bulb1", "light.bulb2"]})
+    async with TestClient(TestServer(fp.make_app(front))) as c:
+        r = await c.post("/api/light_set", json={"entities": ["light.bulb2"], "brightness": 30})
+        check("one lamp of a group can be set", r.status == 200 and hub.calls[-1][1]["service_data"] == {"entity_id": ["light.bulb2"], "brightness_pct": 30})
+        r = await c.post("/api/light", json={"entity": "light.bulb1", "action": "off"})
+        check("one lamp of a group can be switched", r.status == 200)
+        r = await c.post("/api/light", json={"entity": "light.other", "action": "on"})
+        check("a lamp outside the listed groups is still refused", r.status == 403)
+        await c.post("/api/lights_off", json={})
+        check("all off stays on the listed lights", hub.calls[-1][1]["service_data"]["entity_id"] == ["light.group", "light.hall"])
+        for path in ("/lights.js", "/lights.css", "/art/sun.webp", "/fonts/Cormorant-600.woff2"):
+            check(f"served: {path}", (await c.get(path)).status == 200)
+        check("nothing outside the art folder", (await c.get("/art/..%2Findex.html")).status == 404)
+
+
 asyncio.run(main())
 asyncio.run(consistency())
+asyncio.run(lights_menu())
 print(f"\n{'all frontpage tests pass' if not fails else f'{fails} failed'}")
 sys.exit(1 if fails else 0)
