@@ -80,6 +80,12 @@
   .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .chip { min-height:46px; padding:10px 16px; border-radius:99px; border:2px solid var(--line); background:var(--card); font-weight:500; }
   .rooms { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .rooms .btn small { display:block; } .rooms .all { grid-column:1/-1; min-height:58px; align-items:center; justify-content:center; }
+  .chip.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
+  .chip:disabled { opacity:.5; }
+  /* a ringing alarm: above the search bar and any open menu */
+  #alarm { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 36px); max-width:696px; margin:0 auto; z-index:20; display:none;
+           min-height:72px; border:0; border-radius:var(--r); background:#C4332B; color:#F6F1E3; font-size:1.3rem; font-weight:500; cursor:pointer; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+  #alarm.on { display:block; }
   #sheet p { margin:0 0 12px; }
   #sheet h3 { margin:18px 0 6px; font-size:.78rem; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--soft); } #sheet h3:first-child { margin-top:0; }
 </style>
@@ -88,6 +94,7 @@
 <body>
 <img id="bg" alt="">
 <div id="state"><span id="dot"></span><span id="stateWord">connecting</span></div>
+<button id="alarm" type="button">Stop alarm</button>
 <div class="wrap">
   <div id="search">
     <input id="q" type="search" autocomplete="off" placeholder="Search, or ask Allegra" enterkeyhint="go" aria-label="Search or ask Allegra">
@@ -293,14 +300,17 @@ async function paintSheet(){
     const f = st(S.fan), a = f.attrs||{}, on = f.state==='on', dead = !f.state || f.state==='unavailable';
     const pm = st('sensor.living_room_air_purifier_pm2_5'), fl = st('sensor.living_room_air_purifier_filter_remaining');
     box.innerHTML = `<div class="muted">${dead?'Not reachable':on?(a.preset_mode||'On'):'Off'}${pm.state?` · PM2.5 ${esc(pm.state)} µg/m³`:''}${fl.state?` · filter ${esc(fl.state)} % left`:''}</div>
-      <div class="chips"><button class="chip ${on?'on':''}" data-a="toggle" ${dead?'disabled':''}>${on?'Turn off':'Turn on'}</button>${(a.preset_modes||[]).map(m=>`<button class="chip ${on&&a.preset_mode===m?'on':''}" data-a="preset" data-p="${esc(m)}" ${dead?'disabled':''}>${esc(m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>`;
+      <div class="chips"><button class="chip" data-a="toggle" ${dead?'disabled':''}>${on?'Turn off':'Turn on'}</button>${(a.preset_modes||[]).map(m=>`<button class="chip ${on&&a.preset_mode===m?'on':''}" data-a="preset" data-p="${esc(m)}" ${dead?'disabled':''}>${esc(m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>`;
     box.querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/fan', b.dataset.a==='preset' ? {action:'preset', preset:b.dataset.p} : {action:'toggle'}));
   } else if (id==='listen'){
     const p = playing(), a = p.attrs||{}, on = p.state==='playing', has = on || p.state==='paused';
-    const vol = (st(S.music[0]).attrs||{}).volume_level;
+    const target = S.music.find(m => st(m)===p) || S.music[0];   // volume is for the player the buttons act on
+    const vol = a.volume_level, fixed = vol==null && target!==S.music[0];
     box.innerHTML = `<div>${has&&a.media_title ? `<b>${esc(a.media_title)}</b><div class="muted">${esc(a.media_artist||'')}</div>` : '<div class="muted">Nothing playing</div>'}</div>
       <div class="chips"><button class="chip" data-a="previous">Previous</button><button class="chip ${on?'on':''}" data-a="playpause">${on?'Pause':'Play'}</button><button class="chip" data-a="next">Next</button></div>
-      <div class="chips"><button class="chip" data-a="down">Volume −</button><button class="chip" data-a="up">Volume +</button>${vol!=null?`<span class="muted" style="align-self:center">${Math.round(vol*100)} %</span>`:''}</div>`;
+      <div class="chips"><button class="chip" data-a="down" ${fixed?'disabled':''}>Volume −</button><button class="chip" data-a="up" ${fixed?'disabled':''}>Volume +</button>${vol!=null?`<span class="muted" style="align-self:center">${Math.round(vol*100)} %</span>`:''}</div>
+      <p class="muted" style="margin:10px 0 0">${fixed?'Volume can’t be set from here for ':'Playing on '}${esc(st(target).name||target)}</p>`;
+    if (!has) box.querySelector('p').remove();
     box.querySelectorAll('.chip').forEach(b => b.onclick = () => post('api/music', {action:b.dataset.a}));
   } else if (id==='play'){
     box.innerHTML = '<div class="rooms"><button class="btn all" data-party>Party games</button></div><p class="muted" style="margin-top:12px">On the home Wi-Fi only.</p>';
@@ -349,9 +359,16 @@ function clock(s){ const h = Math.floor(s/3600), m = Math.floor(s%3600/60); retu
 function fmtDue(d){ const t = new Date(d); if (isNaN(t)) return d; return t.toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'}) + (String(d).length>10 ? ' '+t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : ''); }
 
 /* ---------- her state ---------- */
+$('alarm').addEventListener('click', async () => {
+  const b = $('alarm'); b.textContent = 'Stopping …';
+  try { const r = await post('api/alarm_stop', {}); if (!r.ok) throw 0; }
+  catch(e){ b.textContent = 'Did not stop. Tap again'; }
+});
 function paintState(){
   const sat = st(S.satellite).state, muted = st(S.mute).state==='on';
-  $('stateWord').textContent = st('input_boolean.alarm_ringing').state==='on' ? 'alarm ringing' : muted ? 'microphone off' : ({idle:'Allegra ready', listening:'listening', processing:'thinking', responding:'speaking', unavailable:'not reachable'})[sat] || (sat||'');
+  const ringing = st('input_boolean.alarm_ringing').state==='on';
+  $('alarm').classList.toggle('on', ringing); if (!ringing) $('alarm').textContent = 'Stop alarm';
+  $('stateWord').textContent = ringing ? 'alarm ringing' : muted ? 'microphone off' : ({idle:'Allegra ready', listening:'listening', processing:'thinking', responding:'speaking', unavailable:'not reachable'})[sat] || (sat||'');
   $('dot').className = (sat==='idle' && !muted) ? 'ok' : (sat && sat!=='unavailable') ? 'busy' : '';
 }
 

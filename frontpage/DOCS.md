@@ -11,6 +11,8 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 
 **0.8: the painted Lights menu.** One row per room; the room's painting switches it on and off, and the row opens into a pad: up and down is brightness, left to right is warm to cool, with a slider beside and below it. A room with several lamps has a drop-down to move one of them, and "Match warmth" (hold for brightness too). The lamps' own scenes and "All lights off" are still there. Opening a row switches nothing on. The paintings are in `www/art`; the font is Cormorant Garamond (`www/fonts/OFL-Cormorant.txt`).
 
+**0.8.1.** The Air mode in use is filled in; volume changes the player that play and pause act on, and names it; a red **Stop alarm** button shows while an alarm rings.
+
 **0.6: Settings.** A Settings tile is always on the page and leads to Home Assistant and its settings. To open Allegra first, set Home Assistant's default dashboard to Allegra (system-wide setting `default_panel`; the ☰ menu still reaches everything else). To undo, pick Overview again under Settings > Dashboards.
 
 **Old notes (0.1.x)**

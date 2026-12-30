@@ -6,6 +6,7 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   POST api/say      send text to the same pipeline as the voice (same agent, same prefer-local rule)
   POST api/light    on, off or toggle one of the listed lights (or a lamp inside a listed group)
   POST api/lights_off  switch off all listed lights
+  POST api/alarm_stop  stop a ringing alarm
   POST api/fan      on, off or a preset for the listed air purifier
   GET  api/lists    the items of the listed to-do lists (shopping, reminders, notes, alarms), read when the page asks
   GET  api/forecast the daily forecast of the listed weather entity, read when the page asks (no timer)
@@ -28,6 +29,9 @@ from aiohttp import web
 
 log = logging.getLogger("frontpage")
 WWW = Path(__file__).with_name("www")
+
+
+ALARM = "input_boolean.alarm_ringing"
 
 
 def shape_run(events, source):
@@ -309,6 +313,10 @@ class Front:
     async def lights_off(self):
         await self.hub.command("call_service", domain="light", service="turn_off", service_data={"entity_id": self.lights})
 
+    async def alarm_stop(self):
+        """What silences a ringing alarm: the ringing automation repeats only while this flag is on."""
+        await self.hub.command("call_service", domain="input_boolean", service="turn_off", service_data={"entity_id": ALARM})
+
     async def fan_action(self, action, preset=None):
         if not self.fan:
             raise web.HTTPForbidden(text="no purifier listed")
@@ -378,10 +386,11 @@ class Front:
         return self.music[0]
 
     async def music_action(self, action):
-        target = self.music_target()
+        target = self.music_target()   # volume goes to the same player as play and pause
         if action in ("up", "down"):
-            target = self.music[0]
             now = (self.states.get(target, {}).get("attrs") or {}).get("volume_level")
+            if now is None and target != self.music[0]:
+                raise web.HTTPBadRequest(text="this player has no volume to set")
             level = 0.5 if now is None else float(now)
             level = min(0.9, max(0.0, round(level + (0.1 if action == "up" else -0.1), 2)))
             await self.hub.command("call_service", domain="media_player", service="volume_set", service_data={"entity_id": target, "volume_level": level})
@@ -496,6 +505,13 @@ def make_app(front):
         await front.lights_off()
         return web.json_response({"ok": True})
 
+    @routes.post("/api/alarm_stop")
+    async def alarm_stop(request):
+        if request.content_type != "application/json":   # another site cannot send this type without being allowed to
+            raise web.HTTPBadRequest(text="body")
+        await front.alarm_stop()
+        return web.json_response({"ok": True})
+
     @routes.post("/api/fan")
     async def fan(request):
         body = await request.json()
@@ -566,7 +582,7 @@ async def amain():
     party_port = int(env("PARTY_PORT") or 8177)
     async with aiohttp.ClientSession() as session:
         hub = Hub(session, token, os.environ.get("HA_WS", "ws://supervisor/core/websocket"))
-        front = Front(hub, satellite, lights, mute, ["input_boolean.alarm_ringing", "sensor.allegra_context"], img_dir,
+        front = Front(hub, satellite, lights, mute, [ALARM, "sensor.allegra_context"], img_dir,
                       fan=fan, weather=weather, sensors=sensors, lists=lists,
                       music=music, timers_url=timers_url, party_port=party_port)
         runner = web.AppRunner(make_app(front))
