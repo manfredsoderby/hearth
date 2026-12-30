@@ -230,7 +230,7 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
                 # which questions were marked bad and how much has been played; no names, no answers
                 with room.lock:
                     mem = room.memory
-                    v = {"flagged": mem.get("flagged"), "played": {k: len(mem.get(k)) for k in ("starters", "sets", "puzzles", "us")}}
+                    v = {"flagged": mem.get("flagged"), "played": {k: len(mem.get(k)) for k in ("starters", "sets", "puzzles", "us", "rather", "never")}}
                 self._send(200, json.dumps(v))
             elif url.path == "/status.json":
                 # read by the screensaver page on another port of this hub; holds nothing personal

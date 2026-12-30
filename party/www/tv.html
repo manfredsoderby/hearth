@@ -17,7 +17,7 @@
   .chip.away { opacity: .4; }
   .big { font: 700 18vh system-ui, sans-serif; line-height: 1; }
   .card { background: #fffaf0; color: #211b12; border-radius: 2vh; padding: 4vh 5vw; font: 700 7vh/1.25 system-ui, sans-serif; max-width: 80vw; overflow-wrap: anywhere; }
-  .menu { text-align: left; } .menu div { margin: .3vh 0; } .menu .dim { font-size: 2.1vh; } .menu b { font-size: 3vh; }
+  .menu { text-align: left; display: grid; grid-template-columns: 1fr 1fr; column-gap: 3vw; max-width: 56vw; } .menu div { margin: .3vh 0; } .menu .dim { font-size: 2.1vh; } .menu b { font-size: 3vh; }
   .big.small { font-size: 9vh; }
   .walls { display: flex; gap: 2vw; align-items: flex-start; justify-content: center; width: 90vw; }
   .wall { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .8vh; min-width: 0; }
@@ -39,8 +39,8 @@
 <script src="draw.js"></script>
 <script>
 "use strict";
-var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
-var ABOUT = { quiz: "Starter and bonus questions", connections: "A wall each, against the clock", colour: "Name the secret colour", us: "How well do you know each other?", fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
+var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", rather: "Would You Rather", never: "Never Have I Ever", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
+var ABOUT = { quiz: "Starter and bonus questions", connections: "A wall each, against the clock", colour: "Name the secret colour", us: "How well do you know each other?", rather: "Two choices. Which would you take?", never: "Confessions, and guesses", fishbowl: "Teams describe, say one word, then act out your own cards", artist: "One line each. Who does not know the word?", know: "Who wrote that answer?", puffer: "Krillion's pufferfish quiz, on your phones" };
 var S = null, key = "", deadline = 0, stopped = false;
 var fromSaver = /[?&]from=saver/.test(location.search), idleSince = 0;
 qrcode.stringToBytes = function (s) { return Array.from(new TextEncoder().encode(s)); };
@@ -211,6 +211,26 @@ GAME.us = function (b, g) {
   if (g.phase === "answer") { b.appendChild(marked(all(), g.answered)); b.appendChild(join()); return; }
   b.appendChild(scores());
 };
+
+function pickGame(b, g, never) {
+  if (g.phase === "done") { b.appendChild(t("h1", "That was the last one")); b.appendChild(scores()); return; }
+  b.appendChild(t("p", g.number + " of " + g.count, "dim"));
+  b.appendChild(t("h2", never ? "Never have I ever " + g.question : "Would you rather..."));
+  var picks = g.picks || [];
+  b.appendChild(el("div", { "class": "options" }, g.options.map(function (o, k) {
+    var who = picks.filter(function (a) { return a.pick === k; }).map(function (a) { return chip(player(a.n)); });
+    return el("div", {}, [t("span", o)].concat(who));
+  })));
+  if (g.phase === "answer") { b.appendChild(marked(all(), g.answered)); b.appendChild(join()); return; }
+  if (g.guessing) picks.forEach(function (a) {
+    var them = picks.filter(function (x) { return x.n !== a.n; })[0];
+    if (them && a.guess === them.pick) b.appendChild(t("p", player(a.n).name + " guessed " + player(them.n).name + " right"));
+  });
+  if (never && picks.some(function (a) { return a.pick === 0; })) b.appendChild(t("h2", "Story time"));
+  b.appendChild(scores());
+}
+GAME.rather = function (b, g) { pickGame(b, g, false); };
+GAME.never = function (b, g) { pickGame(b, g, true); };
 
 function render() {
   var copy = JSON.parse(JSON.stringify(S));

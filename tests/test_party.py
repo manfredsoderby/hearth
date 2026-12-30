@@ -289,6 +289,33 @@ for i in range(g.COUNT):
         do(r, me, "answer", card=g.number, pick=1)
 check("two of us ends", g.phase == "done")
 
+for name, bank in (("rather", duo.content.RATHER), ("never", duo.content.NEVER)):
+    r, c, ids = room(2)
+    do(r, ids[1], "play", game=name)
+    g = r.game
+    do(r, ids[1], "pick", card=0, mine=0)
+    check(name + ": a guess is needed with two", not g.picks)
+    do(r, ids[1], "pick", card=0, mine=0, guess=1)
+    check(name + ": picks hidden until both are in", "picks" not in r.view()["g"] and r.view(ids[2])["g"]["mine"] is None)
+    do(r, ids[2], "pick", card=0, mine=1, guess=1)
+    check(name + ": only the right guess scores", g.phase == "reveal" and r.players[1]["score"] == 1 and r.players[2]["score"] == 0)
+    banned = g.question
+    do(r, ids[2], "flag", card=0)
+    check(name + ": a banned one is remembered", banned in r.memory.get("flagged") and g.number == 1)
+    do(r, ids[2], "skip", card=1)
+    check(name + ": skip moves on", g.number == 2 and g.phase == "answer")
+    while g.phase != "done":
+        do(r, ids[1], "skip", card=g.number)
+    do(r, ids[1], "menu")
+    do(r, ids[1], "play", game=name)
+    check(name + ": new questions next time", len(r.memory.get(name)) == 11 and r.game.question != banned)
+    check(name + ": bank is deep enough", len(bank) >= 50)
+    r, c, ids = room(3)
+    do(r, ids[1], "play", game=name)
+    for i in ids.values():
+        do(r, i, "pick", card=0, mine=0)
+    check(name + ": three play without guessing", r.game.phase == "reveal")
+
 check("search finds a name by any part", "Elephant Toothpaste" in [n for n, _ in duo.colours().search("toothpaste")])
 check("an empty search shows the basics", len(duo.colours().search("")) == 24)
 check("secrets are clear named colours", len(duo.secrets()) > 70 and all(n in colour.SECRETS for n, _ in duo.secrets()))

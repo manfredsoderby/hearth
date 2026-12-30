@@ -1,4 +1,5 @@
-"""Games that work with two players: Quiz, Connections, Colour Match and Two of Us.
+"""Games that work with two players: Quiz, Connections, Colour Match, Two of Us, Would You Rather
+and Never Have I Ever.
 
 Same contract as games.py: view(n) is one phone, view(None) is the TV and never holds a secret.
 """
@@ -462,4 +463,95 @@ class TwoOfUs(Game):
         return v
 
 
-GAMES = (Quiz, Connections, ColourMatch, TwoOfUs)
+class Pick(Game):
+    """Everyone picks one of two. With two players, each also guesses what the other picked."""
+    minimum = 2
+    COUNT = 10
+
+    def __init__(self, room):
+        super().__init__(room)
+        flagged = set(room.memory.get("flagged"))
+        bank = [q for q in self.bank() if q[0] not in flagged]
+        self.questions = fresh(room.memory, self.name, bank, lambda q: q[0], self.rng, self.COUNT)
+        self.number = 0
+        self._ask()
+
+    def _ask(self):
+        self.phase, self.picks, self.guesses = "answer", {}, {}
+        self.guessing = len(self.room.numbers()) == 2
+        self.question, self.options = self.questions[self.number]
+        self.room.memory.add(self.name, self.question)
+
+    def add(self, n):
+        self.guessing = False          # "the other one" only makes sense with two
+
+    def remove(self, n):
+        self.picks.pop(n, None)
+        self.guesses.pop(n, None)
+        if self.phase == "answer":
+            self._check()
+
+    def _check(self):
+        players = self.room.numbers()
+        if len(players) < 2 or not set(players) <= set(self.picks):
+            return
+        self.phase = "reveal"
+        if self.guessing and len(players) == 2:
+            for p in players:
+                other = players[1] if p == players[0] else players[0]
+                if self.guesses.get(p) == self.picks[other]:
+                    self.room.award(p, 1)
+
+    def _advance(self):
+        if self.number + 1 >= len(self.questions):
+            self.phase = "done"
+        else:
+            self.number += 1
+            self._ask()
+
+    def act(self, n, host, kind, data):
+        if self.phase == "done" or data.get("card") != self.number:
+            return
+        if self.phase == "answer":
+            mine, guess = data.get("mine"), data.get("guess")
+            if kind == "skip":
+                self._advance()
+            elif kind == "pick" and type(mine) is int and mine in (0, 1):
+                if self.guessing:
+                    if not (type(guess) is int and guess in (0, 1)):
+                        return
+                    self.guesses[n] = guess
+                self.picks[n] = mine
+                self._check()
+        elif kind == "next":
+            self._advance()
+        elif kind == "flag":
+            self.room.memory.add("flagged", self.question)
+            self._advance()
+
+    def view(self, n):
+        v = {"phase": self.phase, "number": self.number + 1, "card": self.number, "count": len(self.questions),
+             "question": self.question, "options": self.options, "guessing": self.guessing,
+             "answered": sorted(self.picks)}
+        if n:
+            v["mine"], v["guess"] = self.picks.get(n), self.guesses.get(n)
+        if self.phase == "reveal":
+            v["picks"] = [{"n": p, "pick": i, "guess": self.guesses.get(p)} for p, i in self.picks.items()]
+        return v
+
+
+class WouldYouRather(Pick):
+    name = "rather"
+
+    def bank(self):
+        return [("%s / %s" % pair, list(pair)) for pair in content.RATHER]
+
+
+class NeverHaveIEver(Pick):
+    name = "never"
+
+    def bank(self):
+        return [(line, ["I have", "Never"]) for line in content.NEVER]
+
+
+GAMES = (Quiz, Connections, ColourMatch, TwoOfUs, WouldYouRather, NeverHaveIEver)

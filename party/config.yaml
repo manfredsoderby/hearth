@@ -1,7 +1,7 @@
 name: Party games
-version: "0.3.0"
+version: "0.4.0"
 slug: party
-description: "Party games on the TV with guests joining from their own phones by QR code, on the home network. Quiz, Connections, Colour Match and Two of Us for two, Fishbowl, Fake Artist and Get to Know You for more, plus a link to Krillion Puffer Party. Nothing to install on the phones; nothing leaves the home."
+description: "Party games on the TV with guests joining from their own phones by QR code, on the home network. Quiz, Connections, Colour Match, Two of Us, Would You Rather and Never Have I Ever for two, Fishbowl, Fake Artist and Get to Know You for more, plus a link to Krillion Puffer Party. Nothing to install on the phones; nothing leaves the home."
 url: https://github.com/manfredsoderby/hearth
 arch:
   - amd64

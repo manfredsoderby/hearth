@@ -13,6 +13,8 @@
 | Connections | 2+ | A wall of sixteen words each, two minutes, then name each link; the other player judges. |
 | Colour Match | 2+ | Five guesses each, picked from a searchable list with swatches; closest takes the round. |
 | Two of Us | 2+ | One picks their own answer out of four, the other guesses it. |
+| Would You Rather | 2+ | Pick one of two, and with two players guess the other's pick. Skip any, or ban it for good. |
+| Never Have I Ever | 2+ | Say whether you have, and with two players guess whether the other has. |
 | Fishbowl | 4+ | Everyone puts 3 things in the bowl. Two teams, three rounds: describe, one word, charades. |
 | Fake Artist | 3+ (best 5+) | Everyone but one knows the word. Each draws one line, twice. Find the fake. |
 | Get to Know You | 3+ | Answer a question secretly, then guess who wrote each answer. |

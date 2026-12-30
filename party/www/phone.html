@@ -39,8 +39,8 @@
 <script src="draw.js"></script>
 <script>
 "use strict";
-var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
-var ABOUT = { quiz: "A starter for both, then three bonus questions for whoever got it", connections: "A wall each, two minutes, then name the links", colour: "Find the secret colour in the list. Closest wins", us: "One picks an answer about themselves, the other guesses it", fishbowl: "Two teams, three rounds: describe, one word, act", artist: "Everyone draws one line. One of you is guessing the word", know: "Answer secretly, then guess who wrote it", puffer: "Krillion's own game, on everyone's phone" };
+var TITLES = { quiz: "Quiz", connections: "Connections", colour: "Colour Match", us: "Two of Us", rather: "Would You Rather", never: "Never Have I Ever", fishbowl: "Fishbowl", artist: "Fake Artist", know: "Get to Know You", puffer: "Puffer Party" };
+var ABOUT = { quiz: "A starter for both, then three bonus questions for whoever got it", connections: "A wall each, two minutes, then name the links", colour: "Find the secret colour in the list. Closest wins", us: "One picks an answer about themselves, the other guesses it", rather: "Choose one of two, then guess what the other chose", never: "Own up, and guess whether the other has", fishbowl: "Two teams, three rounds: describe, one word, act", artist: "Everyone draws one line. One of you is guessing the word", know: "Answer secretly, then guess who wrote it", puffer: "Krillion's own game, on everyone's phone" };
 var me = null, S = null, keys = {}, drafts = {}, line = [], lineTurn = -1, deadline = 0, drawing = false, errT = 0;
 try { me = localStorage.getItem("party-me"); } catch (e) {}
 
@@ -458,6 +458,50 @@ GAME.us = function (b, g) {
   });
   b.appendChild(btn("Next", function () { send("next"); }));
 };
+
+function pickGame(b, g, never) {
+  if (g.phase === "done") { b.appendChild(el("h2", { text: "That was the last one" })); b.appendChild(scoreList()); return; }
+  var send = function (type, data) { return act(type, Object.assign({ card: g.card }, data || {})); };
+  var other = S.players.filter(function (x) { return x.n !== S.you; })[0];
+  b.appendChild(p(g.number + " of " + g.count, "dim"));
+  b.appendChild(el("h2", { text: never ? "Never have I ever " + g.question : "Would you rather..." }));
+  if (g.phase === "answer") {
+    var d = drafts.pk && drafts.pk.q === g.question ? drafts.pk : (drafts.pk = { q: g.question, mine: g.mine, guess: g.guess });
+    var choose = function (key, labels) {
+      labels.forEach(function (o, k) {
+        b.appendChild(btn(o, function () {
+          d[key] = k;
+          if (d.mine != null && (!g.guessing || d.guess != null)) send("pick", { mine: d.mine, guess: d.guess });
+          keys.main = ""; render();
+        }, d[key] === k ? "soft sel" : "soft"));
+      });
+    };
+    if (g.guessing) b.appendChild(p("You"));
+    choose("mine", g.options);
+    if (g.guessing) {
+      b.appendChild(p("And " + other.name + "?"));
+      choose("guess", never ? [other.name + " has", other.name + " never has"] : g.options);
+    }
+    if (g.mine != null) b.appendChild(p("Sent. Waiting.", "dim"));
+    b.appendChild(btn("Skip this one", function () { send("skip"); }, "soft"));
+    return;
+  }
+  drafts.pk = null;
+  g.picks.forEach(function (a) {
+    var who = a.n === S.you ? "You" : player(a.n).name;
+    b.appendChild(p(who + (never ? (a.pick === 0 ? (a.n === S.you ? " have" : " has") : (a.n === S.you ? " never have" : " never has")) : " chose")));
+    if (!never) b.appendChild(el("div", { "class": "card small", text: g.options[a.pick] }));
+  });
+  if (g.guessing) g.picks.forEach(function (a) {
+    var them = g.picks.filter(function (x) { return x.n !== a.n; })[0];
+    if (them && a.guess != null) b.appendChild(p((a.n === S.you ? "Your guess" : player(a.n).name + "'s guess") + (a.guess === them.pick ? " was right: 1 point" : " was wrong"), "dim"));
+  });
+  if (never && g.picks.some(function (a) { return a.pick === 0; })) b.appendChild(el("h2", { text: "Story time" }));
+  b.appendChild(btn("Next", function () { send("next"); }));
+  b.appendChild(btn("Never ask this again", function () { send("flag"); }, "soft"));
+}
+GAME.rather = function (b, g) { pickGame(b, g, false); };
+GAME.never = function (b, g) { pickGame(b, g, true); };
 
 function render() {
   if (!S.you) return joinScreen();
