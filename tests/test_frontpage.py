@@ -192,6 +192,17 @@ async def consistency():
         front.states["media_player.v"]["state"] = "idle"
         await c.post("/api/music", json={"action": "next"})
         check("next goes to Spotify when only Spotify plays", hub.calls[-1][1]["service_data"]["entity_id"] == "media_player.s")
+        n = len(hub.calls)
+        r = await c.post("/api/music", json={"action": "up"})
+        check("volume refused when the playing Spotify has none", r.status == 400 and len(hub.calls) == n)
+        front.states["media_player.s"]["attrs"] = {"volume_level": 0.3}
+        await c.post("/api/music", json={"action": "up"})
+        check("volume follows the music to Spotify", hub.calls[-1][1]["service_data"] == {"entity_id": "media_player.s", "volume_level": 0.4})
+        r = await c.post("/api/alarm_stop", json={})
+        check("alarm stop turns the ringing flag off", r.status == 200 and hub.calls[-1][1]["service"] == "turn_off"
+              and hub.calls[-1][1]["service_data"]["entity_id"] == "input_boolean.alarm_ringing")
+        r = await c.post("/api/alarm_stop", data="x", headers={"Content-Type": "text/plain"})
+        check("alarm stop refuses a plain cross-site post", r.status == 400)
         r = await c.post("/api/music", json={"action": "stop_everything"})
         check("unknown music action refused", r.status == 400)
         r = await c.put("/api/buttons", json={"buttons": ["music:home", "timers:all", "party:games"]})
