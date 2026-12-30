@@ -4,7 +4,7 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   GET  api/state    the satellite, the mute switch, the lights, the alarm flag
   GET  api/events   a live stream of changes to those entities and of finished requests (voice or typed)
   POST api/say      send text to the same pipeline as the voice (same agent, same prefer-local rule)
-  POST api/light    on, off or toggle one of the listed lights
+  POST api/light    on, off or toggle one of the listed lights (or a lamp inside a listed group)
   POST api/lights_off  switch off all listed lights
   POST api/fan      on, off or a preset for the listed air purifier
   GET  api/lists    the items of the listed to-do lists (shopping, reminders, notes, alarms), read when the page asks
@@ -13,7 +13,7 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   POST api/music    play/pause, next, previous, volume on the listed music players (same choice of player as by voice)
   GET/PUT api/buttons  the logged-in person's own buttons on the canvas (kept on the hub per Home Assistant user)
 Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
-Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
+The Lights menu's paintings are in www/art. Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
 """
 import asyncio
 import json
@@ -176,6 +176,7 @@ class Front:
         self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
         self.fan, self.weather, self.sensors, self.lists = fan, weather, list(sensors), list(lists)
         self.music, self.timers_url, self.party_port = list(music), timers_url, party_port
+        self.groups = {}   # a listed light that is a group -> its member lamps, which may then be set one by one
         self.fetch = fetch or self._fetch_json
         self.watch = {satellite, mute, *self.lights, *extra, *self.sensors, *self.lists, *self.music, *(x for x in (fan, weather) if x)}
         self.forecast_cache = (None, 0.0)
@@ -191,7 +192,7 @@ class Front:
             q.put_nowait((kind, data))
 
     def snapshot(self):
-        return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "satellite": self.satellite, "mute": self.mute,
+        return {"states": {k: v for k, v in self.states.items()}, "lights": self.lights, "groups": self.groups, "satellite": self.satellite, "mute": self.mute,
                 "fan": self.fan, "weather": self.weather, "sensors": self.sensors, "lists": self.lists,
                 "music": self.music, "party_port": self.party_port, "timers": bool(self.timers_url)}
 
@@ -204,12 +205,27 @@ class Front:
         if eid not in self.watch or not new:
             return
         old = self.states.get(eid, {}).get("state")
+        found = self.members_of(new) if eid in self.lights else []
+        if found and found != self.groups.get(eid):   # a group that loaded late or was changed: read it all again
+            asyncio.create_task(self.hub.close())
         self.states[eid] = shape_state(new)
         self.push("state", {"entity": eid, **self.states[eid]})
         # an answer to a request always follows "processing"; announcements (an alarm ringing) do not
         alarm = self.states.get("input_boolean.alarm_ringing", {}).get("state") == "on"
         if eid == self.satellite and new["state"] == "responding" and old == "processing" and not alarm:
             asyncio.create_task(self.voice_run())
+
+    @staticmethod
+    def members_of(s):
+        return [m for m in (s.get("attributes") or {}).get("entity_id") or [] if isinstance(m, str) and m.startswith("light.")]
+
+    def read_groups(self, states):
+        by_id = {s["entity_id"]: s for s in states}
+        self.groups = {g: m for g in self.lights if (m := self.members_of(by_id.get(g, {})))}
+        self.watch |= {x for m in self.groups.values() for x in m}
+
+    def allowed(self, entity):
+        return entity in self.lights or any(entity in m for m in self.groups.values())
 
     async def preferred_pipeline(self):
         pid, at = self.pipeline
@@ -260,14 +276,14 @@ class Front:
         return shaped
 
     async def light(self, entity, action):
-        if entity not in self.lights:
+        if not self.allowed(entity):
             raise web.HTTPForbidden(text="not a listed light")
         service = {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[action]
         await self.hub.command("call_service", domain="light", service=service, service_data={"entity_id": entity})
 
     async def light_set(self, entities, brightness=None, kelvin=None, effect=None):
         """Brightness (1-100 %), white temperature or a scene, for one or several of the listed lights. Turns them on."""
-        if not isinstance(entities, list) or not entities or any(e not in self.lights for e in entities):
+        if not isinstance(entities, list) or not entities or any(not self.allowed(e) for e in entities):
             raise web.HTTPForbidden(text="not a listed light")
         number = lambda v: isinstance(v, int) and not isinstance(v, bool)
         data = {}
@@ -376,6 +392,7 @@ class Front:
     async def session(self):
         await self.hub.connect()
         res = await self.hub.command("get_states")
+        self.read_groups(res)
         self.states = {s["entity_id"]: shape_state(s) for s in res if s["entity_id"] in self.watch}
         await self.hub.command("subscribe_trigger", handler=self.on_event, trigger={"platform": "state", "entity_id": sorted(self.watch)})
         log.info("Connected; %d entities watched", len(self.states))
@@ -397,6 +414,17 @@ def make_app(front):
         if not path.is_file():
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "max-age=86400"})
+
+    @routes.get("/lights.{ext:js|css}")
+    async def lights_files(request):
+        return web.FileResponse(WWW / ("lights." + request.match_info["ext"]), headers=no_cache)
+
+    @routes.get("/art/{name}")
+    async def panel_art(request):
+        path = WWW / "art" / Path(request.match_info["name"]).name
+        if not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "max-age=3600"})
 
     @routes.get("/img/{name}")
     async def img(request):

@@ -9,7 +9,7 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 - Lamps toggle on tap; the other buttons open a panel (list items, forecast, news, purifier controls).
 - An answer appears under the bar and fades after 30 s unless pinned. Spoken answers show there too.
 
-**0.7: brightness, warmth and scenes.** The Lights menu has an Adjust part for all lamps or one: brightness, warm to cool, and the lamps' own scenes. "All" changes the lamps that are on, or turns all on if none is.
+**0.8: the painted Lights menu.** One row per room; the room's painting switches it on and off, and the row opens into a pad: up and down is brightness, left to right is warm to cool, with a slider beside and below it. A room with several lamps has a drop-down to move one of them, and "Match warmth" (hold for brightness too). The lamps' own scenes and "All lights off" are still there. Opening a row switches nothing on. The paintings are in `www/art`; the font is Cormorant Garamond (`www/fonts/OFL-Cormorant.txt`).
 
 **0.6: Settings.** A Settings tile is always on the page and leads to Home Assistant and its settings. To open Allegra first, set Home Assistant's default dashboard to Allegra (system-wide setting `default_panel`; the ☰ menu still reaches everything else). To undo, pick Overview again under Settings > Dashboards.
 
