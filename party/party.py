@@ -155,6 +155,15 @@ class Room:
         elif self.game and isinstance(kind, str):
             self.game.act(n, host, kind, data)
 
+    def tv_play(self, game):
+        """The TV remote starts a game from the menu; it can do nothing else."""
+        cls = games.GAMES.get(game) if isinstance(game, str) else None
+        if not cls or self.game or self.link:
+            return
+        if sum(not self._away(n) for n in self.players) < cls.minimum:
+            raise Bad("%d players need to join on their phones first." % cls.minimum)
+        self.game = cls(self)
+
     def view(self, me=None):
         n = self.seen(me) if me else None
         if self.game:
@@ -187,6 +196,12 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
                             ("/draw.js", "draw.js", "text/javascript; charset=utf-8")):
         with open(os.path.join(www, fn), "rb") as f:
             files[path] = (f.read(), ctype)
+    for folder in ("art", "fonts"):
+        for fn in os.listdir(os.path.join(www, folder)):
+            kind = {".webp": "image/webp", ".woff2": "font/woff2"}.get(os.path.splitext(fn)[1])
+            if kind:
+                with open(os.path.join(www, folder, fn), "rb") as f:
+                    files["/%s/%s" % (folder, fn)] = (f.read(), kind)
     public = clean(opts.get("public_url"), 200).rstrip("/")
     wifi = wifi_code(str(opts.get("wifi_name") or ""), str(opts.get("wifi_password") or ""))
 
@@ -256,7 +271,10 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
                 return
             try:
                 with room.lock:
-                    if path == "/api/join":
+                    if path == "/api/tvplay":
+                        room.tv_play(data.get("game"))
+                        out = {"ok": True}
+                    elif path == "/api/join":
                         out = {"me": room.join(data.get("name"), data.get("me"))}
                     elif path == "/api/act":
                         room.act(data.get("me"), data)

@@ -316,6 +316,18 @@ for name, bank in (("rather", duo.content.RATHER), ("never", duo.content.NEVER))
         do(r, i, "pick", card=0, mine=0)
     check(name + ": three play without guessing", r.game.phase == "reveal")
 
+r, c, ids = room(2)
+check("the remote cannot start a game that needs more players", refused(lambda: r.tv_play("fishbowl")) and r.game is None)
+r.tv_play("quiz")
+check("the remote starts a game", r.game.name == "quiz")
+r.tv_play("us")
+check("the remote cannot replace a running game", r.game.name == "quiz")
+r, c, ids = room(2)
+c.t += 3600
+check("phones that left do not count for the remote", refused(lambda: r.tv_play("quiz")))
+r.tv_play(["quiz"])
+check("junk from the remote is ignored", r.game is None)
+
 check("search finds a name by any part", "Elephant Toothpaste" in [n for n, _ in duo.colours().search("toothpaste")])
 check("an empty search shows the basics", len(duo.colours().search("")) == 24)
 check("secrets are clear named colours", len(duo.secrets()) > 70 and all(n in colour.SECRETS for n, _ in duo.secrets()))

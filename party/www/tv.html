@@ -17,7 +17,31 @@
   .chip.away { opacity: .4; }
   .big { font: 700 18vh system-ui, sans-serif; line-height: 1; }
   .card { background: #fffaf0; color: #211b12; border-radius: 2vh; padding: 4vh 5vw; font: 700 7vh/1.25 system-ui, sans-serif; max-width: 80vw; overflow-wrap: anywhere; }
-  .menu { text-align: left; display: grid; grid-template-columns: 1fr 1fr; column-gap: 3vw; max-width: 56vw; } .menu div { margin: .3vh 0; } .menu .dim { font-size: 2.1vh; } .menu b { font-size: 3vh; }
+  /* the games menu, in the shared look (design/STANDARD.md): JetBrains Mono, paper by day, true black at night */
+  @font-face { font-family: JBM; src: url(fonts/JetBrainsMono-400.woff2) format("woff2"); font-weight: 400; }
+  @font-face { font-family: JBM; src: url(fonts/JetBrainsMono-700.woff2) format("woff2"); font-weight: 700; }
+  body.menu { --ink: #332217; --soft: #735035; --spot: #B29472; --focus: #C97A1E; --btn: url(art/button-day.webp); --slice: 70; background: #F6F1E3 url(art/home-paper.webp); color: var(--ink); font-family: JBM, ui-monospace, monospace; }
+  body.menu.night { --ink: #EDE4D0; --soft: #B29472; --spot: #946F4E; --focus: #E3BA52; --btn: url(art/button-night.webp); --slice: 48; background: #000; }
+  body.menu #screen { inset: 0; display: block; }
+  .corner { position: absolute; width: 27.8vh; height: 27.8vh; }
+  .corner.tl { left: 0; top: 0; -webkit-mask-image: radial-gradient(circle at 0 0, #000 82%, transparent 100%); }
+  .corner.br { right: 0; bottom: 0; -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 82%, transparent 100%); }
+  .head { position: absolute; left: 0; right: 0; top: 5vh; height: 12vh; display: flex; justify-content: center; align-items: center; gap: 3vh; }
+  .head img { height: 11vh; } .head h1 { font-size: 5.9vh; }
+  .tiles { position: absolute; left: 5vw; top: 20.5vh; width: 70.6vw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.2vh; }
+  .tile { height: 21vh; border: 0 solid; border-image: var(--btn) var(--slice) fill / 2.4vh; border-radius: 1.5vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .7vh; text-align: center; position: relative; }
+  .tile.f { outline: .55vh solid var(--focus); outline-offset: .35vh; }
+  .tile b { font-size: 2.8vh; } .tile small { font-size: 1.75vh; color: var(--soft); }
+  .tile .min { position: absolute; right: 2.4vh; top: 2vh; font-size: 1.7vh; color: var(--soft); }
+  .pic { width: 11vh; height: 11vh; position: relative; display: flex; align-items: center; justify-content: center; }
+  .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .pic span { position: relative; font-weight: 700; font-size: 2.7vh; }
+  .side { position: absolute; right: 5vw; top: 20.5vh; width: 17vw; display: flex; flex-direction: column; align-items: center; gap: 1.8vh; font-size: 2vh; }
+  .menu .side .qr { background: #F6F1E3; color: #211711; padding: 1.5vh; } .menu .side .qr canvas { width: 26vh; height: 26vh; }
+  .menu .side .qr.two canvas { width: 18vh; height: 18vh; } .menu .side .qr div { font-weight: 400; }
+  .menu .side .chips { max-width: 100%; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 3vh; font-size: 2vh; color: var(--soft); }
+  .foot p { margin-top: .6vh; } body.menu .dim { color: var(--soft); }
   .big.small { font-size: 9vh; }
   .walls { display: flex; gap: 2vw; align-items: flex-start; justify-content: center; width: 90vw; }
   .wall { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .8vh; min-width: 0; }
@@ -75,19 +99,50 @@ function lobby(b) {
     b.appendChild(t("p", "One person creates a room and shares the code."));
     return;
   }
-  b.appendChild(t("h1", "Party games"));
-  var codes = [];
-  if (S.wifi) codes.push(qr(S.wifi, "1. Join the Wi-Fi"));
-  codes.push(qr(S.url, S.wifi ? "2. Join the game" : "Scan to join"));
-  var menu = el("div", { "class": "menu" }, S.games.map(function (g) {
-    return el("div", {}, [t("b", TITLES[g.id]), t("div", ABOUT[g.id], "dim")]);
-  }));
-  b.appendChild(el("div", { "class": "cols" }, codes.concat(S.wifi ? [] : [menu])));
-  b.appendChild(t("p", (S.wifi ? "Then open " : "On the same Wi-Fi as this TV: ") + S.url.replace("http://", ""), "dim"));
-  if (S.players.length) {
-    b.appendChild(chips(S.players));
-    b.appendChild(t("p", player(S.host).name + " picks the game on their phone.", "dim"));
+  menuScreen(b);
+}
+
+// A painted picture per game goes here once there is one: { quiz: "art/game-quiz.webp" }
+var PICTURES = {};
+var MARKS = { quiz: "Q", connections: "Co", colour: "CM", us: "Us", rather: "WR", never: "NH", fishbowl: "Fi", artist: "FA", know: "KY" };
+var SHORT = { quiz: "Starter and bonus questions", connections: "A wall each, against the clock", colour: "Find the secret colour", us: "How well do you know each other?", rather: "Two choices. Which one?", never: "Confessions and guesses", fishbowl: "Describe, one word, act", artist: "Who does not know the word?", know: "Who wrote that answer?" };
+var focus = -1, note = "", noteTimer = 0;   // focus stays hidden until the remote is used
+function night() { var h = new Date().getHours(); return h < 7 || h >= 18; }
+function tiles() { return S.games.filter(function (g) { return TITLES[g.id] && g.id !== "puffer"; }); }
+function art(name, c) { return el("img", { src: "art/" + name + ".webp", "class": c || "", alt: "" }); }
+
+function menuScreen(b) {
+  var mode = night() ? "night" : "day";
+  b.appendChild(art("tl-" + mode, "corner tl")); b.appendChild(art("br-" + mode, "corner br"));
+  b.appendChild(el("div", { "class": "head" }, [art("home-play"), t("h1", "Party games")]));
+  b.appendChild(el("div", { "class": "tiles" }, tiles().map(function (g, i) {
+    var pic = PICTURES[g.id] ? [el("img", { src: PICTURES[g.id], alt: "" })] : [art("ring-1"), t("span", MARKS[g.id])];
+    return el("div", { "class": "tile" + (i === focus ? " f" : "") }, [el("div", { "class": "pic" }, pic), t("b", TITLES[g.id]), t("small", SHORT[g.id]),
+      g.min > 2 ? t("span", g.min + "+", "min") : null]);
+  })));
+  var codes = S.wifi ? [qr(S.wifi, "1. Join the Wi-Fi"), qr(S.url, "2. Join the game")] : [qr(S.url, "Scan to join")];
+  if (S.wifi) codes.forEach(function (c) { c.className = "qr two"; });
+  b.appendChild(el("div", { "class": "side" }, codes.concat([t("div", S.url.replace("http://", ""), "dim"), chips(S.players)])));
+  var line = note || (S.players.length ? player(S.host).name + " picks a game on their phone, or use the remote." : "Scan the code with your phone to join.");
+  b.appendChild(el("div", { "class": "foot" }, [t("div", line), t("p", "Also: Puffer Party, on Krillion's site")]));
+}
+
+function say(text) {
+  note = text; key = ""; render();
+  clearTimeout(noteTimer); noteTimer = setTimeout(function () { note = ""; key = ""; render(); }, 4000);
+}
+function remote(k) {   // arrows move, OK starts
+  if (!S || S.game || S.link) return false;
+  var move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[k], n = tiles().length;
+  if (move) {
+    if (focus < 0) focus = 0;
+    else if (focus + move >= 0 && focus + move < n) focus += move;
+    key = ""; render(); return true;
   }
+  if (k !== "Enter" || focus < 0) return false;
+  fetch("/api/tvplay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: tiles()[focus].id }) })
+    .then(function (r) { return r.json(); }).then(function (j) { if (j.error) say(j.error); }, function () {});
+  return true;
 }
 
 var GAME = {};
@@ -235,9 +290,11 @@ GAME.never = function (b, g) { pickGame(b, g, true); };
 function render() {
   var copy = JSON.parse(JSON.stringify(S));
   if (copy.g) { delete copy.g.seconds; }
-  var k = JSON.stringify(copy);
+  var menu = !S.game && !S.link;
+  var k = JSON.stringify([copy, menu && night()]);
   if (k === key) return;
   key = k;
+  document.body.className = menu ? "menu" + (night() ? " night" : "") : "";
   var b = document.getElementById("screen"); b.textContent = "";
   if (S.game) GAME[S.game](b, S.g); else lobby(b);
 }
@@ -262,6 +319,7 @@ window.hearthBack = function () { fromSaver = false; home(); return true; };
 window.hearthStop = function () { stopped = true; };
 addEventListener("keydown", function (e) {
   if (stopped) location.reload();
+  else if (remote(e.key)) e.preventDefault();
   else if (e.key === "Escape" || e.key === "Backspace") window.hearthBack();
 });
 setInterval(tick, 250);

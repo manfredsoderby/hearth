@@ -4,7 +4,7 @@
 1. Install and start this app.
 2. On the TV: Hearth home screen → Play → Party games. (Any browser on the home network works too: `http://<hub>:8177/tv`.)
 3. Guests join the home Wi-Fi and scan the QR code. No app to install.
-4. The first person to join is the host and picks the games on their phone.
+4. The first person to join is the host and picks the games on their phone. The TV remote can pick from the menu too (arrows, then OK) once enough players have joined.
 
 ## Games
 | Game | Players | In short |
