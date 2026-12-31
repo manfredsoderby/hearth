@@ -11,6 +11,10 @@ Allegra's page inside Home Assistant. Open it from the sidebar entry "Allegra". 
 
 **0.8: the painted Lights menu.** One row per room; the room's painting switches it on and off, and the row opens into a pad: up and down is brightness, left to right is warm to cool, with a slider beside and below it. A room with several lamps has a drop-down to move one of them, and "Match warmth" (hold for brightness too). The lamps' own scenes and "All lights off" are still there. Opening a row switches nothing on. The paintings are in `www/art`; the font is Cormorant Garamond (`www/fonts/OFL-Cormorant.txt`).
 
+**0.9: the painted front page.** Allegra in a painting (day and night follow the phone's light or dark setting), the search bar in the middle, the date and time, and one button in the corner that opens the painted menus. "Edit buttons" is inside that drawer. The font is JetBrains Mono (`fonts/OFL-JetBrainsMono.txt`).
+
+**Paintings for special days:** put the picture and a `captions.json` in `share/frontpage/doodles` on the hub (the Samba share), or in `www/doodles` in this app. `captions.json` is a list such as `[{"date":"2027-01-09","caption":"The iPhone turns 20"}]`; add `"to"` for several days and `"file"` if the picture is not named after the date. A day changes only when its picture is there.
+
 **0.8.1.** The Air mode in use is filled in; volume changes the player that play and pause act on, and names it; a red **Stop alarm** button shows while an alarm rings.
 
 **0.6: Settings.** A Settings tile is always on the page and leads to Home Assistant and its settings. To open Allegra first, set Home Assistant's default dashboard to Allegra (system-wide setting `default_panel`; the ☰ menu still reaches everything else). To undo, pick Overview again under Settings > Dashboards.

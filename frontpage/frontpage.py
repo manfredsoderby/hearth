@@ -13,6 +13,7 @@ The page never gets a Home Assistant token. This app talks to Home Assistant and
   GET  api/timers   the running timers from the Timers app, read when the page asks
   POST api/music    play/pause, next, previous, volume on the listed music players (same choice of player as by voice)
   GET/PUT api/buttons  the logged-in person's own buttons on the canvas (kept on the hub per Home Assistant user)
+  GET  api/doodles  the special days that have a painting (from www/doodles and /share/frontpage/doodles)
 Every finished request carries a badge: handled locally (no Claude, no cost) or by Claude.
 The Lights menu's paintings are in www/art. Allegra's pictures are not in the public repository; they are read from /share/frontpage/img.
 """
@@ -174,9 +175,39 @@ class Buttons:
         return clean
 
 
+DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DOODLE_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}\.(webp|png|jpg)$")
+
+
+def read_doodles(folders):
+    """The paintings for special days: each folder may hold captions.json, a list of {date, to?, caption, file?}.
+    A day is listed only when its painting is there. A later folder wins over an earlier one for the same day."""
+    found = {}
+    for folder in folders:
+        folder = Path(folder)
+        try:
+            entries = json.loads((folder / "captions.json").read_text(encoding="utf-8"))
+            entries = entries if isinstance(entries, list) else []
+        except FileNotFoundError:
+            continue
+        except Exception as e:
+            log.warning("Could not read %s: %s", folder / "captions.json", e)
+            continue
+        for d in entries:
+            if not isinstance(d, dict):
+                continue
+            start, end = str(d.get("date") or ""), str(d.get("to") or d.get("date") or "")
+            names = [str(d["file"])] if d.get("file") else [start + ext for ext in (".webp", ".png", ".jpg")]
+            name = next((n for n in names if DOODLE_RE.match(n) and (folder / n).is_file()), None)
+            if DAY_RE.match(start) and DAY_RE.match(end) and name:
+                found[(start, end)] = {"from": start, "to": end, "caption": str(d.get("caption") or "")[:120], "src": "doodle/" + name}
+    return [found[k] for k in sorted(found)]
+
+
 class Front:
     def __init__(self, hub, satellite, lights, mute, extra, img_dir, fan=None, weather=None, sensors=(), lists=(), buttons=None,
-                 music=(), timers_url=None, party_port=0, fetch=None):
+                 music=(), timers_url=None, party_port=0, fetch=None, doodle_dirs=None):
+        self.doodle_dirs = [Path(d) for d in (doodle_dirs or [WWW / "doodles", "/share/frontpage/doodles"])]
         self.hub, self.satellite, self.lights, self.mute, self.img_dir = hub, satellite, list(lights), mute, Path(img_dir)
         self.fan, self.weather, self.sensors, self.lists = fan, weather, list(sensors), list(lists)
         self.music, self.timers_url, self.party_port = list(music), timers_url, party_port
@@ -434,6 +465,19 @@ def make_app(front):
         if not path.is_file():
             raise web.HTTPNotFound()
         return web.FileResponse(path, headers={"Cache-Control": "max-age=3600"})
+
+    @routes.get("/api/doodles")
+    async def doodles(_):
+        return web.json_response({"doodles": read_doodles(front.doodle_dirs)}, headers=no_cache)
+
+    @routes.get("/doodle/{name}")
+    async def doodle(request):
+        name = request.match_info["name"]
+        if DOODLE_RE.match(name):
+            for folder in reversed(front.doodle_dirs):
+                if (folder / name).is_file():
+                    return web.FileResponse(folder / name, headers={"Cache-Control": "max-age=3600"})
+        raise web.HTTPNotFound()
 
     @routes.get("/img/{name}")
     async def img(request):

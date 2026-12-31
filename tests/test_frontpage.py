@@ -174,6 +174,26 @@ async def main():
 
 
 
+async def doodles():
+    repo, share = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    (repo / "captions.json").write_text('[{"date":"2027-01-09","caption":"repo"},{"date":"2027-02-01","to":"2027-02-03","caption":"no painting"}]')
+    (repo / "2027-01-09.webp").write_bytes(b"RIFFrepo")
+    (share / "captions.json").write_text('[{"date":"2027-01-09","caption":"hub","file":"nine.png"},{"date":"2027-03-01","file":"../x.png"},"junk"]')
+    (share / "nine.png").write_bytes(b"hubpng")
+    got = fp.read_doodles([repo, share, repo / "missing"])
+    check("doodles: hub wins, days without a painting and bad names left out",
+          got == [{"from": "2027-01-09", "to": "2027-01-09", "caption": "hub", "src": "doodle/nine.png"}])
+    front = fp.Front(FakeHub(), "assist_satellite.s", [], "switch.m", [], tempfile.mkdtemp(),
+                     buttons=fp.Buttons(Path(tempfile.mkdtemp()) / "b.json"), doodle_dirs=[repo, share])
+    async with TestClient(TestServer(fp.make_app(front))) as c:
+        check("doodles: listed", len((await (await c.get("/api/doodles")).json())["doodles"]) == 1)
+        check("doodles: painting served", await (await c.get("/doodle/nine.png")).read() == b"hubpng")
+        check("doodles: nothing else served", (await c.get("/doodle/captions.json")).status == 404)
+        for name in ("home-scene-day", "home-scene-night", "home-search-day", "home-search-night", "home-paper",
+                     "home-lights", "home-listen", "home-today", "home-clock", "home-lists", "home-air", "home-play", "home-settings"):
+            check("served: " + name, (await c.get(f"/art/{name}.webp")).status == 200)
+
+
 async def consistency():
     async def fetch(url):
         return {"running": [{"name": "quick", "seconds_left": 61.7}]}
@@ -233,6 +253,7 @@ async def lights_menu():
 
 
 asyncio.run(main())
+asyncio.run(doodles())
 asyncio.run(consistency())
 asyncio.run(lights_menu())
 print(f"\n{'all frontpage tests pass' if not fails else f'{fails} failed'}")
