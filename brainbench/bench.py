@@ -12,6 +12,7 @@ import csv
 import html
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -28,11 +29,12 @@ SERVER = env("BB_SERVER", "llama-server")
 PORT = 8080
 THREADS = int(env("BB_THREADS", "5"))
 REPEATS = int(env("BB_REPEATS", "5"))
-MODELS = [  # (name, Hugging Face repo, quantisation)
-    ("Qwen3.5 4B", "unsloth/Qwen3.5-4B-GGUF", "Q4_K_M"),
-    ("Qwen3.5 2B", "unsloth/Qwen3.5-2B-GGUF", "Q4_K_M"),
-    ("Phi-4 mini", "unsloth/Phi-4-mini-instruct-GGUF", "Q4_K_M"),
+MODELS = [  # (name, Hugging Face repo, files; llama.cpp is given the first one)
+    ("Gemma 4 E2B", "google/gemma-4-E2B-it-qat-q4_0-gguf", ["gemma-4-E2B_q4_0-it.gguf"]),
+    ("Qwen4 35B-A3B", "unsloth/Qwen4-35B-A3B-GGUF",
+     [f"UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-0000{i}-of-00002.gguf" for i in (1, 2)]),
 ]
+TALKERS = {"Qwen4 35B-A3B"}  # the ones that would hold a conversation; the others only pick an intent
 EXTRA = env("BB_SERVER_ARGS", "").split()  # e.g. "--device none" to keep a Mac on its CPU
 INTENTS = ["LIGHT_ON", "LIGHT_OFF", "LIGHT_DIM", "LIGHT_TIMED", "TIMER_SET", "MUSIC_PLAY", "MUSIC_RESUME",
            "MUSIC_PAUSE", "MUSIC_QUERY", "TV_APP", "CLAUDE", "SLEEP", "NONE"]
@@ -77,21 +79,22 @@ def fetch(url, timeout=60):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "brain-bench"}), timeout=timeout)
 
 
-def download(repo, quant):
-    files = json.load(fetch(f"https://huggingface.co/api/models/{repo}/tree/main"))
-    match = [f for f in files if f["path"].lower().endswith(f"{quant}.gguf".lower())]
+def download(repo, path):
+    folder = path.rpartition("/")[0]
+    listing = json.load(fetch(f"https://huggingface.co/api/models/{repo}/tree/main" + (f"/{folder}" if folder else "")))
+    match = [f for f in listing if f["path"] == path]
     if len(match) != 1:
-        raise RuntimeError(f"expected one {quant} file in {repo}, found {[f['path'] for f in match]}")
-    name, size = match[0]["path"], match[0]["size"]
-    target = DATA / "models" / name
+        raise RuntimeError(f"{path} is not in {repo}")
+    size = match[0]["size"]
+    target = DATA / "models" / path.rpartition("/")[2]
     if target.exists() and target.stat().st_size == size:
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(target.parent).free < size + 5e9:
         raise RuntimeError("not enough free disk")
-    log(f"downloading {name} ({size / 1e9:.1f} GB)")
+    log(f"downloading {target.name} ({size / 1e9:.1f} GB)")
     part = target.with_suffix(".part")
-    with fetch(f"https://huggingface.co/{repo}/resolve/main/{name}") as r, part.open("wb") as f:
+    with fetch(f"https://huggingface.co/{repo}/resolve/main/{path}") as r, part.open("wb") as f:
         shutil.copyfileobj(r, f, 1 << 20)
     if part.stat().st_size != size:
         raise RuntimeError("download is incomplete")
@@ -201,7 +204,7 @@ def accuracy():
     right, misses, seconds = 0, [], []
     for row in rows:
         began = time.perf_counter()
-        text, _, _ = ask(row["text"], max_tokens=20, schema=SCHEMA)
+        text, _, _ = ask(row["text"], max_tokens=60, schema=SCHEMA)
         seconds.append(time.perf_counter() - began)
         try:
             got = json.loads(text)["intent"]
@@ -240,9 +243,63 @@ def busy_test(result, key):
     result[key] = measured
 
 
-def bench_model(name, repo, quant):
-    path = download(repo, quant)
-    size = path.stat().st_size / 1e9
+REPLY_SYSTEM = """You are Allegra, the voice assistant of a small flat with a cat. Your words are spoken aloud, so keep them short and natural.
+Speech recognition often mishears words. Work out what was most likely meant. If you honestly cannot tell, ask one short question. Never claim to have done something you have no action for. If you do not know a fact, say so.
+Rooms with lights: living_room, bedroom, kitchen, hallway, bathroom.
+Actions you can take:
+light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), timer_cancel(name), music_play(query, room), music_pause(), music_resume(), tv_open(app), reminder_set(when, text), shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.
+"""
+# The changing state goes with the sentence, after the fixed instructions, so those stay cached
+REPLY_STATE = ('(How things are now, for information only; do nothing about it unless asked: time 21:{m}; living room light on 100%, '
+               'kitchen on, bedroom off, hallway off, bathroom off; jazz playing in living_room; timer "pasta" has 6 minutes left.)\n'
+               "The person says: ")
+REPLY_ASKS = ["It's a bit much in here, I want to read in bed.", "Ugh, my head is killing me.", "We're heading out.",
+              "Turn of the kitten light.", "Can you suggest something quick to cook tonight?", "Why does bread go stale?",
+              "I had a really rough day at work.", "Pause the music, add oat milk to the shopping list and remind me at eight to water the plants."]
+REPLY_SCHEMA = {"type": "object", "required": ["say", "actions"], "additionalProperties": False, "properties": {
+    "say": {"type": "string"}, "actions": {"type": "array", "maxItems": 6, "items": {
+        "type": "object", "required": ["name", "args"], "properties": {"args": {"type": "object"}, "name": {"type": "string", "enum": [
+            "light_on", "light_off", "light_set", "light_timed", "timer_set", "timer_cancel", "music_play",
+            "music_pause", "music_resume", "tv_open", "reminder_set", "shopping_add", "ask_claude"]}}}}}}
+SENTENCE = re.compile(r'"say"\s*:\s*"(?:[^"\\]|\\.)*?(?:[.!?](?=[ "\\])|")')
+
+
+def reply(text, minute=40):
+    """Seconds until the first whole sentence she would speak, and until the answer is complete."""
+    body = {"messages": [{"role": "system", "content": REPLY_SYSTEM},
+                          {"role": "user", "content": REPLY_STATE.format(m=minute) + text}],
+            "max_tokens": 300, "temperature": 0.3, "seed": 1, "stream": True, "cache_prompt": True,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "r", "schema": REPLY_SCHEMA}}}
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+    began, first, out = time.perf_counter(), None, ""
+    with urllib.request.urlopen(request, timeout=600) as response:
+        for line in response:
+            if not line.startswith(b"data: {"):
+                continue
+            chunk = json.loads(line[6:])
+            if "error" in chunk:
+                raise RuntimeError(str(chunk["error"]))
+            out += ((chunk.get("choices") or [{}])[0].get("delta", {}).get("content") or "")
+            if first is None and SENTENCE.search(out):
+                first = time.perf_counter() - began
+    total = time.perf_counter() - began
+    return first or total, total, out
+
+
+def replies():
+    reply("Hello.")  # reads the fixed instructions once, as they would stay cached in use
+    got = [(q, *reply(q, 41 + i)) for i, q in enumerate(REPLY_ASKS)]  # the state changes, as it does in use
+    return {"first_sentence_median_s": round(statistics.median(g[1] for g in got), 2),
+            "first_sentence_worst_s": round(max(g[1] for g in got), 2),
+            "whole_reply_median_s": round(statistics.median(g[2] for g in got), 2),
+            "answers": [[q, round(a, 2), o] for q, a, _, o in got]}
+
+
+def bench_model(name, repo, files):
+    paths = [download(repo, f) for f in files]
+    path = paths[0]
+    size = path.stat().st_size / 1e9  # any further file is a lookup table that stays on disk
     free = meminfo()["MemAvailable"]
     if free < size + 2:
         raise RuntimeError(f"only {free:.1f} GB memory free, needs about {size + 2:.1f}; skipped")
@@ -282,6 +339,25 @@ def bench_model(name, repo, quant):
                 busy_test(result, "busy_pinned")
                 for thread in os.listdir(f"/proc/{server.pid}/task"):
                     os.sched_setaffinity(int(thread), os.sched_getaffinity(0))
+        talks = name in TALKERS
+        if talks:
+            log(f"{name}: how soon she would start speaking")
+            result["reply"] = replies()
+        if talks and env("BB_BUSY_TEST", "true") == "true":
+            load = Load(env("BB_VERA_URI", "tcp://2cc80adb-vera:10210"), env("BB_STT_URI", "tcp://core-whisper:10300"))
+            load.start()
+            deadline = time.time() + 90
+            while load.rounds == 0 and load.error is None and time.time() < deadline:
+                time.sleep(0.2)
+            busy = replies() if load.rounds else None
+            load.stop.set()
+            load.join(180)
+            if busy and not load.error:
+                result["reply_busy"] = busy
+        for k in ("reply", "reply_busy"):
+            if k in result:
+                log(f"{name} {k}: first sentence {result[k]['first_sentence_median_s']} s median, "
+                    f"{result[k]['first_sentence_worst_s']} s worst, whole {result[k]['whole_reply_median_s']} s")
         if env("BB_ACCURACY", "true") == "true":
             log(f"{name}: understanding test")
             result["intents"] = accuracy()
@@ -299,14 +375,18 @@ def run_all():
     try:
         report = {"when": time.strftime("%Y-%m-%d %H:%M"), "memory_total_gb": round(meminfo()["MemTotal"], 1),
                   "threads": THREADS, "models": {}}
-        for name, repo, quant in MODELS:
+        for name, repo, files in MODELS:
             try:
-                report["models"][name] = bench_model(name, repo, quant)
+                report["models"][name] = bench_model(name, repo, files)
             except Exception as e:  # one model failing must not lose the others
                 log(f"{name} failed: {e}")
                 report["models"][name] = {"error": str(e)}
             state["report"] = report
             (DATA / f"results-{int(report['memory_total_gb'])}gb.json").write_text(json.dumps(report, indent=1))
+            summary = {k: v for k, v in report["models"][name].items() if k not in ("chat", "reply", "reply_busy")}
+            if "intents" in summary:
+                summary["intents"] = {k: v for k, v in summary["intents"].items() if k != "misses"}
+            log(f"RESULT {name}: {json.dumps(summary)}")
         log("done")
     finally:
         state["busy"] = False

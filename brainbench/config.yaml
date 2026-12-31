@@ -1,5 +1,5 @@
 name: Brain bench
-version: "0.1.0"
+version: "0.2.0"
 slug: brainbench
 description: "Speed and understanding test of small local language models on this hub. Runs only when you press Start. Never touches lights, music or settings."
 url: https://github.com/manfredsoderby/hearth

@@ -1,10 +1,11 @@
 ARG BUILD_FROM
 FROM ${BUILD_FROM} AS build
-# Pinned llama.cpp release; built for the hub's CPU (AVX2, no AVX-512)
-ARG LLAMA_TAG=b13753
+# Pinned llama.cpp commit (the one the models were tried with); built for the hub's CPU (AVX2, no AVX-512)
+ARG LLAMA_COMMIT=e805ea6e42950253a1e01e3eb66f7fb147d5648b
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates \
- && git clone --depth 1 --branch ${LLAMA_TAG} https://github.com/ggml-org/llama.cpp /src \
+ && git init -q /src && git -C /src fetch -q --depth 1 https://github.com/ggml-org/llama.cpp ${LLAMA_COMMIT} \
+ && git -C /src checkout -q FETCH_HEAD \
  && cmake -S /src -B /src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
       -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
       -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF \
