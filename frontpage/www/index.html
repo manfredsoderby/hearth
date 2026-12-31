@@ -6,80 +6,103 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <style>
-  /* 0.3: one search bar that finds everything + a blank canvas for each person's own buttons. Nothing else at rest. */
-  /* the TV home screen's look: Xmind (SIL Open Font License, fonts/OFL.txt), cream by day, true black at night, soft gold */
-  @font-face { font-family:"Xmind"; src:url(fonts/Xmind-Light.woff2) format("woff2"); font-weight:300; }
-  @font-face { font-family:"Xmind"; src:url(fonts/Xmind-Regular.woff2) format("woff2"); font-weight:400; }
-  @font-face { font-family:"Xmind"; src:url(fonts/Xmind-Medium.woff2) format("woff2"); font-weight:500; }
-  :root { --paper:#FBF8F1; --card:#efe4cc; --line:#d9c7a0; --ink:#3a2214; --soft:#8a7a62; --gold:#e0b864; --gold-ink:#2a1a0a;
-          --leaf:#efe4cc; --leaf-ink:#a8641a; --r:14px; --shadow:none; }
+  /* 0.9: one painting, the search bar in the exact middle, the date and time, and one button for everything else.
+     Shared constants (design/STANDARD.md): JetBrains Mono, paper by day, true black at night. */
+  @font-face { font-family:"JBM"; src:url(fonts/JetBrainsMono-400.woff2) format("woff2"); font-weight:400 500; font-display:swap; }
+  @font-face { font-family:"JBM"; src:url(fonts/JetBrainsMono-700.woff2) format("woff2"); font-weight:600 700; font-display:swap; }
+  :root { --paper:#F6F1E3; --card:#EDE4D0; --line:#C7B496; --ink:#332217; --soft:#735035; --gold:#E3BA52; --gold-ink:#211711;
+          --leaf:#EDE4D0; --leaf-ink:#735035; --r:12px; --shadow:none; --bar:url(art/home-search-day.webp); --paperart:url(art/home-paper.webp); }
   @media (prefers-color-scheme: dark) {
-    :root { --paper:#000; --card:#0b0805; --line:#2a2116; --ink:#cdbf9f; --soft:#7a6c55; --gold:#6b5326; --gold-ink:#f0e4c4; --leaf:#0b0805; --leaf-ink:#b08a48; }
+    :root { --paper:#000; --card:#110c07; --line:#523724; --ink:#EDE4D0; --soft:#B29472; --leaf:#110c07; --leaf-ink:#C7B496; --bar:url(art/home-search-night.webp); --paperart:none; }
   }
   * { box-sizing:border-box; }
-  html { font-size:17px; -webkit-text-size-adjust:100%; }
-  html, body { margin:0; min-height:100%; background:var(--paper); color:var(--ink); font-family:Xmind, system-ui, sans-serif; line-height:1.4; }
+  html { font-size:16px; -webkit-text-size-adjust:100%; }
+  html, body { margin:0; min-height:100%; background:var(--paper) var(--paperart); color:var(--ink); font-family:JBM, ui-monospace, monospace; line-height:1.4; }
   button, input { font:inherit; color:inherit; }
-  #bg { position:fixed; right:-6vw; bottom:0; height:62vh; opacity:.16; pointer-events:none; display:none; }
-  #bg.on { display:block; }
-  .wrap { position:relative; max-width:720px; margin:0 auto; padding: calc(env(safe-area-inset-top) + 9vh) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  #home { position:relative; height:100vh; height:100dvh; min-height:560px; overflow:hidden; }
+  #state { position:fixed; top:calc(env(safe-area-inset-top) + 8px); right:12px; font-size:.75rem; color:var(--soft); display:flex; gap:6px; align-items:center; }
+  #state.quiet { display:none; }
+  #dot { width:8px; height:8px; border-radius:50%; background:#bbb; } #dot.ok { background:#6B8056; } #dot.busy { background:var(--gold); }
 
-  #state { position:fixed; top:calc(env(safe-area-inset-top) + 10px); right:14px; font-size:.78rem; color:var(--soft); display:flex; gap:6px; align-items:center; }
-  #dot { width:8px; height:8px; border-radius:50%; background:#bbb; } #dot.ok { background:#6aa57a; } #dot.busy { background:var(--gold); }
+  /* the picture: the everyday sunflowers, or the day's own painting */
+  #scene { position:absolute; left:6px; right:6px; top:calc(env(safe-area-inset-top) + 16px); bottom:calc(50% + 72px); display:flex; justify-content:center; align-items:flex-end; }
+  #scene picture, #scene img { display:block; max-width:min(100%, 560px); max-height:100%; min-height:0; }
+  #scene picture { height:100%; display:flex; align-items:flex-end; justify-content:center; }
+  #scene img { object-fit:contain; }
+  @media (prefers-color-scheme: light) { #scene img { mix-blend-mode:multiply; } }
+  @media (prefers-color-scheme: dark) { #scene img.doodle { filter:brightness(.72); } }
+  #caption { position:absolute; left:16px; right:16px; bottom:calc(50% + 40px); text-align:center; font-size:.75rem; color:var(--soft); }
 
-  /* the search bar */
-  #search { position:relative; z-index:3; }
-  #q { width:100%; font-size:1.1rem; padding:16px 20px; border-radius:999px; border:2px solid var(--line); background:var(--card); outline:none; box-shadow:var(--shadow); -webkit-appearance:none; appearance:none; }
-  #q:focus { border-color:var(--gold); }
-  #results { position:absolute; left:0; right:0; top:calc(100% + 8px); background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow);
-             max-height:62vh; overflow:auto; display:none; padding:6px; }
+  /* the search bar, in the middle of the screen */
+  #search { position:absolute; z-index:3; left:50%; top:50%; transform:translate(-50%,-50%); width:min(100% - 16px, 520px); aspect-ratio:1100/170; background:var(--bar) center/100% 100% no-repeat; }
+  #q { position:absolute; inset:0; width:100%; text-align:center; font-size:1rem; padding:0 13%; border:0; background:transparent; outline:none; -webkit-appearance:none; appearance:none; }
+  #q::placeholder { color:var(--soft); opacity:1; }
+  #q:focus-visible { outline:2px solid var(--gold); outline-offset:-10px; border-radius:99px; }
+  #now { position:absolute; left:0; right:0; top:calc(50% + 46px); text-align:center; }
+  #date { font-size:.95rem; } #time { font-size:1.75rem; margin-top:4px; font-variant-numeric:tabular-nums; }
+  /* while searching the bar goes to the top, clear of the keyboard */
+  body.searching #search { top:calc(env(safe-area-inset-top) + 58px); }
+  body.searching #scene, body.searching #caption, body.searching #now { visibility:hidden; }
+  #results { position:absolute; left:0; right:0; top:calc(100% + 8px); background:var(--card); border:1px solid var(--line); border-radius:16px;
+             max-height:52vh; max-height:52dvh; overflow:auto; display:none; padding:8px; }
   #results.on { display:block; }
-  .res { display:flex; align-items:center; gap:10px; padding:12px 12px; border-radius:12px; cursor:pointer; }
+  .res { display:flex; align-items:center; gap:8px; min-height:48px; padding:8px 12px; border-radius:12px; cursor:pointer; }
   .res:hover, .res.sel { background:var(--paper); }
-  .res .n { flex:1; min-width:0; } .res .n small { display:block; color:var(--soft); font-size:.8rem; }
-  .res .k { font-size:.72rem; color:var(--soft); text-transform:uppercase; letter-spacing:.06em; }
-  .res.ask .n { font-weight:600; }
-  .add { flex:none; width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:transparent; font-size:1.2rem; line-height:1; }
-  .add.on { background:var(--leaf); color:var(--leaf-ink); border-color:transparent; }
+  .res .n { flex:1; min-width:0; } .res .n small { display:block; color:var(--soft); font-size:.75rem; }
+  .res.ask .n { font-weight:700; }
+  .add { flex:none; width:48px; height:48px; border-radius:12px; border:1px solid var(--line); background:transparent; font-size:1.2rem; line-height:1; }
+  .add.on { background:var(--leaf); color:var(--leaf-ink); }
 
-  /* the canvas */
-  #canvas { margin-top:28px; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
-  .btn { position:relative; min-height:78px; padding:14px; border-radius:var(--r); border:2px solid var(--line); background:var(--card); text-align:left; font-weight:500; display:flex; flex-direction:column; justify-content:space-between; gap:6px; cursor:pointer; }
-  .btn small { color:var(--soft); font-size:.8rem; }
-  .btn.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); } .btn.on small { color:var(--gold-ink); opacity:.8; }
+  /* the one button, and the drawer of painted icons behind it */
+  #menuBtn { position:fixed; right:16px; bottom:calc(env(safe-area-inset-bottom) + 16px); width:52px; height:52px; border-radius:12px; border:1px solid var(--line); background:transparent; cursor:pointer;
+             display:grid; grid-template-columns:8px 8px; grid-template-rows:8px 8px; gap:5px; place-content:center; z-index:2; }
+  #menuBtn i { border-radius:2px; background:var(--soft); }
+  #drawer { position:fixed; left:0; right:0; bottom:0; max-width:520px; margin:0 auto; max-height:86vh; max-height:86dvh; overflow:auto; background:var(--paper) var(--paperart); border:1px solid var(--line); border-bottom:0;
+            border-radius:16px 16px 0 0; padding:24px 8px calc(env(safe-area-inset-bottom) + 16px); transform:translateY(105%); visibility:hidden; transition:transform .25s, visibility .25s; z-index:9; }
+  #drawer.on { transform:none; visibility:visible; }
+  #canvas { display:grid; grid-template-columns:repeat(4, 1fr); gap:24px 4px; }
+  .btn { position:relative; min-height:104px; padding:4px 2px; border:0; border-radius:12px; background:transparent; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; font-size:.8rem; cursor:pointer; }
+  .btn small { color:var(--soft); font-size:.65rem; line-height:1.25; }
+  .btn .pic { height:64px; display:flex; align-items:flex-end; justify-content:center; }
+  .btn .pic img { max-width:68px; max-height:64px; }
+  @media (prefers-color-scheme: dark) { .btn .pic { filter:brightness(.9); } }
+  .btn .pic img.off { filter:saturate(.35) brightness(.8); }
+  .btn .ck { position:relative; height:64px; aspect-ratio:100/118; } .btn .ck img { width:100%; height:100%; max-width:none; } .btn .ck svg { position:absolute; inset:0; width:100%; height:100%; }
+  .btn .saved { width:56px; height:56px; border:2px solid var(--line); border-radius:50%; font-size:1.4rem; line-height:52px; }
   .btn.dead { opacity:.5; }
-  .btn .x { position:absolute; top:-8px; right:-8px; width:28px; height:28px; border-radius:50%; border:0; background:var(--ink); color:var(--paper); display:none; font-size:.9rem; }
+  .btn .x { position:absolute; top:-12px; right:0; width:32px; height:32px; border-radius:50%; border:0; background:var(--ink); color:var(--paper); display:none; font-size:.9rem; }
   .editing .btn .x { display:block; }
   .editing .btn { animation:wig .25s ease-in-out infinite alternate; }
   @keyframes wig { from { transform:rotate(-.6deg); } to { transform:rotate(.6deg); } }
-  #empty { margin-top:28px; color:var(--soft); text-align:center; font-size:.92rem; display:none; }
-  #edit { display:none; margin:22px auto 0; background:none; border:0; color:var(--soft); font-size:.85rem; text-decoration:underline; }
+  #empty { color:var(--soft); text-align:center; font-size:.85rem; display:none; margin:0; }
+  #edit { display:block; margin:16px auto 0; min-height:48px; padding:0 16px; background:none; border:0; color:var(--soft); font-size:.8rem; text-decoration:underline; }
 
   /* answer card: fades after 30 s unless pinned */
-  #answer { margin-top:16px; background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:12px 14px; box-shadow:var(--shadow); display:none; transition:opacity .8s; }
-  #answer.on { display:block; }
-  #answer .q { color:var(--soft); font-size:.85rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #answer { position:absolute; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 80px); max-width:520px; margin:0 auto; max-height:calc(50% - 190px); min-height:0; overflow:auto;
+            background:var(--card); border:1px solid var(--line); border-radius:16px; padding:8px 16px; display:none; transition:opacity .8s; z-index:2; font-size:.9rem; }
+  #answer.on { display:block; min-height:96px; }
+  #answer .q { color:var(--soft); font-size:.75rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   #answer .a { margin-top:4px; }
-  #answer .row { display:flex; justify-content:flex-end; gap:12px; margin-top:6px; }
-  #answer .row button { background:none; border:0; color:var(--soft); font-size:.82rem; text-decoration:underline; }
-  .badge { font-size:.66rem; font-weight:700; letter-spacing:.05em; padding:2px 7px; border-radius:6px; text-transform:uppercase; }
-  .badge.local { background:var(--leaf); color:var(--leaf-ink); } .badge.claude { background:var(--gold); color:var(--gold-ink); } .badge.unk { background:var(--line); }
+  #answer .row { display:flex; justify-content:flex-end; gap:8px; }
+  #answer .row button { min-height:40px; background:none; border:0; color:var(--soft); font-size:.75rem; text-decoration:underline; }
+  .badge { font-size:.65rem; font-weight:700; letter-spacing:.05em; padding:2px 7px; border-radius:6px; text-transform:uppercase; }
+  .badge.local { background:var(--leaf); color:var(--leaf-ink); border:1px solid var(--line); } .badge.claude { background:var(--gold); color:var(--gold-ink); } .badge.unk { background:var(--line); }
 
   /* detail sheet (a list, the weather, the news, the purifier) */
-  #shade { position:fixed; inset:0; background:rgba(0,0,0,.28); display:none; z-index:8; }
+  #shade { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; z-index:8; }
   #sheet { position:fixed; left:0; right:0; bottom:0; max-height:80vh; overflow:auto; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px calc(env(safe-area-inset-bottom) + 22px);
            transform:translateY(100%); transition:transform .25s; z-index:9; max-width:720px; margin:0 auto; }
   #sheet.on { transform:none; } #shade.on { display:block; }
-  #sheet h2 { margin:0 0 12px; font:500 1.3rem/1.2 Xmind, system-ui, sans-serif; display:flex; justify-content:space-between; align-items:center; }
+  #sheet h2 { margin:0 0 12px; font:500 1.3rem/1.2 JBM, ui-monospace, monospace; display:flex; justify-content:space-between; align-items:center; }
   #sheet h2 button { background:none; border:0; font-size:1.4rem; color:var(--soft); }
   #sheet ul { list-style:none; margin:0; padding:0; } #sheet li { padding:10px 0; border-top:1px solid var(--line); } #sheet li:first-child { border-top:0; }
   #sheet li.done { color:var(--soft); text-decoration:line-through; }
   .muted { color:var(--soft); font-size:.9rem; }
-  .big { font:500 2.2rem/1 Xmind, system-ui, sans-serif; }
+  .big { font:500 2.2rem/1 JBM, ui-monospace, monospace; }
   .days { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:14px; text-align:center; font-size:.85rem; } .days b { display:block; }
   .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .chip { min-height:46px; padding:10px 16px; border-radius:99px; border:2px solid var(--line); background:var(--card); font-weight:500; }
-  .rooms { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .rooms .btn small { display:block; } .rooms .all { grid-column:1/-1; min-height:58px; align-items:center; justify-content:center; }
+  .rooms { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .rooms .all { grid-column:1/-1; min-height:56px; flex-direction:row; justify-content:center; border:1px solid var(--line); font-size:.95rem; }
   .chip.on { background:var(--gold); color:var(--gold-ink); border-color:var(--gold); }
   .chip:disabled { opacity:.5; }
   /* a ringing alarm: above the search bar and any open menu */
@@ -92,15 +115,20 @@
 <link rel="stylesheet" href="lights.css">
 </head>
 <body>
-<img id="bg" alt="">
-<div id="state"><span id="dot"></span><span id="stateWord">connecting</span></div>
+<div id="state" class="quiet"><span id="dot"></span><span id="stateWord">connecting</span></div>
 <button id="alarm" type="button">Stop alarm</button>
-<div class="wrap">
+<main id="home">
+  <div id="scene"></div>
+  <div id="caption"></div>
   <div id="search">
-    <input id="q" type="search" autocomplete="off" placeholder="Search, or ask Allegra" enterkeyhint="go" aria-label="Search or ask Allegra">
+    <input id="q" type="search" autocomplete="off" placeholder="Search or ask Allegra" enterkeyhint="go" aria-label="Search or ask Allegra">
     <div id="results" role="listbox"></div>
   </div>
+  <div id="now"><div id="date"></div><div id="time"></div></div>
   <div id="answer"></div>
+</main>
+<button id="menuBtn" type="button" aria-label="Buttons"><i></i><i></i><i></i><i></i></button>
+<div id="drawer" role="dialog" aria-label="Buttons">
   <div id="canvas"></div>
   <div id="empty">No menus here. Search for something and tap <b>+</b> to bring its menu back.</div>
   <button id="edit" type="button">Edit buttons</button>
@@ -193,10 +221,10 @@ function showResults(){
     const plus = r.ask || r.key===FIXED ? '' : `<button class="add ${has?'on':''}" data-i="${i}" aria-label="${has?'Remove from canvas':'Add to canvas'}">${has?'✓':'+'}</button>`;
     return `<div class="res ${r.ask?'ask':''} ${i===sel?'sel':''}" data-i="${i}"><div class="n">${esc(r.name)}${r.hint?`<small>${esc(r.hint)}</small>`:''}</div>${plus}</div>`;
   }).join('') || '<div class="res muted">Nothing found</div>';
-  $('results').classList.add('on');
+  $('results').classList.add('on'); document.body.classList.add('searching');
 }
 function refreshIfOpen(){ if (document.activeElement===$('q') && $('results').classList.contains('on')) showResults(); }
-function hideResults(){ $('results').classList.remove('on'); sel = -1; }
+function hideResults(){ $('results').classList.remove('on'); document.body.classList.remove('searching'); sel = -1; }
 $('q').addEventListener('focus', showResults);
 $('q').addEventListener('input', showResults);
 $('q').addEventListener('keydown', ev => {
@@ -224,23 +252,35 @@ function act(key){
   else openSheet(key);
 }
 
-/* ---------- the canvas: categories only ---------- */
+/* ---------- the drawer: categories only, each with its painting ---------- */
+const ART = {lights:'lights', listen:'listen', today:'today', clock:'clock', lists:'lists', air:'air', play:'play', settings:'settings'};
+function picture(key, on){
+  const id = split(key)[1];
+  if (!ART[id]) return '<span class="pic"><span class="saved">?</span></span>';
+  const img = `<img src="art/home-${ART[id]}.webp" alt=""${id==='lights' && !on ? ' class="off"' : ''}>`;
+  if (id!=='clock') return `<span class="pic">${img}</span>`;
+  const t = new Date(), m = t.getMinutes();   // the painted clock has no hands: these show the real time
+  const hand = (deg, len, w) => `<line x1="50" y1="59" x2="50" y2="${59-len}" stroke="#332217" stroke-width="${w}" stroke-linecap="round" transform="rotate(${deg} 50 59)"/>`;
+  return `<span class="pic"><span class="ck">${img}<svg viewBox="0 0 100 118" aria-hidden="true">${hand((t.getHours()%12 + m/60)*30, 13, 4)}${hand(m*6, 21, 2.6)}<circle cx="50" cy="59" r="2.6" fill="#332217"/></svg></span></span>`;
+}
 function paintCanvas(){
   const keys = S.buttons.filter(k=>k.startsWith('cat:')).concat(S.buttons.some(k=>k.startsWith('ask:')) ? ['cat:ask'] : [], [FIXED]);
-  const items = keys.map(itemFor).filter(Boolean);
+  const order = ['cat:lights','cat:listen','cat:today','cat:clock','cat:lists','cat:air','cat:play','cat:ask',FIXED];   // most used first
+  const items = keys.map(itemFor).filter(Boolean).sort((a,b) => order.indexOf(a.key) - order.indexOf(b.key));
+  const lit = rooms().some(r=>st(r).state==='on');
   $('canvas').classList.toggle('editing', S.editing);
-  $('canvas').innerHTML = items.map(c => {
-    const on = c.key==='cat:lights' && rooms().some(r=>st(r).state==='on');
-    return `<div class="btn ${on?'on':''}" data-k="${esc(c.key)}" role="button" tabindex="0"><span>${esc(c.name)}</span><small>${esc(c.hint)}</small>${c.key==='cat:ask'||c.key===FIXED?'':`<button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button>`}</div>`;
-  }).join('');
+  $('canvas').innerHTML = items.map(c => `<div class="btn" data-k="${esc(c.key)}" role="button" tabindex="0">${picture(c.key, lit)}<span>${esc(c.name)}</span><small>${esc(c.hint)}</small>${c.key==='cat:ask'||c.key===FIXED?'':`<button class="x" data-k="${esc(c.key)}" aria-label="Remove">✕</button>`}</div>`).join('');
   const own = items.filter(c=>c.key!==FIXED).length;
   $('empty').style.display = own ? 'none' : 'block';
   $('edit').style.display = own ? 'block' : 'none';
   $('edit').textContent = S.editing ? 'Done' : 'Edit buttons';
 }
+function openDrawer(){ paintCanvas(); $('drawer').classList.add('on'); $('shade').classList.add('on'); }
+function closeDrawer(){ S.editing = false; $('drawer').classList.remove('on'); if (!sheetKey) $('shade').classList.remove('on'); }
+$('menuBtn').addEventListener('click', openDrawer);
 $('canvas').addEventListener('click', ev => {
   const x = ev.target.closest('.x'); if (x){ toggleButton(x.dataset.k); return; }
-  const b = ev.target.closest('.btn'); if (b && !S.editing) act(b.dataset.k);
+  const b = ev.target.closest('.btn'); if (b && !S.editing){ closeDrawer(); act(b.dataset.k); }
 });
 $('edit').addEventListener('click', () => { S.editing = !S.editing; paintCanvas(); });
 async function toggleButton(key){
@@ -281,7 +321,8 @@ function openSheet(key){
 const lightData = () => ({states:S.states, lights:S.lights, groups:S.groups});
 function closeSheet(){ clearInterval(timerT); sheetKey = null; $('sheet').classList.remove('on'); $('shade').classList.remove('on'); }
 window.closeSheet = closeSheet;
-$('shade').addEventListener('click', closeSheet);
+$('shade').addEventListener('click', () => { closeSheet(); closeDrawer(); });
+document.addEventListener('keydown', ev => { if (ev.key==='Escape'){ closeSheet(); closeDrawer(); } });
 const todoHtml = (j, id) => {
   const items = (j[id]||{}).items;
   if (items==null) return '<p class="muted">Could not read this list.</p>';
@@ -370,6 +411,7 @@ function paintState(){
   $('alarm').classList.toggle('on', ringing); if (!ringing) $('alarm').textContent = 'Stop alarm';
   $('stateWord').textContent = ringing ? 'alarm ringing' : muted ? 'microphone off' : ({idle:'Allegra ready', listening:'listening', processing:'thinking', responding:'speaking', unavailable:'not reachable'})[sat] || (sat||'');
   $('dot').className = (sat==='idle' && !muted) ? 'ok' : (sat && sat!=='unavailable') ? 'busy' : '';
+  $('state').classList.toggle('quiet', ringing || (sat==='idle' && !muted));   // said only when there is something to say
 }
 
 /* ---------- live feed ---------- */
@@ -384,10 +426,34 @@ function connect(){
     if (open && open.ents().includes(m.entity) && sheetKey!=='cat:lights'){ const y = $('sheet').scrollTop; paintSheet(); $('sheet').scrollTop = y; }
     refreshIfOpen(); });
   es.addEventListener('run', ev => showAnswer(JSON.parse(ev.data)));
-  es.onerror = () => { $('stateWord').textContent = 'reconnecting'; $('dot').className=''; };
+  es.onerror = () => { $('stateWord').textContent = 'reconnecting'; $('dot').className=''; $('state').classList.remove('quiet'); };
 }
 fetch('api/buttons').then(r=>r.json()).then(j => { S.buttons = readSaved(j); paintCanvas(); }).catch(()=>{});
-fetch('api/art').then(r=>r.json()).then(a => { if ((a.files||[]).includes('idle.webp')){ $('bg').src='img/idle.webp'; $('bg').classList.add('on'); } }).catch(()=>{});
+/* ---------- the picture, the date and the time ---------- */
+let doodles = [], shown = null;
+const dayKey = t => `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+function todaysDoodle(today){   // where two overlap, the shorter event wins
+  const span = d => new Date(d.to) - new Date(d.from);
+  return doodles.filter(d => d.from <= today && today <= d.to).sort((a,b) => span(a)-span(b))[0];
+}
+function paintScene(){
+  const d = todaysDoodle(dayKey(new Date())), key = d ? d.src : 'everyday';
+  $('caption').textContent = d ? d.caption : '';
+  if (key === shown) return; shown = key;
+  $('scene').innerHTML = d ? `<img class="doodle" src="${esc(d.src)}" alt="${esc(d.caption)}">`
+    : '<picture><source srcset="art/home-scene-night.webp" media="(prefers-color-scheme: dark)"><img src="art/home-scene-day.webp" alt="Allegra in the winter garden"></picture>';
+}
+function tick(){
+  const t = new Date(), word = o => t.toLocaleDateString('en-GB', o);
+  $('date').textContent = `${word({weekday:'long'})} ${word({month:'long'})} ${t.getDate()}`;
+  $('time').textContent = t.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+  paintScene();
+  if ($('drawer').classList.contains('on') && !S.editing) paintCanvas();
+}
+const readDoodles = () => fetch('api/doodles').then(r=>r.json()).then(j => { doodles = j.doodles||[]; paintScene(); }).catch(()=>{});
+tick(); readDoodles();
+setInterval(tick, 10000); setInterval(readDoodles, 3600000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ tick(); readDoodles(); } });
 connect();
 </script>
 </body>
