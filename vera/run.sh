@@ -20,4 +20,11 @@ fi
     || bashio::log.warning "Discovery failed: add the Wyoming integration by hand (host $(hostname), port 10210)"
 ) &
 
-exec /opt/vera/bin/python /opt/vera/vera_wyoming.py --uri tcp://0.0.0.0:10210
+# Optional: keep Vera on chosen processor cores (e.g. "4,5"), so a local model can have the others. Empty: any core.
+CORES="$(bashio::config 'cpu_cores')"
+PIN=()
+if [ -n "${CORES}" ] && [ "${CORES}" != "null" ]; then
+  PIN=(taskset -c "${CORES}")
+fi
+
+exec "${PIN[@]}" /opt/vera/bin/python /opt/vera/vera_wyoming.py --uri tcp://0.0.0.0:10210

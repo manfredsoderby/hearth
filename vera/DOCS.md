@@ -26,3 +26,5 @@ in the app's data folder (time to first sound, length, speed).
 ## Credits
 Text-to-speech: Pocket TTS by Kyutai (MIT). Voice: derived from the CSTR VCTK Corpus 0.92 (speaker p229),
 University of Edinburgh, CC BY 4.0, via Kyutai Pocket TTS (CC BY 4.0). Generated speech, not a real person speaking.
+
+**CPU cores** (`cpu_cores`, empty by default): keep Vera on chosen cores, for example `4,5`, so a local model can have the others. It changes speed only, never how she sounds. One core makes her noticeably slower than two.
