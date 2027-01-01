@@ -781,6 +781,1156 @@
      ]
     }
    ]
+  },
+  {
+   "title": "Bird brains",
+   "fact": "A group of owls is often called a parliament.",
+   "groups": [
+    {
+     "link": "Birds of prey",
+     "level": 1,
+     "items": [
+      "Kestrel",
+      "Osprey",
+      "Buzzard",
+      "Merlin"
+     ]
+    },
+    {
+     "link": "Also means to complain",
+     "level": 2,
+     "items": [
+      "Grouse",
+      "Carp",
+      "Grumble",
+      "Whine"
+     ]
+    },
+    {
+     "link": "Wizards",
+     "level": 3,
+     "items": [
+      "Gandalf",
+      "Prospero",
+      "Dumbledore",
+      "Radagast"
+     ]
+    },
+    {
+     "link": "___bird",
+     "level": 4,
+     "items": [
+      "Black",
+      "Humming",
+      "Mocking",
+      "Love"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Kitchen drawer",
+   "fact": "A nutmeg tree gives two spices: nutmeg and mace.",
+   "groups": [
+    {
+     "link": "Herbs",
+     "level": 1,
+     "items": [
+      "Basil",
+      "Sage",
+      "Dill",
+      "Chervil"
+     ]
+    },
+    {
+     "link": "Ways to cook an egg",
+     "level": 2,
+     "items": [
+      "Poach",
+      "Scramble",
+      "Coddle",
+      "Fry"
+     ]
+    },
+    {
+     "link": "Fawlty Towers people",
+     "level": 3,
+     "items": [
+      "Sybil",
+      "Manuel",
+      "Polly",
+      "Terry"
+     ]
+    },
+    {
+     "link": "Wise ___",
+     "level": 4,
+     "items": [
+      "Crack",
+      "Man",
+      "Guy",
+      "Up"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Paper trail",
+   "fact": "The Chinese made paper long before it reached Europe.",
+   "groups": [
+    {
+     "link": "Sizes of paper",
+     "level": 1,
+     "items": [
+      "Foolscap",
+      "Letter",
+      "Legal",
+      "Tabloid"
+     ]
+    },
+    {
+     "link": "Parts of a book",
+     "level": 2,
+     "items": [
+      "Spine",
+      "Jacket",
+      "Index",
+      "Leaf"
+     ]
+    },
+    {
+     "link": "Things you can fold",
+     "level": 3,
+     "items": [
+      "Napkin",
+      "Deckchair",
+      "Arms",
+      "Umbrella"
+     ]
+    },
+    {
+     "link": "___ weight",
+     "level": 4,
+     "items": [
+      "Paper",
+      "Feather",
+      "Fly",
+      "Welter"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Northern lights",
+   "fact": "Auroras happen when particles from the Sun hit gases high in the atmosphere.",
+   "groups": [
+    {
+     "link": "Nordic capitals",
+     "level": 1,
+     "items": [
+      "Oslo",
+      "Helsinki",
+      "Reykjavik",
+      "Copenhagen"
+     ]
+    },
+    {
+     "link": "Swedish words used in English",
+     "level": 2,
+     "items": [
+      "Smorgasbord",
+      "Ombudsman",
+      "Tungsten",
+      "Moped"
+     ]
+    },
+    {
+     "link": "Norse gods",
+     "level": 3,
+     "items": [
+      "Thor",
+      "Freya",
+      "Baldur",
+      "Heimdall"
+     ]
+    },
+    {
+     "link": "Hiding a number",
+     "level": 4,
+     "items": [
+      "Stone",
+      "Often",
+      "Canine",
+      "Freight"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Sew what",
+   "fact": "The thimble has been used to protect fingers since ancient times.",
+   "groups": [
+    {
+     "link": "Stitches",
+     "level": 1,
+     "items": [
+      "Cross",
+      "Chain",
+      "Running",
+      "Blanket"
+     ]
+    },
+    {
+     "link": "In a sewing box",
+     "level": 2,
+     "items": [
+      "Thimble",
+      "Bobbin",
+      "Needle",
+      "Pincushion"
+     ]
+    },
+    {
+     "link": "Angry",
+     "level": 3,
+     "items": [
+      "Livid",
+      "Irate",
+      "Fuming",
+      "Seething"
+     ]
+    },
+    {
+     "link": "Wet ___",
+     "level": 4,
+     "items": [
+      "Suit",
+      "Land",
+      "Nurse",
+      "Paint"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Screen time",
+   "fact": "The first Toy Story came out in 1995.",
+   "groups": [
+    {
+     "link": "Pixar films",
+     "level": 1,
+     "items": [
+      "Up",
+      "Cars",
+      "Brave",
+      "Coco"
+     ]
+    },
+    {
+     "link": "Hitchcock films",
+     "level": 2,
+     "items": [
+      "Rope",
+      "Vertigo",
+      "Psycho",
+      "Notorious"
+     ]
+    },
+    {
+     "link": "Studio Ghibli characters",
+     "level": 3,
+     "items": [
+      "Totoro",
+      "Ponyo",
+      "Chihiro",
+      "Calcifer"
+     ]
+    },
+    {
+     "link": "___ Story",
+     "level": 4,
+     "items": [
+      "Toy",
+      "Love",
+      "West Side",
+      "Ghost"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Deep blue",
+   "fact": "A blue whale's heart is about the size of a small car.",
+   "groups": [
+    {
+     "link": "Whales",
+     "level": 1,
+     "items": [
+      "Humpback",
+      "Beluga",
+      "Minke",
+      "Fin"
+     ]
+    },
+    {
+     "link": "Knots",
+     "level": 2,
+     "items": [
+      "Bowline",
+      "Reef",
+      "Granny",
+      "Hitch"
+     ]
+    },
+    {
+     "link": "Parts of a ship",
+     "level": 3,
+     "items": [
+      "Keel",
+      "Galley",
+      "Stern",
+      "Mast"
+     ]
+    },
+    {
+     "link": "Sea ___",
+     "level": 4,
+     "items": [
+      "Horse",
+      "Weed",
+      "Gull",
+      "Shell"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Time pieces",
+   "fact": "A leap year has 366 days.",
+   "groups": [
+    {
+     "link": "Parts of a clock",
+     "level": 1,
+     "items": [
+      "Face",
+      "Hand",
+      "Pendulum",
+      "Dial"
+     ]
+    },
+    {
+     "link": "Lengths of time",
+     "level": 2,
+     "items": [
+      "Fortnight",
+      "Decade",
+      "Score",
+      "Jiffy"
+     ]
+    },
+    {
+     "link": "Magazines",
+     "level": 3,
+     "items": [
+      "Time",
+      "Vogue",
+      "Private Eye",
+      "Wired"
+     ]
+    },
+    {
+     "link": "Grand ___",
+     "level": 4,
+     "items": [
+      "Piano",
+      "Slam",
+      "Prix",
+      "Canyon"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Garden party",
+   "fact": "Sunflower seeds in the head grow in spirals.",
+   "groups": [
+    {
+     "link": "Flowers",
+     "level": 1,
+     "items": [
+      "Peony",
+      "Aster",
+      "Dahlia",
+      "Freesia"
+     ]
+    },
+    {
+     "link": "Garden tools",
+     "level": 2,
+     "items": [
+      "Trowel",
+      "Rake",
+      "Hoe",
+      "Secateurs"
+     ]
+    },
+    {
+     "link": "Also people's names",
+     "level": 3,
+     "items": [
+      "Daisy",
+      "Iris",
+      "Violet",
+      "Poppy"
+     ]
+    },
+    {
+     "link": "Garden ___",
+     "level": 4,
+     "items": [
+      "Party",
+      "Centre",
+      "Gnome",
+      "Shed"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Small change",
+   "fact": "The yen symbol is also used for the Chinese yuan.",
+   "groups": [
+    {
+     "link": "Currencies",
+     "level": 1,
+     "items": [
+      "Yen",
+      "Rand",
+      "Baht",
+      "Zloty"
+     ]
+    },
+    {
+     "link": "Slang for money",
+     "level": 2,
+     "items": [
+      "Dough",
+      "Bread",
+      "Lolly",
+      "Dosh"
+     ]
+    },
+    {
+     "link": "In a bakery",
+     "level": 3,
+     "items": [
+      "Bun",
+      "Loaf",
+      "Roll",
+      "Tart"
+     ]
+    },
+    {
+     "link": "Piggy ___",
+     "level": 4,
+     "items": [
+      "Bank",
+      "Back",
+      "Tail",
+      "Wig"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Red carpet",
+   "fact": "The Academy Award statuette is nicknamed Oscar.",
+   "groups": [
+    {
+     "link": "Awards",
+     "level": 1,
+     "items": [
+      "Oscar",
+      "Emmy",
+      "Tony",
+      "Grammy"
+     ]
+    },
+    {
+     "link": "Sesame Street",
+     "level": 2,
+     "items": [
+      "Elmo",
+      "Bert",
+      "Ernie",
+      "Grover"
+     ]
+    },
+    {
+     "link": "Wildes and friends",
+     "level": 3,
+     "items": [
+      "Wilde",
+      "Shaw",
+      "Beckett",
+      "Yeats"
+     ]
+    },
+    {
+     "link": "___ Bear",
+     "level": 4,
+     "items": [
+      "Gummy",
+      "Teddy",
+      "Polar",
+      "Paddington"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Fabric of life",
+   "fact": "Silk comes from the cocoons of silkworms.",
+   "groups": [
+    {
+     "link": "Fabrics",
+     "level": 1,
+     "items": [
+      "Linen",
+      "Satin",
+      "Tweed",
+      "Velvet"
+     ]
+    },
+    {
+     "link": "Smooth talking",
+     "level": 2,
+     "items": [
+      "Glib",
+      "Slick",
+      "Suave",
+      "Silky"
+     ]
+    },
+    {
+     "link": "Underground",
+     "level": 3,
+     "items": [
+      "Tube",
+      "Metro",
+      "Subway",
+      "Burrow"
+     ]
+    },
+    {
+     "link": "Pasta",
+     "level": 4,
+     "items": [
+      "Penne",
+      "Orzo",
+      "Fusilli",
+      "Rigatoni"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Mind the gap",
+   "fact": "The London Underground opened in 1863.",
+   "groups": [
+    {
+     "link": "London Underground lines",
+     "level": 1,
+     "items": [
+      "Bakerloo",
+      "Jubilee",
+      "Circle",
+      "District"
+     ]
+    },
+    {
+     "link": "Famous queens",
+     "level": 2,
+     "items": [
+      "Boudica",
+      "Cleopatra",
+      "Nefertiti",
+      "Victoria"
+     ]
+    },
+    {
+     "link": "Shapes",
+     "level": 3,
+     "items": [
+      "Square",
+      "Oval",
+      "Crescent",
+      "Cone"
+     ]
+    },
+    {
+     "link": "___ Cross",
+     "level": 4,
+     "items": [
+      "King's",
+      "Red",
+      "Charing",
+      "Hot"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Cat nap",
+   "fact": "Cats sleep for a large part of the day.",
+   "groups": [
+    {
+     "link": "Cat breeds",
+     "level": 1,
+     "items": [
+      "Siamese",
+      "Persian",
+      "Bengal",
+      "Sphynx"
+     ]
+    },
+    {
+     "link": "Sleep",
+     "level": 2,
+     "items": [
+      "Doze",
+      "Snooze",
+      "Kip",
+      "Slumber"
+     ]
+    },
+    {
+     "link": "Big ___",
+     "level": 3,
+     "items": [
+      "Ben",
+      "Apple",
+      "Top",
+      "Dipper"
+     ]
+    },
+    {
+     "link": "Cat___",
+     "level": 4,
+     "items": [
+      "Walk",
+      "Nip",
+      "Fish",
+      "Kin"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Brew",
+   "fact": "Tea is made from the leaves of Camellia sinensis.",
+   "groups": [
+    {
+     "link": "Teas",
+     "level": 1,
+     "items": [
+      "Assam",
+      "Darjeeling",
+      "Oolong",
+      "Matcha"
+     ]
+    },
+    {
+     "link": "Coffees",
+     "level": 2,
+     "items": [
+      "Mocha",
+      "Latte",
+      "Cortado",
+      "Americano"
+     ]
+    },
+    {
+     "link": "Brewing ___ (to be plotting)",
+     "level": 3,
+     "items": [
+      "Storm",
+      "Trouble",
+      "Mischief",
+      "Revolt"
+     ]
+    },
+    {
+     "link": "___ pot",
+     "level": 4,
+     "items": [
+      "Tea",
+      "Flower",
+      "Jack",
+      "Melting"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Lights out",
+   "fact": "The Great Bear contains the Plough.",
+   "groups": [
+    {
+     "link": "Constellations",
+     "level": 1,
+     "items": [
+      "Orion",
+      "Lyra",
+      "Cygnus",
+      "Draco"
+     ]
+    },
+    {
+     "link": "Candle things",
+     "level": 2,
+     "items": [
+      "Wick",
+      "Wax",
+      "Flame",
+      "Holder"
+     ]
+    },
+    {
+     "link": "Harry Potter houses and halls",
+     "level": 3,
+     "items": [
+      "Gryffindor",
+      "Hufflepuff",
+      "Ravenclaw",
+      "Slytherin"
+     ]
+    },
+    {
+     "link": "Shooting ___",
+     "level": 4,
+     "items": [
+      "Star",
+      "Gallery",
+      "Range",
+      "Pain"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Snow day",
+   "fact": "No two snow crystals grow in exactly the same conditions.",
+   "groups": [
+    {
+     "link": "Winter sports",
+     "level": 1,
+     "items": [
+      "Luge",
+      "Curling",
+      "Biathlon",
+      "Skeleton"
+     ]
+    },
+    {
+     "link": "Things you wear for the cold",
+     "level": 2,
+     "items": [
+      "Mittens",
+      "Scarf",
+      "Beanie",
+      "Earmuffs"
+     ]
+    },
+    {
+     "link": "Parts of the skeleton",
+     "level": 3,
+     "items": [
+      "Sternum",
+      "Pelvis",
+      "Patella",
+      "Clavicle"
+     ]
+    },
+    {
+     "link": "Hair styling",
+     "level": 4,
+     "items": [
+      "Perm",
+      "Crimp",
+      "Blow-dry",
+      "Braid"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Map reading",
+   "fact": "Russia spans eleven time zones.",
+   "groups": [
+    {
+     "link": "US states",
+     "level": 1,
+     "items": [
+      "Georgia",
+      "Carolina",
+      "Virginia",
+      "Montana"
+     ]
+    },
+    {
+     "link": "Countries",
+     "level": 2,
+     "items": [
+      "Jordan",
+      "Chad",
+      "Togo",
+      "Mali"
+     ]
+    },
+    {
+     "link": "Friends characters",
+     "level": 3,
+     "items": [
+      "Monica",
+      "Phoebe",
+      "Rachel",
+      "Ross"
+     ]
+    },
+    {
+     "link": "Michael ___",
+     "level": 4,
+     "items": [
+      "Jackson",
+      "Bublé",
+      "Caine",
+      "Palin"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Sweet tooth",
+   "fact": "White chocolate contains cocoa butter but no cocoa solids.",
+   "groups": [
+    {
+     "link": "Sweets",
+     "level": 1,
+     "items": [
+      "Fudge",
+      "Toffee",
+      "Nougat",
+      "Liquorice"
+     ]
+    },
+    {
+     "link": "Cakes",
+     "level": 2,
+     "items": [
+      "Sponge",
+      "Battenberg",
+      "Madeira",
+      "Simnel"
+     ]
+    },
+    {
+     "link": "To fiddle the figures",
+     "level": 3,
+     "items": [
+      "Cook",
+      "Doctor",
+      "Massage",
+      "Skew"
+     ]
+    },
+    {
+     "link": "___ cake",
+     "level": 4,
+     "items": [
+      "Fish",
+      "Rice",
+      "Pan",
+      "Cup"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Orchestra pit",
+   "fact": "An orchestra usually tunes to an A given by the oboe.",
+   "groups": [
+    {
+     "link": "Woodwind",
+     "level": 1,
+     "items": [
+      "Flute",
+      "Clarinet",
+      "Bassoon",
+      "Piccolo"
+     ]
+    },
+    {
+     "link": "Brass",
+     "level": 2,
+     "items": [
+      "Trumpet",
+      "Trombone",
+      "Cornet",
+      "Tuba"
+     ]
+    },
+    {
+     "link": "Drinking glasses",
+     "level": 3,
+     "items": [
+      "Coupe",
+      "Tumbler",
+      "Goblet",
+      "Snifter"
+     ]
+    },
+    {
+     "link": "Things you can blow",
+     "level": 4,
+     "items": [
+      "Nose",
+      "Fuse",
+      "Kiss",
+      "Bubble"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Heroes",
+   "fact": "Tove Jansson, who created the Moomins, wrote in Swedish.",
+   "groups": [
+    {
+     "link": "Astrid Lindgren characters",
+     "level": 1,
+     "items": [
+      "Pippi",
+      "Emil",
+      "Ronia",
+      "Karlsson"
+     ]
+    },
+    {
+     "link": "Roald Dahl title characters",
+     "level": 2,
+     "items": [
+      "Matilda",
+      "James",
+      "Charlie",
+      "Danny"
+     ]
+    },
+    {
+     "link": "Dances",
+     "level": 3,
+     "items": [
+      "Charleston",
+      "Lambada",
+      "Flamenco",
+      "Mambo"
+     ]
+    },
+    {
+     "link": "Peanuts characters",
+     "level": 4,
+     "items": [
+      "Snoopy",
+      "Linus",
+      "Lucy",
+      "Schroeder"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Toolbox",
+   "fact": "A carpenter's rule: measure twice, cut once.",
+   "groups": [
+    {
+     "link": "Tools",
+     "level": 1,
+     "items": [
+      "Mallet",
+      "Chisel",
+      "Plane",
+      "Awl"
+     ]
+    },
+    {
+     "link": "Fasteners",
+     "level": 2,
+     "items": [
+      "Nail",
+      "Screw",
+      "Rivet",
+      "Staple"
+     ]
+    },
+    {
+     "link": "Parts of a hand or foot",
+     "level": 3,
+     "items": [
+      "Palm",
+      "Knuckle",
+      "Arch",
+      "Heel"
+     ]
+    },
+    {
+     "link": "Ways to travel by air",
+     "level": 4,
+     "items": [
+      "Jet",
+      "Glider",
+      "Balloon",
+      "Zeppelin"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Dessert island",
+   "fact": "Iceland has many active volcanoes.",
+   "groups": [
+    {
+     "link": "Greek islands",
+     "level": 1,
+     "items": [
+      "Rhodes",
+      "Naxos",
+      "Lesbos",
+      "Corfu"
+     ]
+    },
+    {
+     "link": "Volcanoes",
+     "level": 2,
+     "items": [
+      "Etna",
+      "Vesuvius",
+      "Hekla",
+      "Fuji"
+     ]
+    },
+    {
+     "link": "Car makers",
+     "level": 3,
+     "items": [
+      "Volvo",
+      "Fiat",
+      "Skoda",
+      "Renault"
+     ]
+    },
+    {
+     "link": "Ben ___",
+     "level": 4,
+     "items": [
+      "Nevis",
+      "Hur",
+      "Affleck",
+      "Kingsley"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "In the library",
+   "fact": "The word \"bookworm\" comes from insects that bore through books.",
+   "groups": [
+    {
+     "link": "Genres",
+     "level": 1,
+     "items": [
+      "Mystery",
+      "Romance",
+      "Fantasy",
+      "Western"
+     ]
+    },
+    {
+     "link": "Dickens first names",
+     "level": 2,
+     "items": [
+      "Oliver",
+      "Nicholas",
+      "David",
+      "Martin"
+     ]
+    },
+    {
+     "link": "Named winds",
+     "level": 3,
+     "items": [
+      "Bora",
+      "Mistral",
+      "Sirocco",
+      "Zephyr"
+     ]
+    },
+    {
+     "link": "Things with a cover",
+     "level": 4,
+     "items": [
+      "Duvet",
+      "Manhole",
+      "Book",
+      "Magazine"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Green fingers",
+   "fact": "Tomatoes are botanically fruits.",
+   "groups": [
+    {
+     "link": "Root vegetables",
+     "level": 1,
+     "items": [
+      "Carrot",
+      "Parsnip",
+      "Turnip",
+      "Beetroot"
+     ]
+    },
+    {
+     "link": "Gourds and squashes",
+     "level": 2,
+     "items": [
+      "Pumpkin",
+      "Courgette",
+      "Marrow",
+      "Butternut"
+     ]
+    },
+    {
+     "link": "Shades of orange",
+     "level": 3,
+     "items": [
+      "Ginger",
+      "Amber",
+      "Tangerine",
+      "Apricot"
+     ]
+    },
+    {
+     "link": "Couch ___",
+     "level": 4,
+     "items": [
+      "Potato",
+      "Surfing",
+      "Grass",
+      "Cushion"
+     ]
+    }
+   ]
   }
  ]
 }

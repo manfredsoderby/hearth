@@ -1557,6 +1557,426 @@
      ]
     }
    ]
+  },
+  {
+   "area": "Marie Curie",
+   "questions": [
+    {
+     "q": "Marie Curie named the element polonium after which country?",
+     "answers": [
+      "Poland",
+      "Polen"
+     ],
+     "fact": "She was born in Warsaw.",
+     "sources": [
+      "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/facts",
+      "https://www.nobelprize.org/prizes/physics/1903/marie-curie/biographical/"
+     ]
+    },
+    {
+     "q": "Marie Curie won Nobel Prizes in two sciences. Physics was one; what was the other?",
+     "answers": [
+      "Chemistry",
+      "Kemi"
+     ],
+     "fact": "Physics in 1903, chemistry in 1911.",
+     "sources": [
+      "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/facts",
+      "https://www.nobelprize.org/prizes/physics/1903/marie-curie/biographical/"
+     ]
+    },
+    {
+     "q": "What was the first name of Marie Curie's husband, who shared the physics prize?",
+     "answers": [
+      "Pierre"
+     ],
+     "fact": "Henri Becquerel got the other half of that 1903 prize.",
+     "sources": [
+      "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/facts",
+      "https://www.nobelprize.org/prizes/physics/1903/marie-curie/biographical/"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Eiffel Tower",
+   "questions": [
+    {
+     "q": "The Eiffel Tower was built for a World's Fair held in which year?",
+     "answers": [
+      "1889"
+     ],
+     "fact": "The fair marked 100 years since the French Revolution.",
+     "sources": [
+      "https://toureiffel.paris/en/the-monument/history",
+      "https://www.toureiffel.paris/en/news/history-and-culture/why-does-eiffel-tower-change-size"
+     ]
+    },
+    {
+     "q": "In hot weather, what happens to the height of the Eiffel Tower?",
+     "answers": [
+      "It grows",
+      "Taller",
+      "It gets taller",
+      "It expands",
+      "Gets bigger"
+     ],
+     "fact": "Metal expands in heat.",
+     "sources": [
+      "https://toureiffel.paris/en/the-monument/history",
+      "https://www.toureiffel.paris/en/news/history-and-culture/why-does-eiffel-tower-change-size"
+     ]
+    },
+    {
+     "q": "The Eiffel Tower stands beside which river?",
+     "answers": [
+      "The Seine",
+      "Seine"
+     ],
+     "fact": "It stands at the end of the Champ de Mars.",
+     "sources": [
+      "https://toureiffel.paris/en/the-monument/history",
+      "https://www.toureiffel.paris/en/news/history-and-culture/why-does-eiffel-tower-change-size"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Moomins",
+   "questions": [
+    {
+     "q": "Who created the Moomins?",
+     "answers": [
+      "Tove Jansson"
+     ],
+     "fact": "She was a Finnish writer and artist who wrote in Swedish.",
+     "sources": [
+      "https://finland.fi/?p=78878",
+      "https://Www.Wikipedia.org/wiki/Tove_Jansson"
+     ],
+     "person": true
+    },
+    {
+     "q": "Which friend of Moomintroll wears a green hat, plays the harmonica and leaves for the winter?",
+     "answers": [
+      "Snufkin",
+      "Snusmumriken"
+     ],
+     "fact": "He comes back in spring.",
+     "sources": [
+      "https://finland.fi/?p=78878",
+      "https://Www.Wikipedia.org/wiki/Tove_Jansson"
+     ]
+    },
+    {
+     "q": "What is the name of the tiny, fierce girl with her hair in a topknot?",
+     "answers": [
+      "Little My",
+      "Lilla My",
+      "My"
+     ],
+     "fact": "She is the Mymble's daughter.",
+     "sources": [
+      "https://finland.fi/?p=78878",
+      "https://Www.Wikipedia.org/wiki/Tove_Jansson"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Studio Ghibli",
+   "questions": [
+    {
+     "q": "Which Ghibli creature is on the studio's logo?",
+     "answers": [
+      "Totoro"
+     ],
+     "fact": "My Neighbor Totoro came out in 1988.",
+     "sources": [
+      "https://www.Wikipedia.org/wiki/Studio_Ghibli",
+      "https://www.nippon.com/en/japan-topics/b21000/"
+     ]
+    },
+    {
+     "q": "In Kiki's Delivery Service, what is the name of Kiki's black cat?",
+     "answers": [
+      "Jiji"
+     ],
+     "fact": "Kiki is a young witch who starts a delivery business.",
+     "sources": [
+      "https://www.Wikipedia.org/wiki/Studio_Ghibli",
+      "https://www.nippon.com/en/japan-topics/b21000/"
+     ]
+    },
+    {
+     "q": "In Spirited Away, Chihiro's parents are turned into which animals?",
+     "answers": [
+      "Pigs",
+      "Pig",
+      "Grisar"
+     ],
+     "fact": "They eat food that was not meant for them.",
+     "sources": [
+      "https://www.Wikipedia.org/wiki/Studio_Ghibli",
+      "https://www.nippon.com/en/japan-topics/b21000/"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Hans Christian Andersen",
+   "questions": [
+    {
+     "q": "In which Danish city was Hans Christian Andersen born?",
+     "answers": [
+      "Odense"
+     ],
+     "fact": "He was born in 1805.",
+     "sources": [
+      "https://www.visitdenmark.com/denmark/things-do/history-heritage/hans-christian-andersen",
+      "https://www.history.com/this-day-in-history/hans-christian-andersen-is-born"
+     ]
+    },
+    {
+     "q": "What does Andersen's ugly duckling turn out to be?",
+     "answers": [
+      "A swan",
+      "Swan",
+      "Svan"
+     ],
+     "fact": "The tale was first published in the 1840s.",
+     "sources": [
+      "https://www.visitdenmark.com/denmark/things-do/history-heritage/hans-christian-andersen",
+      "https://www.history.com/this-day-in-history/hans-christian-andersen-is-born"
+     ]
+    },
+    {
+     "q": "A famous statue in Copenhagen harbour shows which Andersen character?",
+     "answers": [
+      "The Little Mermaid",
+      "Little Mermaid",
+      "Den lille havfrue",
+      "Lilla sjöjungfrun"
+     ],
+     "fact": "It was unveiled in 1913.",
+     "sources": [
+      "https://www.visitdenmark.com/denmark/things-do/history-heritage/hans-christian-andersen",
+      "https://www.history.com/this-day-in-history/hans-christian-andersen-is-born"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Octopuses",
+   "questions": [
+    {
+     "q": "How many hearts does an octopus have?",
+     "answers": [
+      "3",
+      "Three"
+     ],
+     "fact": "Two pump blood through the gills and one round the body.",
+     "sources": [
+      "https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/",
+      "https://livescience.com/55478-octopus-facts.html"
+     ]
+    },
+    {
+     "q": "What colour is an octopus's blood?",
+     "answers": [
+      "Blue",
+      "Blå"
+     ],
+     "fact": "It carries oxygen with copper rather than iron.",
+     "sources": [
+      "https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/",
+      "https://livescience.com/55478-octopus-facts.html"
+     ]
+    },
+    {
+     "q": "What dark liquid does an octopus squirt to escape?",
+     "answers": [
+      "Ink",
+      "Bläck"
+     ],
+     "fact": "The cloud hides its retreat.",
+     "sources": [
+      "https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/",
+      "https://livescience.com/55478-octopus-facts.html"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Leonardo da Vinci",
+   "questions": [
+    {
+     "q": "In which Paris museum does the Mona Lisa hang?",
+     "answers": [
+      "The Louvre",
+      "Louvre",
+      "Louvren"
+     ],
+     "fact": "The painting is on a wood panel.",
+     "sources": [
+      "https://www.nationalgallery.org.uk/artists/leonardo-da-vinci",
+      "https://www.metmuseum.org/toah/hd/leon/hd_leon.htm"
+     ]
+    },
+    {
+     "q": "In which city is Leonardo's The Last Supper?",
+     "answers": [
+      "Milan",
+      "Milano"
+     ],
+     "fact": "It is painted on a dining hall wall at Santa Maria delle Grazie.",
+     "sources": [
+      "https://www.nationalgallery.org.uk/artists/leonardo-da-vinci",
+      "https://www.metmuseum.org/toah/hd/leon/hd_leon.htm"
+     ]
+    },
+    {
+     "q": "What was unusual about the direction of the writing in Leonardo's notebooks?",
+     "answers": [
+      "Mirror writing",
+      "Backwards",
+      "Right to left",
+      "Mirrored",
+      "Spegelvänt"
+     ],
+     "fact": "He was left-handed.",
+     "sources": [
+      "https://www.nationalgallery.org.uk/artists/leonardo-da-vinci",
+      "https://www.metmuseum.org/toah/hd/leon/hd_leon.htm"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Wimbledon",
+   "questions": [
+    {
+     "q": "What surface is Wimbledon played on?",
+     "answers": [
+      "Grass",
+      "Gräs"
+     ],
+     "fact": "It is the only one of the four big tournaments still on it.",
+     "sources": [
+      "https://www.lta.org.uk/fan-zone/grand-slam/wimbledon-championships/facts-you-didnt-know-about-wimbledon/",
+      "https://www.visitbritain.com/au/en/media/story-ideas/experience-wimbledons-history-heritage-and-traditions"
+     ]
+    },
+    {
+     "q": "What colour must the players wear at Wimbledon?",
+     "answers": [
+      "White",
+      "Vit"
+     ],
+     "fact": "The rule is strict, even for trims.",
+     "sources": [
+      "https://www.lta.org.uk/fan-zone/grand-slam/wimbledon-championships/facts-you-didnt-know-about-wimbledon/",
+      "https://www.visitbritain.com/au/en/media/story-ideas/experience-wimbledons-history-heritage-and-traditions"
+     ]
+    },
+    {
+     "q": "Which fruit is traditionally eaten with cream at Wimbledon?",
+     "answers": [
+      "Strawberries",
+      "Strawberry",
+      "Jordgubbar"
+     ],
+     "fact": "It is the best known snack of the fortnight.",
+     "sources": [
+      "https://www.lta.org.uk/fan-zone/grand-slam/wimbledon-championships/facts-you-didnt-know-about-wimbledon/",
+      "https://www.visitbritain.com/au/en/media/story-ideas/experience-wimbledons-history-heritage-and-traditions"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The modern Olympics",
+   "questions": [
+    {
+     "q": "Which city hosted the first modern Olympic Games?",
+     "answers": [
+      "Athens",
+      "Aten"
+     ],
+     "fact": "They opened in April 1896.",
+     "sources": [
+      "https://olympics.com/en/olympic-games/athens-1896",
+      "https://olympics.com/en/olympic-games/athens-1896/medal-design"
+     ]
+    },
+    {
+     "q": "How many rings are on the Olympic flag?",
+     "answers": [
+      "5",
+      "Five"
+     ],
+     "fact": "They stand for the parts of the world coming together.",
+     "sources": [
+      "https://olympics.com/en/olympic-games/athens-1896",
+      "https://olympics.com/en/olympic-games/athens-1896/medal-design"
+     ]
+    },
+    {
+     "q": "What were winners given at the 1896 Games instead of a gold medal?",
+     "answers": [
+      "Silver medal",
+      "Silver",
+      "A silver medal and an olive branch",
+      "Olive branch"
+     ],
+     "fact": "Gold came later.",
+     "sources": [
+      "https://olympics.com/en/olympic-games/athens-1896",
+      "https://olympics.com/en/olympic-games/athens-1896/medal-design"
+     ]
+    }
+   ]
+  },
+  {
+   "area": "The Great Gatsby",
+   "questions": [
+    {
+     "q": "Who wrote The Great Gatsby?",
+     "answers": [
+      "F. Scott Fitzgerald",
+      "Fitzgerald"
+     ],
+     "fact": "It was published in 1925.",
+     "sources": [
+      "https://en.wikipedia.com/wiki/Great_Gatsby",
+      "https://www.sparknotes.com/lit/Gatsby/facts/"
+     ],
+     "person": true
+    },
+    {
+     "q": "What colour is the light Gatsby watches across the bay?",
+     "answers": [
+      "Green",
+      "Grön"
+     ],
+     "fact": "It is at the end of Daisy's dock.",
+     "sources": [
+      "https://en.wikipedia.com/wiki/Great_Gatsby",
+      "https://www.sparknotes.com/lit/Gatsby/facts/"
+     ]
+    },
+    {
+     "q": "What is the first name of Daisy's cousin, who tells the story?",
+     "answers": [
+      "Nick"
+     ],
+     "fact": "His surname is Carraway.",
+     "sources": [
+      "https://en.wikipedia.com/wiki/Great_Gatsby",
+      "https://www.sparknotes.com/lit/Gatsby/facts/"
+     ]
+    }
+   ]
   }
  ]
 }
