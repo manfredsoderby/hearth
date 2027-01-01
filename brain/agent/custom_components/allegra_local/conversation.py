@@ -21,12 +21,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util, slugify
 
-from .brain import SCHEMA, Say, actions, instructions
+from .brain import MISS, SCHEMA, Say, actions, instructions
 from .const import (CONF_FALLBACK, CONF_URL, FIRST_TOKEN_TIMEOUT, HA_STREAM_CHARS, HISTORY_TURNS, REPLY_TIMEOUT,
                     WARM_EVERY)
 
 _LOGGER = logging.getLogger(__name__)
 SORRY = "Sorry, I can't reach my brain right now."
+TV_COMMANDS = ("pause", "resume", "next", "previous", "volume_up", "volume_down", "mute", "turn_on", "turn_off")
+NOT_DONE = ("sorry", "i couldn't", "i could not", "i heard", "nothing is queued")  # local answers worth saying
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -43,6 +45,7 @@ class AllegraLocalAgent(ConversationEntity):
         self.entry = entry
         self._attr_unique_id = entry.entry_id
         self.history: OrderedDict[str, list[dict]] = OrderedDict()
+        self.missed: set[str] = set()   # conversations whose last turn was a miss
 
     @property
     def supported_languages(self):
@@ -98,6 +101,20 @@ class AllegraLocalAgent(ConversationEntity):
                 f"time {dt_util.now():%H:%M}; lights: {', '.join(lights) or 'none'}; "
                 f"playing: {', '.join(music[:2]) or 'nothing'}.)\nThe person says: ")
 
+    def noisy(self) -> bool:
+        """Is anything making sound? If so, a miss must not open the microphone again."""
+        tvs = [e.entity_id for e in er.async_get(self.hass).entities.values()
+               if e.platform == "androidtv_remote" and e.domain == "media_player"]
+        tv = self.hass.states.get(tvs[0]) if tvs else None
+        if tv is None or tv.state in ("unknown", "unavailable"):
+            return True
+        cast = self.hass.states.get("media_player.tv")
+        if (tv.state == "on" and not tv.attributes.get("is_volume_muted") and tv.attributes.get("volume_level") != 0
+                and not (cast and cast.state == "paused") and tv.attributes.get("app_id") != "com.hearth.tv"):
+            return True
+        return any(s.state == "playing" and s.entity_id not in tvs and not s.attributes.get("is_volume_muted")
+                   and s.attributes.get("volume_level") != 0 for s in self.hass.states.async_all("media_player"))
+
     # ----- one sentence -----
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
@@ -107,7 +124,7 @@ class AllegraLocalAgent(ConversationEntity):
         messages = [{"role": "system", "content": instructions(list(rooms))}, *past, turn]
         say = Say()
         async for _ in chat_log.async_add_delta_content_stream(
-                self.entity_id, self.reply(user_input, messages, say, rooms)):
+                self.entity_id, self.reply(user_input, messages, say, rooms, chat_log.conversation_id)):
             pass
         if say.raw:
             self.history[chat_log.conversation_id] = [*past, turn, {"role": "assistant", "content": say.raw}][-2 * HISTORY_TURNS:]
@@ -121,16 +138,20 @@ class AllegraLocalAgent(ConversationEntity):
         return ConversationResult(response=response, conversation_id=chat_log.conversation_id,
                                   continue_conversation=spoken.endswith("?"))
 
-    async def reply(self, user_input, messages, say: Say, rooms):
+    async def reply(self, user_input, messages, say: Say, rooms, cid: str):
         """The words to speak, as they arrive; then whatever needs doing."""
         yield {"role": "assistant"}
-        spoken, padded = "", False
+        spoken, held, padded = "", "", False
         try:
             async for piece in self.stream_brain(messages):
                 new = say.feed(piece)
                 if new:
-                    spoken += new
-                    yield {"content": new}
+                    held += new
+                    # hold the words back while they may still turn out to be the miss line
+                    if spoken or not (MISS.startswith(held) or held.startswith(MISS)):
+                        spoken += held
+                        yield {"content": held}
+                        held = ""
                 if say.done and not padded:
                     padded = True
                     if 0 < len(spoken) <= HA_STREAM_CHARS and '"name"' not in say.raw:
@@ -142,13 +163,25 @@ class AllegraLocalAgent(ConversationEntity):
                 say.raw = ""
                 yield {"content": await self.claude(user_input)}
                 return
+        if held and held.startswith(MISS) and not actions(say.raw):
+            # one silent second chance, and only in a quiet room: the question mark reopens the microphone
+            again = cid not in self.missed and not self.noisy()
+            self.missed.add(cid) if again else self.missed.discard(cid)
+            yield {"content": MISS + ("?" if again else ".")}
+            return
+        self.missed.discard(cid)
+        if held:
+            yield {"content": held}
         problems = []
         for name, args in actions(say.raw):
             if name == "ask_claude":
                 yield {"content": " " + await self.claude(user_input)}
                 continue
             try:
-                if not await self.act(name, args, rooms, user_input):
+                done = await self.act(name, args, rooms, user_input)
+                if isinstance(done, str):   # the house has something to say, such as "no match on Spotify"
+                    yield {"content": " " + done}
+                elif not done:
                     problems.append(name)
             except Exception:  # noqa: BLE001 - one failed action must not silence her
                 _LOGGER.exception("Action %s %s failed", name, args)
@@ -189,17 +222,21 @@ class AllegraLocalAgent(ConversationEntity):
             _LOGGER.warning("Back-up agent %s failed: %s", fallback, e)
             return SORRY
 
-    async def local(self, sentence: str, user_input: ConversationInput) -> bool:
+    async def local(self, sentence: str, user_input: ConversationInput) -> bool | str:
         """Let Home Assistant's own sentences do it, so timers, reminders and lists behave as they do by voice."""
         result = await conversation.async_converse(
             self.hass, sentence, None, user_input.context, language=user_input.language,
             agent_id="conversation.home_assistant", device_id=user_input.device_id,
             satellite_id=user_input.satellite_id)
-        return result.response.response_type != intent.IntentResponseType.ERROR
+        if result.response.response_type == intent.IntentResponseType.ERROR:
+            return False
+        answer = (result.response.speech.get("plain", {}).get("speech") or "").strip()
+        return answer if answer.lower().startswith(NOT_DONE) else True
 
     async def act(self, name: str, args: dict, rooms: dict, user_input: ConversationInput) -> bool:
         if name.startswith("light_"):
-            ids = rooms.get(slugify(str(args.get("room", ""))))
+            room = slugify(str(args.get("room", "")))
+            ids = [i for found in rooms.values() for i in found] if room == "all" else rooms.get(room)
             if not ids:
                 return False
             data: dict = {"entity_id": ids}
@@ -214,16 +251,31 @@ class AllegraLocalAgent(ConversationEntity):
                 async_call_later(self.hass, minutes * 60, off)
             return True
         text = {k: " ".join(str(v).split()) for k, v in args.items()}
-        if name == "timer_set":
-            label = f" called {text['name']}" if text.get("name") else ""
-            return await self.local(f"set a timer for {int(float(text['minutes']))} minutes{label}", user_input)
-        sentence = {
-            "timer_cancel": f"cancel the {text.get('name', '')} timer",
-            "music_play": f"play {text.get('query', 'some music')}",
-            "music_pause": "pause the music",
-            "music_resume": "resume the music",
-            "tv_open": f"open {text.get('app', '')} on the TV",
-            "reminder_set": f"remind me {text.get('when', '')} to {text.get('text', '')}",
-            "shopping_add": f"add {text.get('item', '')} to the shopping list",
-        }[name]
+        if name == "tv":
+            command = text.get("command", "").lower().replace(" ", "_")
+            if command not in TV_COMMANDS or not self.hass.services.has_service("script", "allegra_tv_control"):
+                return False
+            await self.hass.services.async_call("script", "allegra_tv_control", {"action": command},
+                                                blocking=True, context=user_input.context)
+            return True
+        if name == "volume":
+            level = text.get("level", "").lower().rstrip("%")
+            sentence = f"turn the volume {level}" if level in ("up", "down") else f"set the volume to {int(float(level))}"
+        elif name == "timer_set":
+            sentence = f"set a timer for {int(float(text['minutes']))} minutes"
+        elif name == "reminder_set":
+            when = text.get("when", "")
+            when = f"at {when}" if when[:1].isdigit() else when
+            sentence = f"remind me to {text.get('text', '')} {when}".strip()
+        else:
+            sentence = {
+                "timer_cancel": "cancel the timer",
+                "music_play": f"play {text.get('query', 'some music')}",
+                "music_pause": "pause the music",
+                "music_resume": "resume the music",
+                "music_stop": "stop the music",
+                "music_next": "next song",
+                "music_previous": "previous song",
+                "shopping_add": f"add {text.get('item', '')} to the shopping list",
+            }[name]
         return await self.local(sentence, user_input)

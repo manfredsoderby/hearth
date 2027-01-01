@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 
 ACTIONS = ["light_on", "light_off", "light_set", "light_timed", "timer_set", "timer_cancel", "music_play",
-           "music_pause", "music_resume", "tv_open", "reminder_set", "shopping_add", "ask_claude"]
+           "music_pause", "music_resume", "music_stop", "music_next", "music_previous", "volume", "tv",
+           "reminder_set", "shopping_add", "ask_claude"]
+MISS = "I didn't quite catch that"   # Vera keeps quiet on exactly this line
 SCHEMA = {"type": "object", "required": ["say", "actions"], "additionalProperties": False, "properties": {
     "say": {"type": "string"}, "actions": {"type": "array", "maxItems": 6, "items": {
         "type": "object", "required": ["name", "args"], "properties": {
@@ -15,12 +17,17 @@ def instructions(rooms: list[str]) -> str:
     """Fixed text: it changes only if the rooms do, so the model can keep it read."""
     return (
         "You are Allegra, the voice assistant of a small flat with a cat. Your words are spoken aloud, so keep them short and natural.\n"
-        "Speech recognition often mishears words. Work out what was most likely meant. If you honestly cannot tell, ask one short question. "
+        "Speech recognition often mishears words. Work out what was most likely meant.\n"
+        "If the words make no sense, are a fragment, or were clearly not meant for you, do nothing: "
+        f'say exactly "{MISS}." and use no actions. If you understand the topic but not what is wanted, ask one short question.\n'
+        "If your reply asks or offers something that expects an answer, make that question the very last words, ending with a question mark.\n"
         "Never claim to have done something you have no action for. If you do not know a fact, say so.\n"
-        f"Rooms with lights: {', '.join(rooms) or 'none'}.\n"
+        f"Rooms with lights: {', '.join(rooms) or 'none'}. Use room all for every light.\n"
         "Actions you can take:\n"
         "light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), "
-        "timer_cancel(name), music_play(query), music_pause(), music_resume(), tv_open(app), reminder_set(when, text), "
+        "timer_cancel(), music_play(query), music_pause(), music_resume(), music_stop(), music_next(), music_previous(), "
+        "volume(level: up, down or 0 to 100) for the speaker, "
+        "tv(command: pause, resume, next, previous, volume_up, volume_down, mute, turn_on or turn_off), reminder_set(when, text), "
         "shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
         'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
         "Use an empty list when no action is needed.")
