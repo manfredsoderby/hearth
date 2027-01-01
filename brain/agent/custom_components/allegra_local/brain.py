@@ -27,7 +27,7 @@ def instructions(rooms: list[str]) -> str:
         "light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), "
         "timer_cancel(), music_play(query), music_pause(), music_resume(), music_stop(), music_next(), music_previous(), "
         "volume(level: up, down or 0 to 100) for the speaker, "
-        "tv(command: pause, resume, next, previous, volume_up, volume_down, mute, turn_on or turn_off), reminder_set(when, text), "
+        "tv(command: pause, resume, next, previous, volume_up, volume_down, mute, turn_on or turn_off; when asked to do something with the TV, use it and never refuse because of how things are now), reminder_set(when, text), "
         "shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
         'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
         "Use an empty list when no action is needed.")

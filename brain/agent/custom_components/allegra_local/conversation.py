@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections import OrderedDict
 from datetime import timedelta
 
@@ -28,6 +29,7 @@ from .const import (CONF_FALLBACK, CONF_URL, FIRST_TOKEN_TIMEOUT, HA_STREAM_CHAR
 _LOGGER = logging.getLogger(__name__)
 SORRY = "Sorry, I can't reach my brain right now."
 TV_COMMANDS = ("pause", "resume", "next", "previous", "volume_up", "volume_down", "mute", "turn_on", "turn_off")
+SPELLED_TV = re.compile(r"\b[Tt]\.? ?[Vv]\b\.?(?=(\?|!|,|$| ))")   # speech-to-text writes "T. V."
 NOT_DONE = ("sorry", "i couldn't", "i could not", "i heard", "nothing is queued")  # local answers worth saying
 
 
@@ -97,29 +99,35 @@ class AllegraLocalAgent(ConversationEntity):
             lights.append(f"{room} {'off' if not on else f'on {round(level / 2.55)}%' if level else 'on'}")
         music = [f"{s.attributes.get('media_title')} on {s.name}" for s in self.hass.states.async_all("media_player")
                  if s.state == "playing" and s.attributes.get("media_title")]
+        tv = self.tv()
         return ("(How things are now, for information only; do nothing about it unless asked: "
                 f"time {dt_util.now():%H:%M}; lights: {', '.join(lights) or 'none'}; "
-                f"playing: {', '.join(music[:2]) or 'nothing'}.)\nThe person says: ")
+                f"playing: {', '.join(music[:2]) or 'nothing'}; "
+                f"TV: {'unknown' if tv is None else 'off' if tv.state == 'off' else 'on'}.)\nThe person says: ")
+
+    def tv(self):
+        """The TV's own remote integration, which knows whether it is on; None without one."""
+        tvs = [e.entity_id for e in er.async_get(self.hass).entities.values()
+               if e.platform == "androidtv_remote" and e.domain == "media_player"]
+        return self.hass.states.get(tvs[0]) if tvs else None
 
     def noisy(self) -> bool:
         """Is anything making sound? If so, a miss must not open the microphone again."""
-        tvs = [e.entity_id for e in er.async_get(self.hass).entities.values()
-               if e.platform == "androidtv_remote" and e.domain == "media_player"]
-        tv = self.hass.states.get(tvs[0]) if tvs else None
+        tv = self.tv()
         if tv is None or tv.state in ("unknown", "unavailable"):
             return True
         cast = self.hass.states.get("media_player.tv")
         if (tv.state == "on" and not tv.attributes.get("is_volume_muted") and tv.attributes.get("volume_level") != 0
                 and not (cast and cast.state == "paused") and tv.attributes.get("app_id") != "com.hearth.tv"):
             return True
-        return any(s.state == "playing" and s.entity_id not in tvs and not s.attributes.get("is_volume_muted")
+        return any(s.state == "playing" and s.entity_id != tv.entity_id and not s.attributes.get("is_volume_muted")
                    and s.attributes.get("volume_level") != 0 for s in self.hass.states.async_all("media_player"))
 
     # ----- one sentence -----
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
         rooms = self.rooms()
-        turn = {"role": "user", "content": self.now_line(rooms) + user_input.text}
+        turn = {"role": "user", "content": self.now_line(rooms) + SPELLED_TV.sub("TV", user_input.text)}
         past = self.history.get(chat_log.conversation_id, [])
         messages = [{"role": "system", "content": instructions(list(rooms))}, *past, turn]
         say = Say()

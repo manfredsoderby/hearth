@@ -167,3 +167,15 @@ async def test_tv_and_music_controls(hass):
     assert tv[0].data == {"action": "volume_up"}
     assert sentences == ["next song", "set the volume to 40", "play x", "remind me to water the plants at 8"]
     assert "no match on Spotify" in speech(res)
+
+
+async def test_spelled_out_tv_reaches_the_model_as_tv(hass):
+    tv_off(hass)
+    seen = []
+    await setup(hass)
+    with brain(answer("Done.", ("tv", {"command": "pause"})), seen):
+        async_mock_service(hass, "script", "allegra_tv_control")
+        await say(hass, "Could you pause the T. V.?")
+    sent = seen[0][-1]["content"]
+    assert sent.endswith("Could you pause the TV?")
+    assert "TV: off" in sent
