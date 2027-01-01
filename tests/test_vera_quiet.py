@@ -49,7 +49,7 @@ def whole(text, **kw):
 
 
 def test_whole_reply_is_silent_but_well_formed():
-    for text in ("I didn't quite catch that.", "I didn’t quite catch what you said."):
+    for text in ("I didn't quite catch that.", "I didn’t quite catch what you said.", "I didn't quite catch that?"):
         said, sent = whole(text)
         assert said == []
         assert [e.type for e in sent] == [AudioStart(1, 2, 1).event().type, AudioChunk(1, 2, 1, b"").event().type,

@@ -1,5 +1,5 @@
 name: Vera
-version: "1.4.0"
+version: "1.4.1"
 slug: vera
 description: Allegra's voice. Pocket TTS with the Vera voice, as a local Wyoming speech service.
 url: https://github.com/manfredsoderby/hearth
