@@ -116,3 +116,13 @@ def test_say_is_read_while_the_answer_is_still_coming():
         s = Say()
         got = "".join(s.feed(raw[i:i + size]) for i in range(0, len(raw), size))
         assert got == 'He said "hi" \u00e9\U0001f600.\nBye' and s.done
+
+
+async def test_tv_control_runs_the_script(hass, aioclient_mock):
+    await setup(hass)
+    calls = async_mock_service(hass, "script", "allegra_tv_control")
+    answer = json.dumps({"say": "Next one.", "actions": [{"name": "tv_control", "args": {"action": "next"}}]})
+    with brain(answer):
+        result = await say(hass, "switch the song on the telly")
+    assert [c.data for c in calls] == [{"action": "next"}]
+    assert "Sorry" not in result.response.speech["plain"]["speech"]

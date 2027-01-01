@@ -27,6 +27,7 @@ from .const import (CONF_FALLBACK, CONF_URL, FIRST_TOKEN_TIMEOUT, HA_STREAM_CHAR
 
 _LOGGER = logging.getLogger(__name__)
 SORRY = "Sorry, I can't reach my brain right now."
+TV_ACTIONS = ("pause", "resume", "next", "previous", "volume_up", "volume_down", "mute", "turn_on", "turn_off")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -214,6 +215,12 @@ class AllegraLocalAgent(ConversationEntity):
                 async_call_later(self.hass, minutes * 60, off)
             return True
         text = {k: " ".join(str(v).split()) for k, v in args.items()}
+        if name == "tv_control":
+            if text.get("action") not in TV_ACTIONS or not self.hass.services.has_service("script", "allegra_tv_control"):
+                return False
+            await self.hass.services.async_call("script", "allegra_tv_control", {"action": text["action"]},
+                                                blocking=True, context=user_input.context)
+            return True
         if name == "timer_set":
             label = f" called {text['name']}" if text.get("name") else ""
             return await self.local(f"set a timer for {int(float(text['minutes']))} minutes{label}", user_input)

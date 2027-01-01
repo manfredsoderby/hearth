@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 ACTIONS = ["light_on", "light_off", "light_set", "light_timed", "timer_set", "timer_cancel", "music_play",
-           "music_pause", "music_resume", "tv_open", "reminder_set", "shopping_add", "ask_claude"]
+           "music_pause", "music_resume", "tv_open", "tv_control", "reminder_set", "shopping_add", "ask_claude"]
 SCHEMA = {"type": "object", "required": ["say", "actions"], "additionalProperties": False, "properties": {
     "say": {"type": "string"}, "actions": {"type": "array", "maxItems": 6, "items": {
         "type": "object", "required": ["name", "args"], "properties": {
@@ -20,8 +20,11 @@ def instructions(rooms: list[str]) -> str:
         f"Rooms with lights: {', '.join(rooms) or 'none'}.\n"
         "Actions you can take:\n"
         "light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), "
-        "timer_cancel(name), music_play(query), music_pause(), music_resume(), tv_open(app), reminder_set(when, text), "
+        "timer_cancel(name), music_play(query), music_pause(), music_resume(), tv_open(app), tv_control(action), reminder_set(when, text), "
         "shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
+        "You can control the TV with tv_control; action is one of pause, resume, next, previous, volume_up, volume_down, "
+        "mute, turn_on, turn_off. Use it when they mean the TV, also to switch the song playing on the TV. "
+        "You cannot choose a particular song or show on the TV.\n"
         'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
         "Use an empty list when no action is needed.")
 
