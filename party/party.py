@@ -217,7 +217,8 @@ def handler(room, opts, www=os.path.join(HERE, "www")):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            # pictures and fonts are kept by the screen for an hour, so a redraw does not fetch them again
+            self.send_header("Cache-Control", "max-age=3600" if ctype.startswith(("image/", "font/")) else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             for k, val in extra:
                 self.send_header(k, val)
