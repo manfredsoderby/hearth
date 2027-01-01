@@ -12,7 +12,7 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service  # noqa: E402
 
 from homeassistant.components import conversation  # noqa: E402
-from homeassistant.core import Context  # noqa: E402
+from homeassistant.core import Context, SupportsResponse  # noqa: E402
 from homeassistant.helpers import area_registry as ar, entity_registry as er, intent  # noqa: E402
 
 AGENT = Path(__file__).resolve().parent.parent / "brain" / "agent"
@@ -179,3 +179,57 @@ async def test_spelled_out_tv_reaches_the_model_as_tv(hass):
     sent = seen[0][-1]["content"]
     assert sent.endswith("Could you pause the TV?")
     assert "TV: off" in sent
+
+
+def todo(hass, items):
+    removed = async_mock_service(hass, "todo", "remove_item")
+
+    async def get(call):
+        return {call.data["entity_id"]: {"items": items}}
+    hass.services.async_register("todo", "get_items", get, supports_response=SupportsResponse.ONLY)
+    return removed
+
+
+async def test_reads_the_shopping_list_and_never_guesses_what_to_remove(hass):
+    await setup(hass)
+    removed = todo(hass, [{"uid": "1", "summary": "Oat milk"}, {"uid": "2", "summary": "Milk"},
+                          {"uid": "3", "summary": "Brown sugar"}, {"uid": "4", "summary": "Icing sugar"}])
+    with brain(answer("", ("shopping_list", {}))):
+        assert speech(await say(hass, "whats on the list")) == "On the shopping list: Oat milk, Milk, Brown sugar, Icing sugar."
+    with brain(answer("Done.", ("shopping_remove", {"item": "milk"}))):
+        await say(hass, "take the milk off")
+    assert [c.data["item"] for c in removed] == ["2"]
+    with brain(answer("", ("shopping_remove", {"item": "sugar"}))):
+        assert speech(await say(hass, "take the sugar off")) == "Which one: Brown sugar, or Icing sugar?"
+    assert len(removed) == 1
+
+
+async def test_wake_up_is_set_through_the_home_script(hass):
+    await setup(hass)
+    calls = []
+
+    async def wake(call):
+        calls.append(call.data)
+        return {"ok": True}
+    hass.services.async_register("script", "allegra_wake_me", wake, supports_response=SupportsResponse.OPTIONAL)
+    with brain(answer("I'll wake you at nine.", ("wake_me", {"time": "9:00"}))):
+        assert speech(await say(hass, "wake me at nine")) == "I'll wake you at nine."
+    assert calls[0] == {"time": "09:00", "replace": True}
+
+
+async def test_looking_back_answers_from_the_journal(hass):
+    await setup(hass)
+
+    async def look(call):
+        return {"result": "19:02 turned on the corridor light"}
+    hass.services.async_register("script", "look_back", look, supports_response=SupportsResponse.ONLY)
+    seen = []
+    replies = iter([answer("Let me check.", ("look_back", {"query": "corridor"})), answer("Yes, at seven.")])
+
+    async def stream(self, messages):
+        seen.append(messages)
+        yield next(replies)
+    with patch("custom_components.allegra_local.conversation.AllegraLocalAgent.stream_brain", stream):
+        spoken = speech(await say(hass, "did you turn on the corridor light"))
+    assert " ".join(spoken.split()) == "Let me check. Yes, at seven."
+    assert "19:02 turned on" in seen[1][-1]["content"]

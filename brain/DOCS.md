@@ -11,7 +11,8 @@ Runs Qwen4 35B-A3B on the hub (about 24 GB on disk, about 13 GB of memory) and i
 
 **What it does.** Commands Home Assistant already understands stay as they are. When it cannot make sense of the words it
 stays quiet, and listens once more only if nothing is making noise. Anything else goes to the local model,
-which answers and can switch lights, set timers and reminders, control music and add to the shopping list.
+which answers and can switch lights, set timers and reminders, control music, set wake-ups, read and change the shopping list and reminders,
+and look back in the journal. General knowledge it answers itself.
 News and specialist questions, and anything the model cannot answer in time, go to Claude.
 
 **Remove it.** Delete the second assistant and the integration, then uninstall the app and delete
