@@ -233,3 +233,15 @@ async def test_looking_back_answers_from_the_journal(hass):
         spoken = speech(await say(hass, "did you turn on the corridor light"))
     assert " ".join(spoken.split()) == "Let me check. Yes, at seven."
     assert "19:02 turned on" in seen[1][-1]["content"]
+
+
+async def test_a_long_talk_starts_over_instead_of_sliding(hass):
+    await setup(hass)
+    seen, cid = [], None
+    with brain(answer("Yes."), seen):
+        for i in range(9):
+            cid = (await say(hass, f"sentence {i}", cid)).conversation_id
+    sizes = [len(m) for m in seen]
+    assert sizes == [2, 4, 6, 8, 10, 12, 14, 4, 6]
+    for before, after in zip(seen, seen[1:]):   # each request only adds to the one before, except at the reset
+        assert after[:len(before)] == before or len(after) == 4

@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections import OrderedDict
 from datetime import timedelta
 
@@ -47,6 +48,7 @@ class AllegraLocalAgent(ConversationEntity):
         self.entry = entry
         self._attr_unique_id = entry.entry_id
         self.history: OrderedDict[str, list[dict]] = OrderedDict()
+        self.used = float("-inf")       # when a sentence last came in
         self.missed: set[str] = set()   # conversations whose last turn was a miss
 
     @property
@@ -60,6 +62,8 @@ class AllegraLocalAgent(ConversationEntity):
 
     @callback
     def _warm_later(self, _now) -> None:
+        if time.monotonic() - self.used < WARM_EVERY:
+            return   # warming in the middle of a talk would make the model read the whole talk again
         self.entry.async_create_background_task(self.hass, self.warm(), "allegra_local_warm")
 
     async def warm(self) -> None:
@@ -126,6 +130,7 @@ class AllegraLocalAgent(ConversationEntity):
     # ----- one sentence -----
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
+        self.used = time.monotonic()
         rooms = self.rooms()
         turn = {"role": "user", "content": self.now_line(rooms) + SPELLED_TV.sub("TV", user_input.text)}
         past = self.history.get(chat_log.conversation_id, [])
@@ -135,7 +140,10 @@ class AllegraLocalAgent(ConversationEntity):
                 self.entity_id, self.reply(user_input, messages, say, rooms, chat_log.conversation_id)):
             pass
         if say.raw:
-            self.history[chat_log.conversation_id] = [*past, turn, {"role": "assistant", "content": say.raw}][-2 * HISTORY_TURNS:]
+            kept = [*past, turn, {"role": "assistant", "content": say.raw}]
+            # Never slide the window one turn at a time: the model cannot drop the oldest turn from what it has read,
+            # so it would read all the kept turns again on every sentence. Start over from the last one instead.
+            self.history[chat_log.conversation_id] = kept if len(kept) <= 2 * HISTORY_TURNS else kept[-2:]
             self.history.move_to_end(chat_log.conversation_id)
             while len(self.history) > 8:
                 self.history.popitem(last=False)
