@@ -1,0 +1,21 @@
+name: Local brain
+version: "0.1.0"
+slug: brain
+description: "Runs Qwen4 35B-A3B on this hub for the Allegra local assistant. No port is opened to your network."
+url: https://github.com/manfredsoderby/hearth
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+map:
+  - homeassistant_config:rw   # only to put the conversation agent in custom_components (install_agent)
+# The model is large and can be fetched again: keep it out of backups.
+backup_exclude:
+  - "models/*"
+options:
+  threads: 5
+  install_agent: true
+schema:
+  threads: int(1,6)
+  install_agent: bool

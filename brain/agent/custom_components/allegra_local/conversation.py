@@ -1,0 +1,229 @@
+"""The conversation agent: the local model first, Claude when it cannot or should not answer."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections import OrderedDict
+from datetime import timedelta
+
+import aiohttp
+
+from homeassistant.components import conversation
+from homeassistant.components.conversation import (AssistantContent, ChatLog, ConversationEntity, ConversationInput,
+                                                   ConversationResult)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import MATCH_ALL
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.util import dt as dt_util, slugify
+
+from .brain import SCHEMA, Say, actions, instructions
+from .const import (CONF_FALLBACK, CONF_URL, FIRST_TOKEN_TIMEOUT, HA_STREAM_CHARS, HISTORY_TURNS, REPLY_TIMEOUT,
+                    WARM_EVERY)
+
+_LOGGER = logging.getLogger(__name__)
+SORRY = "Sorry, I can't reach my brain right now."
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    async_add_entities([AllegraLocalAgent(entry)])
+
+
+class AllegraLocalAgent(ConversationEntity):
+    _attr_has_entity_name = False
+    _attr_name = "Allegra Local"
+    _attr_supported_features = conversation.ConversationEntityFeature.CONTROL
+    _attr_supports_streaming = True
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self.entry = entry
+        self._attr_unique_id = entry.entry_id
+        self.history: OrderedDict[str, list[dict]] = OrderedDict()
+
+    @property
+    def supported_languages(self):
+        return MATCH_ALL
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_interval(self.hass, self._warm_later, timedelta(seconds=WARM_EVERY)))
+        self._warm_later(None)
+
+    @callback
+    def _warm_later(self, _now) -> None:
+        self.entry.async_create_background_task(self.hass, self.warm(), "allegra_local_warm")
+
+    async def warm(self) -> None:
+        """Have the model read the fixed instructions, so the first real sentence does not wait for that."""
+        body = {"messages": [{"role": "system", "content": instructions(list(self.rooms()))},
+                             {"role": "user", "content": "Hello."}], "max_tokens": 1, "cache_prompt": True}
+        try:
+            async with async_get_clientsession(self.hass).post(
+                    f"{self.entry.data[CONF_URL]}/v1/chat/completions", json=body,
+                    timeout=aiohttp.ClientTimeout(total=300)) as r:
+                await r.read()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            _LOGGER.debug("Local brain not ready: %s", e)
+
+    # ----- the house -----
+
+    def rooms(self) -> dict[str, list[str]]:
+        """Room name -> its light entities."""
+        entities, devices, areas = er.async_get(self.hass), dr.async_get(self.hass), ar.async_get(self.hass)
+        found: dict[str, list[str]] = {}
+        for entry in entities.entities.values():
+            if entry.domain != "light" or entry.disabled or entry.hidden or entry.entity_category:
+                continue
+            area_id = entry.area_id
+            if not area_id and entry.device_id and (device := devices.async_get(entry.device_id)):
+                area_id = device.area_id
+            if area_id and (area := areas.async_get_area(area_id)):
+                found.setdefault(slugify(area.name), []).append(entry.entity_id)
+        return {k: sorted(v) for k, v in sorted(found.items())}
+
+    def now_line(self, rooms: dict[str, list[str]]) -> str:
+        """What is on right now. It goes with the sentence, so the fixed instructions stay cached."""
+        lights = []
+        for room, ids in rooms.items():
+            on = [s for i in ids if (s := self.hass.states.get(i)) and s.state == "on"]
+            level = max((s.attributes.get("brightness") or 0 for s in on), default=0)
+            lights.append(f"{room} {'off' if not on else f'on {round(level / 2.55)}%' if level else 'on'}")
+        music = [f"{s.attributes.get('media_title')} on {s.name}" for s in self.hass.states.async_all("media_player")
+                 if s.state == "playing" and s.attributes.get("media_title")]
+        return ("(How things are now, for information only; do nothing about it unless asked: "
+                f"time {dt_util.now():%H:%M}; lights: {', '.join(lights) or 'none'}; "
+                f"playing: {', '.join(music[:2]) or 'nothing'}.)\nThe person says: ")
+
+    # ----- one sentence -----
+
+    async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
+        rooms = self.rooms()
+        turn = {"role": "user", "content": self.now_line(rooms) + user_input.text}
+        past = self.history.get(chat_log.conversation_id, [])
+        messages = [{"role": "system", "content": instructions(list(rooms))}, *past, turn]
+        say = Say()
+        async for _ in chat_log.async_add_delta_content_stream(
+                self.entity_id, self.reply(user_input, messages, say, rooms)):
+            pass
+        if say.raw:
+            self.history[chat_log.conversation_id] = [*past, turn, {"role": "assistant", "content": say.raw}][-2 * HISTORY_TURNS:]
+            self.history.move_to_end(chat_log.conversation_id)
+            while len(self.history) > 8:
+                self.history.popitem(last=False)
+        last = chat_log.content[-1]
+        spoken = (last.content or "").strip() if isinstance(last, AssistantContent) else ""
+        response = intent.IntentResponse(language=user_input.language)
+        response.async_set_speech(spoken)
+        return ConversationResult(response=response, conversation_id=chat_log.conversation_id,
+                                  continue_conversation=spoken.endswith("?"))
+
+    async def reply(self, user_input, messages, say: Say, rooms):
+        """The words to speak, as they arrive; then whatever needs doing."""
+        yield {"role": "assistant"}
+        spoken, padded = "", False
+        try:
+            async for piece in self.stream_brain(messages):
+                new = say.feed(piece)
+                if new:
+                    spoken += new
+                    yield {"content": new}
+                if say.done and not padded:
+                    padded = True
+                    if 0 < len(spoken) <= HA_STREAM_CHARS and '"name"' not in say.raw:
+                        # a short sentence would otherwise wait for the actions to be written out
+                        yield {"content": " " * (HA_STREAM_CHARS + 1 - len(spoken))}
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+            _LOGGER.warning("Local brain failed: %s", e)
+            if not spoken:
+                say.raw = ""
+                yield {"content": await self.claude(user_input)}
+                return
+        problems = []
+        for name, args in actions(say.raw):
+            if name == "ask_claude":
+                yield {"content": " " + await self.claude(user_input)}
+                continue
+            try:
+                if not await self.act(name, args, rooms, user_input):
+                    problems.append(name)
+            except Exception:  # noqa: BLE001 - one failed action must not silence her
+                _LOGGER.exception("Action %s %s failed", name, args)
+                problems.append(name)
+        if problems:
+            yield {"content": f" Sorry, I couldn't do the {problems[0].split('_')[0]} part."}
+
+    async def stream_brain(self, messages):
+        body = {"messages": messages, "max_tokens": 300, "temperature": 0.3, "stream": True, "cache_prompt": True,
+                "response_format": {"type": "json_schema", "json_schema": {"name": "r", "schema": SCHEMA}}}
+        async with asyncio.timeout(REPLY_TIMEOUT):
+            async with asyncio.timeout(FIRST_TOKEN_TIMEOUT) as first:
+                async with async_get_clientsession(self.hass).post(
+                        f"{self.entry.data[CONF_URL]}/v1/chat/completions", json=body) as r:
+                    r.raise_for_status()
+                    async for line in r.content:
+                        if not line.startswith(b"data: {"):
+                            continue
+                        chunk = json.loads(line[6:])
+                        if "error" in chunk:
+                            raise ValueError(str(chunk["error"]))
+                        piece = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                        if piece:
+                            if first.when() is not None:   # a first word came: only the overall limit counts now
+                                first.reschedule(None)
+                            yield piece
+
+    async def claude(self, user_input: ConversationInput) -> str:
+        fallback = self.entry.data[CONF_FALLBACK]
+        if fallback == self.entity_id:
+            return SORRY
+        try:
+            result = await conversation.async_converse(
+                self.hass, user_input.text, None, user_input.context, language=user_input.language,
+                agent_id=fallback, device_id=user_input.device_id, satellite_id=user_input.satellite_id)
+            return (result.response.speech.get("plain", {}).get("speech") or "").strip() or SORRY
+        except Exception as e:  # noqa: BLE001 - the voice must always answer
+            _LOGGER.warning("Back-up agent %s failed: %s", fallback, e)
+            return SORRY
+
+    async def local(self, sentence: str, user_input: ConversationInput) -> bool:
+        """Let Home Assistant's own sentences do it, so timers, reminders and lists behave as they do by voice."""
+        result = await conversation.async_converse(
+            self.hass, sentence, None, user_input.context, language=user_input.language,
+            agent_id="conversation.home_assistant", device_id=user_input.device_id,
+            satellite_id=user_input.satellite_id)
+        return result.response.response_type != intent.IntentResponseType.ERROR
+
+    async def act(self, name: str, args: dict, rooms: dict, user_input: ConversationInput) -> bool:
+        if name.startswith("light_"):
+            ids = rooms.get(slugify(str(args.get("room", ""))))
+            if not ids:
+                return False
+            data: dict = {"entity_id": ids}
+            if name == "light_set":
+                data["brightness_pct"] = max(0, min(100, int(args["percent"])))
+            minutes = float(args["minutes"]) if name == "light_timed" else None
+            await self.hass.services.async_call("light", "turn_off" if name == "light_off" else "turn_on", data,
+                                                blocking=True, context=user_input.context)
+            if minutes:
+                async def off(_now, ids=ids):
+                    await self.hass.services.async_call("light", "turn_off", {"entity_id": ids})
+                async_call_later(self.hass, minutes * 60, off)
+            return True
+        text = {k: " ".join(str(v).split()) for k, v in args.items()}
+        if name == "timer_set":
+            label = f" called {text['name']}" if text.get("name") else ""
+            return await self.local(f"set a timer for {int(float(text['minutes']))} minutes{label}", user_input)
+        sentence = {
+            "timer_cancel": f"cancel the {text.get('name', '')} timer",
+            "music_play": f"play {text.get('query', 'some music')}",
+            "music_pause": "pause the music",
+            "music_resume": "resume the music",
+            "tv_open": f"open {text.get('app', '')} on the TV",
+            "reminder_set": f"remind me {text.get('when', '')} to {text.get('text', '')}",
+            "shopping_add": f"add {text.get('item', '')} to the shopping list",
+        }[name]
+        return await self.local(sentence, user_input)
