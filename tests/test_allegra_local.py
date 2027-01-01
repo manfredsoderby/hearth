@@ -116,3 +116,54 @@ def test_say_is_read_while_the_answer_is_still_coming():
         s = Say()
         got = "".join(s.feed(raw[i:i + size]) for i in range(0, len(raw), size))
         assert got == 'He said "hi" \u00e9\U0001f600.\nBye' and s.done
+
+
+def tv_off(hass):
+    er.async_get(hass).async_get_or_create("media_player", "androidtv_remote", "1", suggested_object_id="tv_4")
+    hass.states.async_set("media_player.tv_4", "off")
+
+
+async def test_a_miss_in_a_quiet_room_listens_once_more(hass):
+    await setup(hass)
+    tv_off(hass)
+    with brain(answer("I didn't quite catch that.")):
+        first = await say(hass, "mm the")
+        second = await say(hass, "uh", first.conversation_id)
+    assert speech(first) == "I didn't quite catch that?" and first.continue_conversation is True
+    assert speech(second) == "I didn't quite catch that." and second.continue_conversation is False
+
+
+async def test_a_miss_while_something_plays_stays_closed(hass):
+    await setup(hass)
+    tv_off(hass)
+    hass.states.async_set("media_player.speaker", "playing", {"volume_level": 0.5})
+    with brain(answer("I didn't quite catch that.")):
+        res = await say(hass, "mm the")
+    assert speech(res) == "I didn't quite catch that." and res.continue_conversation is False
+
+
+async def test_words_that_only_start_like_a_miss_are_spoken(hass):
+    await setup(hass)
+    with brain(answer("I didn't know that.")):
+        res = await say(hass, "omar can open doors")
+    assert speech(res) == "I didn't know that."
+
+
+async def test_tv_and_music_controls(hass):
+    await setup(hass)
+    tv = async_mock_service(hass, "script", "allegra_tv_control")
+    sentences = []
+
+    async def fake(hass_, text, cid, ctx, **kw):
+        sentences.append(text)
+        r = intent.IntentResponse(language="en")
+        r.async_set_speech("I heard x, but found no match on Spotify." if text == "play x" else "Done")
+        return conversation.ConversationResult(response=r, conversation_id="c")
+
+    acts = (("tv", {"command": "volume up"}), ("music_next", {}), ("volume", {"level": 40}), ("music_play", {"query": "x"}),
+            ("reminder_set", {"when": "8", "text": "water the plants"}))
+    with brain(answer("Okay.", *acts)), patch.object(conversation, "async_converse", fake):
+        res = await say(hass, "all of it")
+    assert tv[0].data == {"action": "volume_up"}
+    assert sentences == ["next song", "set the volume to 40", "play x", "remind me to water the plants at 8"]
+    assert "no match on Spotify" in speech(res)

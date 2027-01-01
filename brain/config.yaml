@@ -1,5 +1,5 @@
 name: Local brain
-version: "0.1.0"
+version: "0.2.0"
 slug: brain
 description: "Runs Qwen4 35B-A3B on this hub for the Allegra local assistant. No port is opened to your network."
 url: https://github.com/manfredsoderby/hearth
