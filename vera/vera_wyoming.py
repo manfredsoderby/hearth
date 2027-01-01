@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from normalize import normalize
+from normalize import normalize, unheard
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
 from wyoming.error import Error
 from wyoming.event import Event
@@ -68,7 +68,8 @@ class Leveler:
 class Voice:
     """The model, loaded once and kept warm. One sentence is made at a time (the model isn't thread-safe)."""
 
-    def __init__(self, voice: str, temp: float, temp_calm: float, int8: bool, threads: int, level: bool = True):
+    def __init__(self, voice: str, temp: float, temp_calm: float, int8: bool, threads: int, level: bool = True,
+                 quiet_unheard: bool = True):
         from pocket_tts import TTSModel
 
         began = time.perf_counter()
@@ -79,6 +80,7 @@ class Voice:
         self.rate = self.model.sample_rate
         self.temp, self.temp_calm = temp, temp_calm
         self.level = level  # even out loudness (tames the hot start of sentences)
+        self.quiet_unheard = quiet_unheard
         self.lock = threading.Lock()
         self.stream_sentence("Ready.", lambda _: None, threading.Event())  # warm-up, so the first real reply isn't slow
         log.info("Voice %s ready in %.1f s (int8=%s, threads=%d)", voice, time.perf_counter() - began, int8, threads)
@@ -187,6 +189,12 @@ class Handler(AsyncEventHandler):
 
     async def _speak(self, sentence: str):
         sentence = sentence.strip()
+        # "I didn't quite catch that" at the start of a reply is not said aloud: a moment of silence instead.
+        # Anything after it (a guess, a question) is still spoken.
+        if self.voice.quiet_unheard and not self.reply["chars"] and unheard(sentence):
+            log.info("Nothing understood: staying quiet")
+            await self._silence()
+            return
         if sentence:
             spoken = normalize(sentence)   # numbers, times, money and symbols as words
             if spoken != sentence:
@@ -227,6 +235,15 @@ class Handler(AsyncEventHandler):
         self.reply["audio"] += audio_s
         self.reply["synth"] += synth_s
 
+    async def _silence(self, seconds: float = 0.1):
+        """A little silent audio, so a reply that says nothing is still a well-formed reply."""
+        if self.streaming:
+            await self.write_event(AudioStart(rate=self.voice.rate, width=2, channels=1).event())
+        pcm = bytes(2 * int(self.voice.rate * seconds))
+        await self.write_event(AudioChunk(rate=self.voice.rate, width=2, channels=1, audio=pcm).event())
+        if self.streaming:
+            await self.write_event(AudioStop().event())
+
     async def _end(self):
         if self.reply["mode"] == "whole":
             await self.write_event(AudioStop().event())
@@ -255,16 +272,18 @@ def main():
     p.add_argument("--threads", type=int, default=int(env("VERA_THREADS", "1")))
     p.add_argument("--data", default=env("VERA_DATA", "/data"))
     p.add_argument("--no-level", action="store_true", default=env("VERA_LEVEL", "true") != "true")
+    p.add_argument("--say-unheard", action="store_true", default=env("VERA_SAY_UNHEARD", "false") == "true")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     Path(a.data).mkdir(parents=True, exist_ok=True)
 
-    voice = Voice(a.voice, a.temp, a.temp_calm, a.int8, a.threads, level=not a.no_level)
+    voice = Voice(a.voice, a.temp, a.temp_calm, a.int8, a.threads, level=not a.no_level,
+                  quiet_unheard=not a.say_unheard)
     info = Info(tts=[TtsProgram(
         name="vera", description="Allegra's voice (Pocket TTS, Vera)",
         attribution=Attribution(name="Kyutai Pocket TTS; voice derived from CSTR VCTK Corpus 0.92, University of Edinburgh (CC BY 4.0)",
                                 url="https://github.com/kyutai-labs/pocket-tts"),
-        installed=True, version="1.3.0", supports_synthesize_streaming=True,
+        installed=True, version="1.4.0", supports_synthesize_streaming=True,
         voices=[TtsVoice(name="vera", description="Vera", attribution=Attribution(
             name="VCTK corpus, speaker p229 (CC BY 4.0)", url="https://datashare.ed.ac.uk/handle/10283/3443"),
             installed=True, version=None, languages=["en"])])])

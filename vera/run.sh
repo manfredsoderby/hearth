@@ -6,6 +6,7 @@ export VERA_INT8="$(bashio::config 'int8')"
 export VERA_TEMP="$(bashio::config 'temperature')"
 export VERA_TEMP_CALM="$(bashio::config 'calm_temperature')"
 export VERA_DATA=/data
+export VERA_SAY_UNHEARD="$(bashio::config 'say_unheard')"
 export VERA_LEVEL="$(bashio::config 'level')"
 if [ "$(bashio::config 'voice')" = "original" ]; then
   export VERA_VOICE=vera                                # Kyutai's original preset
