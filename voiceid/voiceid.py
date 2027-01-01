@@ -67,7 +67,8 @@ def ha_publisher() -> Optional[Callable[[dict], None]]:
     def publish(record: dict) -> None:
         body = json.dumps({"state": record["speaker"], "attributes": {
             "friendly_name": "Voice ID speaker", "icon": "mdi:account-voice",
-            "scores": record["scores"], "seconds": record["seconds"], "identified": record["time"]}}).encode()
+            "scores": record["scores"], "seconds": record["seconds"], "identified": record["time"],
+            "background_db": record.get("background_db")}}).encode()
         req = urllib.request.Request(f"http://supervisor/core/api/states/{SENSOR}", data=body, method="POST",
                                      headers={"Authorization": f"Bearer {token}",
                                               "Content-Type": "application/json"})
@@ -102,6 +103,17 @@ class SpeechBrainEmbedder:
 
 def pcm_to_float(pcm: bytes) -> np.ndarray:
     return np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def background_db(pcm: bytes, rate: int) -> float:
+    """How loud the quietest tenth of the clip is, in dB below full scale: the room without the speaker's words."""
+    audio = pcm_to_float(pcm)
+    size = max(1, rate // 20)  # 50 ms
+    frames = audio[:len(audio) // size * size].reshape(-1, size)
+    if not len(frames):
+        return -96.0
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    return round(float(max(-96.0, 20 * np.log10(np.percentile(rms, 10) + 1e-9))), 1)
 
 
 def resample(audio: np.ndarray, src: int, dst: int) -> np.ndarray:
@@ -444,10 +456,12 @@ class Handler(AsyncEventHandler):
         who, scores = identify(emb, self.state.prints, self.state.threshold)
         seconds = round(len(pcm) / 2 / rate, 2)
         record = {"time": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                  "speaker": who, "scores": scores, "seconds": seconds, "ms": ms}
+                  "speaker": who, "scores": scores, "seconds": seconds, "ms": ms,
+                  "background_db": background_db(pcm, rate)}
         await self._publish(record)
         self.state.log_id(record)
-        log.info("Speaker: %s %s (%.1f s audio, %d ms)", who, scores, seconds, ms)
+        log.info("Speaker: %s %s (%.1f s audio, %d ms, background %.0f dB)", who, scores, seconds, ms,
+                 record["background_db"])
 
     async def _finish_recording(self) -> None:
         st = self.state
@@ -474,9 +488,9 @@ def make_info() -> Info:
     attribution = Attribution(name="Hearth", url="https://github.com/manfredsoderby/hearth")
     return Info(asr=[AsrProgram(
         name="voiceid", attribution=attribution, installed=True,
-        description="Speaker ID proxy in front of the real speech-to-text", version="0.3.1",
+        description="Speaker ID proxy in front of the real speech-to-text", version="0.4.0",
         models=[AsrModel(name="voiceid", attribution=attribution, installed=True,
-                         description="passes audio through", version="0.3.1", languages=["en"])])])
+                         description="passes audio through", version="0.4.0", languages=["en"])])])
 
 
 async def serve(state: State, uri: str) -> None:

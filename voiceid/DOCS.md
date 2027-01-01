@@ -44,3 +44,6 @@ The speaker log goes to the Mac share (`folder`). When the Mac sleeps, a write t
 Voices and the speaker log live on the hub, in the `share` folder `voiceid-hub`. The Mac is not needed to start Voice ID, to identify a speaker, or to log. A `folder` setting that points into the Mac share (`macshare/...`, the old default) is read as "use the hub folder"; at the first start the voices are copied once from there (at most 30 s, in a separate thread, so a sleeping Mac cannot hold up start-up; if it fails the copy is tried again at the next start). The copy is marked by `voices/.imported`. The old Mac folder is not changed or deleted.
 
 To keep a copy on the Mac, let the Mac pull `voiceid-hub` from the hub's Samba `share` when it is awake.
+
+## Background level (0.4.0)
+`sensor.voice_id_speaker` and the speaker log also carry `background_db`: the level of the quietest tenth of the clip, in dB below full scale. Higher (closer to 0) means a noisier room. It is recorded so a threshold can be chosen from real requests; nothing acts on it yet.

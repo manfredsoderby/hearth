@@ -164,7 +164,7 @@ async def main():
     st3 = v.State(upstream="x", voices_dir=tmp / "voices", log_dir=tmp, threshold=0.9, mode="record",
                   record_speaker="manfred", record_samples=8, embed=None)
     check("restart: records only the missing samples", st3.mode == "record" and st3.recorded == 6)
-    check("listen: log has no words or audio", log_lines and set(log_lines[-1]) == {"time", "speaker", "scores", "seconds", "ms"})
+    check("listen: log has no words or audio", log_lines and set(log_lines[-1]) == {"time", "speaker", "scores", "seconds", "ms", "background_db"})
 
     await request(uri, voice(2500))  # a different 'voice'
     await asyncio.sleep(EMBED_DELAY + 0.5)
@@ -258,6 +258,12 @@ async def main():
     before = len(calls)
     p3 = v.build_voiceprints(hub, counting_embed, cache)
     check("cache: a damaged cache file is rebuilt, no crash", len(calls) - before == 13 and sorted(p3) == ["alice", "manfred"])
+
+    quiet = (np.concatenate([np.zeros(8000), 0.5 * np.ones(8000)]) * 32767).astype(np.int16).tobytes()
+    noisy = (0.05 * np.ones(16000) * 32767).astype(np.int16).tobytes()
+    check("background: silence between words reads very low", v.background_db(quiet, 16000) <= -90)
+    check("background: constant noise reads as its level", abs(v.background_db(noisy, 16000) + 26) < 1)
+    check("background: an empty clip does not crash", v.background_db(b"", 16000) == -96.0)
 
     proxy_task.cancel()
 
