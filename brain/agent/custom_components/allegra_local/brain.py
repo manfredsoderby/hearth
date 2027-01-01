@@ -5,7 +5,9 @@ import json
 
 ACTIONS = ["light_on", "light_off", "light_set", "light_timed", "timer_set", "timer_cancel", "music_play",
            "music_pause", "music_resume", "music_stop", "music_next", "music_previous", "volume", "tv",
-           "reminder_set", "shopping_add", "ask_claude"]
+           "reminder_set", "shopping_add", "ask_claude",
+           "timer_status", "wake_me", "wake_cancel", "reminder_list", "reminder_cancel", "shopping_list", "shopping_remove",
+           "look_back"]
 MISS = "I didn't quite catch that"   # Vera keeps quiet on exactly this line
 SCHEMA = {"type": "object", "required": ["say", "actions"], "additionalProperties": False, "properties": {
     "say": {"type": "string"}, "actions": {"type": "array", "maxItems": 6, "items": {
@@ -21,14 +23,20 @@ def instructions(rooms: list[str]) -> str:
         "If the words make no sense, are a fragment, or were clearly not meant for you, do nothing: "
         f'say exactly "{MISS}." and use no actions. If you understand the topic but not what is wanted, ask one short question.\n'
         "If your reply asks or offers something that expects an answer, make that question the very last words, ending with a question mark.\n"
-        "Never claim to have done something you have no action for. If you do not know a fact, say so.\n"
+        "Never claim to have done something you have no action for.\n"
+        "Answer general knowledge, sums, cooking and chat yourself. Use ask_claude only for weather, news, sport, prices and other things that change.\n"
+        "The state line can be out of date or incomplete: never refuse an action because of it. "
+        "Skip, change or stop music means music_next or music_stop even if nothing seems to be playing.\n"
+        "Wake-ups and alarms are wake_me and wake_cancel, not reminders. Any question about what you or the person did or said earlier is look_back.\n"
         f"Rooms with lights: {', '.join(rooms) or 'none'}. Use room all for every light.\n"
         "Actions you can take:\n"
         "light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), "
         "timer_cancel(), music_play(query), music_pause(), music_resume(), music_stop(), music_next(), music_previous(), "
         "volume(level: up, down or 0 to 100) for the speaker, "
         "tv(command: pause, resume, next, previous, volume_up, volume_down, mute, turn_on or turn_off; when asked to do something with the TV, use it and never refuse because of how things are now), reminder_set(when, text), "
-        "shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
+        "shopping_add(item), timer_status(), wake_me(time as HH:MM), wake_cancel(), reminder_list(), reminder_cancel(text), "
+        "shopping_list(), shopping_remove(item), look_back(query, hours) for anything about what was said or done earlier, "
+        "ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
         'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
         "Use an empty list when no action is needed.")
 
