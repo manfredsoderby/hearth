@@ -1,0 +1,75 @@
+"""The instructions, the answer format and reading the spoken words out of an answer while it is still being written."""
+from __future__ import annotations
+
+import json
+
+ACTIONS = ["light_on", "light_off", "light_set", "light_timed", "timer_set", "timer_cancel", "music_play",
+           "music_pause", "music_resume", "tv_open", "reminder_set", "shopping_add", "ask_claude"]
+SCHEMA = {"type": "object", "required": ["say", "actions"], "additionalProperties": False, "properties": {
+    "say": {"type": "string"}, "actions": {"type": "array", "maxItems": 6, "items": {
+        "type": "object", "required": ["name", "args"], "properties": {
+            "name": {"type": "string", "enum": ACTIONS}, "args": {"type": "object"}}}}}}
+
+
+def instructions(rooms: list[str]) -> str:
+    """Fixed text: it changes only if the rooms do, so the model can keep it read."""
+    return (
+        "You are Allegra, the voice assistant of a small flat with a cat. Your words are spoken aloud, so keep them short and natural.\n"
+        "Speech recognition often mishears words. Work out what was most likely meant. If you honestly cannot tell, ask one short question. "
+        "Never claim to have done something you have no action for. If you do not know a fact, say so.\n"
+        f"Rooms with lights: {', '.join(rooms) or 'none'}.\n"
+        "Actions you can take:\n"
+        "light_on(room), light_off(room), light_set(room, percent), light_timed(room, minutes), timer_set(minutes, name), "
+        "timer_cancel(name), music_play(query), music_pause(), music_resume(), tv_open(app), reminder_set(when, text), "
+        "shopping_add(item), ask_claude(question) for news, weather, or anything needing fresh or specialist knowledge.\n"
+        'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
+        "Use an empty list when no action is needed.")
+
+
+class Say:
+    """Feed it the answer piece by piece; it returns the new characters of "say" as they arrive."""
+
+    def __init__(self) -> None:
+        self.raw = ""
+        self.sent = 0
+        self.done = False
+
+    def feed(self, piece: str) -> str:
+        self.raw += piece
+        if self.done:
+            return ""
+        key = self.raw.find('"say"')
+        start = self.raw.find('"', self.raw.find(":", key + 5)) if key >= 0 and ":" in self.raw[key + 5:] else -1
+        if start < 0:
+            return ""
+        end, i = None, start + 1
+        safe = i
+        while i < len(self.raw):
+            if self.raw[i] == "\\":
+                step = 6 if self.raw[i + 1:i + 2] == "u" else 2
+                if i + step > len(self.raw):
+                    break
+                i += step
+            elif self.raw[i] == '"':
+                end = i
+                break
+            else:
+                i += 1
+            safe = i
+        try:
+            text = json.loads('"' + self.raw[start + 1:safe] + '"', strict=False)
+        except ValueError:
+            return ""
+        if text and "\ud800" <= text[-1] <= "\udbff":  # half of a two-part character
+            text = text[:-1]
+        new, self.sent = text[self.sent:], max(self.sent, len(text))
+        self.done = end is not None
+        return new
+
+
+def actions(raw: str) -> list[tuple[str, dict]]:
+    try:
+        found = json.loads(raw, strict=False)["actions"]
+        return [(a["name"], a.get("args") or {}) for a in found if a.get("name") in ACTIONS]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
