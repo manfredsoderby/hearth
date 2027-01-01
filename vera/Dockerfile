@@ -9,7 +9,7 @@ RUN apt-get update \
 RUN python3 -m venv /opt/vera \
  && /opt/vera/bin/pip install --no-cache-dir --upgrade pip==25.3 \
  && /opt/vera/bin/pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
- && /opt/vera/bin/pip install --no-cache-dir pocket-tts==4.0.1 wyoming==1.11.0 num2words==0.5.14
+ && /opt/vera/bin/pip install --no-cache-dir pocket-tts==4.0.1 tokenizers==0.23.1 wyoming==1.11.0 num2words==0.5.14
 
 # The model and voice are baked in at build time; at runtime Vera never touches the internet
 ENV HF_HOME=/opt/vera/hf
