@@ -1,5 +1,5 @@
 name: Vera
-version: "1.3.0"
+version: "1.4.0"
 slug: vera
 description: Allegra's voice. Pocket TTS with the Vera voice, as a local Wyoming speech service.
 url: https://github.com/manfredsoderby/hearth
@@ -22,6 +22,7 @@ options:
   calm_temperature: 0.5
   log_level: info
   cpu_cores: ""
+  say_unheard: false
 schema:
   voice: list(new|original)
   level: bool
@@ -29,4 +30,5 @@ schema:
   temperature: float(0.3,1.0)
   calm_temperature: float(0.3,1.0)
   log_level: list(debug|info|warning)
+  say_unheard: bool?
   cpu_cores: match(^[0-9,-]*$)

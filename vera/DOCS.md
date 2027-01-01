@@ -13,6 +13,7 @@ Home Assistant as a Wyoming text-to-speech service. Everything runs locally; no 
 - **voice**: `new` (made from cleaned recordings of the original speaker, chosen 29 Nov 2026) or `original` (Kyutai's preset).
 - **level**: evens out loudness and tames the loud start of sentences.
 - **int8**: faster speech generation (about 1.7x) at a possible small cost in voice quality.
+- **say_unheard** (off): when a reply starts with "I didn't quite catch that", she stays quiet instead of saying it. Turn on to hear it again.
 - **temperature**: how lively the voice is (0.7 normal).
 - **calm_temperature**: used for short confirmations like timers (0.5).
 

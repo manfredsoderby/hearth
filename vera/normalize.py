@@ -8,6 +8,14 @@ import re
 from num2words import num2words
 
 
+# The line Claude gives when what it was handed made no sense (room talk, a cut-off word, a wake with nothing after it).
+UNHEARD = re.compile(r"i (didn['\u2019]?t|did not) (quite )?(catch|get|understand) (that|what you said)[.!]?", re.IGNORECASE)
+
+
+def unheard(sentence: str) -> bool:
+    return bool(UNHEARD.fullmatch(sentence.strip()))
+
+
 def words(n) -> str:
     return num2words(n, lang="en").replace(",", "")
 
