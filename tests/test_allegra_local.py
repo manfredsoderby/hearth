@@ -270,3 +270,20 @@ async def test_suggests_tests_and_learns_only_after_a_yes(hass, tmp_path):
     assert "- oja cat means Doja Cat." in agent.instructions(agent.rooms())
     assert (tmp_path / "allegra_local" / "learned.md").read_text() == "- oja cat means Doja Cat.\n"
     assert speech(await say(hass, "approve all")) == "I have no suggestions waiting."
+
+
+async def test_claude_gets_the_whole_question_not_just_google_that(hass):
+    await setup(hass)
+    asked = []
+
+    async def fake(hass_, text, cid, ctx, **kw):
+        if kw.get("agent_id") == "conversation.allegra_local":
+            return await REAL(hass_, text, cid, ctx, **kw)
+        asked.append(text)
+        response = intent.IntentResponse(language="en")
+        response.async_set_speech("It opens at nine.")
+        return conversation.ConversationResult(response=response)
+    with patch("homeassistant.components.conversation.async_converse", fake), brain(
+            answer("Looking.", ("ask_claude", {"question": "Search the web: when does the library open?"}))):
+        await say(hass, "google that")
+    assert asked == ["Search the web: when does the library open?"]

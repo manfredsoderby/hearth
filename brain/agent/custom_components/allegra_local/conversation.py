@@ -227,7 +227,7 @@ class AllegraLocalAgent(ConversationEntity):
         problems = []
         for name, args in actions(say.raw):
             if name == "ask_claude":
-                yield {"content": " " + await self.claude(user_input)}
+                yield {"content": " " + await self.claude(user_input, args.get("question"))}
                 continue
             if name == "look_back":
                 try:
@@ -432,13 +432,13 @@ class AllegraLocalAgent(ConversationEntity):
                                 first.reschedule(None)
                             yield piece
 
-    async def claude(self, user_input: ConversationInput) -> str:
+    async def claude(self, user_input: ConversationInput, question=None) -> str:
         fallback = self.entry.data[CONF_FALLBACK]
         if fallback == self.entity_id:
             return SORRY
         try:
             result = await conversation.async_converse(
-                self.hass, user_input.text, None, user_input.context, language=user_input.language,
+                self.hass, str(question or "").strip() or user_input.text, None, user_input.context, language=user_input.language,
                 agent_id=fallback, device_id=user_input.device_id, satellite_id=user_input.satellite_id)
             return (result.response.speech.get("plain", {}).get("speech") or "").strip() or SORRY
         except Exception as e:  # noqa: BLE001 - the voice must always answer

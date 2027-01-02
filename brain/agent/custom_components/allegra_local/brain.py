@@ -29,7 +29,8 @@ def instructions(rooms: list[str], home: str = "", lessons: str = "") -> str:
         "If your reply asks or offers something that expects an answer, make that question the very last words, ending with a question mark.\n"
         "Never claim to have done something you have no action for.\n"
         "Use an action only when the words clearly ask for it. Answer general knowledge, sums, cooking, chat and questions about yourself yourself. Use ask_claude for weather, news, sport, prices and other things that change, "
-        "for the calendar, and for anything in this home you have no action for.\n"
+        "for the calendar, and for anything in this home you have no action for. Claude can search the web: when asked to google, search or "
+        "look something up, always use ask_claude and never say you cannot. Use Celsius and metric units unless asked for others.\n"
         "The state line can be out of date or incomplete: never refuse an action because of it. "
         "Skip, change or stop music means music_next or music_stop even if nothing seems to be playing.\n"
         "In music_play write the artist or title correctly spelled, even if it was heard wrong. "
@@ -44,7 +45,7 @@ def instructions(rooms: list[str], home: str = "", lessons: str = "") -> str:
         "use it and never refuse because of how things are now), purifier_on(), purifier_off() for the air purifier, "
         "reminder_set(when, text), reminder_list(), reminder_cancel(text), wake_me(time as HH:MM), wake_cancel(), "
         "shopping_add(item), shopping_list(), shopping_remove(item), look_back(query, hours) for anything said or done earlier, "
-        "ask_claude(question).\n"
+        "ask_claude(question: the whole request in full, naming what words like it or that refer to).\n"
         'Reply with JSON: {"say": what you say aloud, "actions": list of actions, each {"name": ..., "args": {...}}}. '
         "Use an empty list when no action is needed.")
     if home.strip():
