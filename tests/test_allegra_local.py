@@ -252,7 +252,9 @@ async def test_suggests_tests_and_learns_only_after_a_yes(hass, tmp_path):
     await setup(hass)
     agent = hass.data["conversation"].get_entity("conversation.allegra_local")
     with brain(answer("I didn't quite catch that.")):
-        await say(hass, "you play oja cat")
+        first = await say(hass, "you play oja cat")
+    with brain(answer("Playing Doja Cat.")):
+        await say(hass, "no, it's doja cat", first.conversation_id)   # a miss only counts when someone follows it up
     agent.used = float("-inf")
 
     async def ask(system, text, schema):
