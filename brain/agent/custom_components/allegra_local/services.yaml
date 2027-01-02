@@ -1,0 +1,5 @@
+review:
+  target:
+    entity:
+      integration: allegra_local
+      domain: conversation

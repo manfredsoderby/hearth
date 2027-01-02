@@ -15,5 +15,13 @@ which answers and can switch lights, set timers and reminders, control music, se
 and look back in the journal. General knowledge it answers itself.
 News and specialist questions, and anything the model cannot answer in time, go to Claude.
 
+**Notes about your home.** Put facts and house rules in `allegra_local/home.md` in the Home Assistant config folder.
+She reads them with her instructions. Keep it short: every line costs time after a restart.
+
+**Getting better.** At 04:00 she looks at the last day's failures, writes notes that would have helped, and tests each
+one. Those that pass show up under the bell. Nothing is used until you say "approve suggestion 1". Approved notes are
+in `allegra_local/learned.md`; delete a line to undo it. Her own log of the last sentences is `allegra_local/turns.jsonl`; the nightly review drops everything
+older than a day.
+
 **Remove it.** Delete the second assistant and the integration, then uninstall the app and delete
 `custom_components/allegra_local`.
