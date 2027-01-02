@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import aiohttp
 
-from homeassistant.components import conversation
+from homeassistant.components import conversation, persistent_notification
 from homeassistant.components.conversation import (AssistantContent, ChatLog, ConversationEntity, ConversationInput,
                                                    ConversationResult)
 from homeassistant.config_entries import ConfigEntry
@@ -19,10 +19,12 @@ from homeassistant.const import MATCH_ALL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_change, async_track_time_interval
 from homeassistant.util import dt as dt_util, slugify
 
+from . import learn
 from .brain import MISS, SCHEMA, Say, actions, instructions
 from .const import (CONF_FALLBACK, CONF_URL, FIRST_TOKEN_TIMEOUT, HA_STREAM_CHARS, HISTORY_TURNS, REPLY_TIMEOUT,
                     WARM_EVERY)
@@ -36,6 +38,7 @@ NOT_DONE = ("sorry", "i couldn't", "i could not", "i heard", "nothing is queued"
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     async_add_entities([AllegraLocalAgent(entry)])
+    entity_platform.async_get_current_platform().async_register_entity_service("review", {}, "review")
 
 
 class AllegraLocalAgent(ConversationEntity):
@@ -50,6 +53,8 @@ class AllegraLocalAgent(ConversationEntity):
         self.history: OrderedDict[str, list[dict]] = OrderedDict()
         self.used = float("-inf")       # when a sentence last came in
         self.missed: set[str] = set()   # conversations whose last turn was a miss
+        self.home = self.lessons = ""   # notes kept on the hub, read with the instructions
+        self.reviewing = False
 
     @property
     def supported_languages(self):
@@ -58,7 +63,21 @@ class AllegraLocalAgent(ConversationEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(async_track_time_interval(self.hass, self._warm_later, timedelta(seconds=WARM_EVERY)))
+        self.async_on_remove(async_track_time_change(self.hass, self._review_later, hour=4, minute=0, second=0))
+        await self.load_notes()
         self._warm_later(None)
+
+    async def load_notes(self) -> None:
+        def both():
+            return (learn.read(learn.path(self.hass, "home.md"))[:4000], learn.read(learn.path(self.hass, "learned.md"))[:4000])
+        self.home, self.lessons = await self.hass.async_add_executor_job(both)
+
+    def instructions(self, rooms: dict, extra: str = "") -> str:
+        return instructions(list(rooms), self.home, f"{self.lessons.strip()}\n{extra}".strip())
+
+    @callback
+    def _review_later(self, _now) -> None:
+        self.entry.async_create_background_task(self.hass, self.review(), "allegra_local_review")
 
     @callback
     def _warm_later(self, _now) -> None:
@@ -68,7 +87,8 @@ class AllegraLocalAgent(ConversationEntity):
 
     async def warm(self) -> None:
         """Have the model read the fixed instructions, so the first real sentence does not wait for that."""
-        body = {"messages": [{"role": "system", "content": instructions(list(self.rooms()))},
+        await self.load_notes()
+        body = {"messages": [{"role": "system", "content": self.instructions(self.rooms())},
                              {"role": "user", "content": "Hello."}], "max_tokens": 1, "cache_prompt": True}
         try:
             async with async_get_clientsession(self.hass).post(
@@ -95,19 +115,27 @@ class AllegraLocalAgent(ConversationEntity):
         return {k: sorted(v) for k, v in sorted(found.items())}
 
     def now_line(self, rooms: dict[str, list[str]]) -> str:
-        """What is on right now. It goes with the sentence, so the fixed instructions stay cached."""
-        lights = []
+        """What is on right now. It goes with the sentence and is read every time, so it is kept short."""
+        lights, off = [], []
         for room, ids in rooms.items():
-            on = [s for i in ids if (s := self.hass.states.get(i)) and s.state == "on"]
-            level = max((s.attributes.get("brightness") or 0 for s in on), default=0)
-            lights.append(f"{room} {'off' if not on else f'on {round(level / 2.55)}%' if level else 'on'}")
-        music = [f"{s.attributes.get('media_title')} on {s.name}" for s in self.hass.states.async_all("media_player")
-                 if s.state == "playing" and s.attributes.get("media_title")]
-        tv = self.tv()
-        return ("(How things are now, for information only; do nothing about it unless asked: "
-                f"time {dt_util.now():%H:%M}; lights: {', '.join(lights) or 'none'}; "
-                f"playing: {', '.join(music[:2]) or 'nothing'}; "
-                f"TV: {'unknown' if tv is None else 'off' if tv.state == 'off' else 'on'}.)\nThe person says: ")
+            if on := [s for i in ids if (s := self.hass.states.get(i)) and s.state == "on"]:
+                level = max((s.attributes.get("brightness") or 0 for s in on), default=0)
+                lights.append(f"{room} {round(level / 2.55)}%" if level else room)
+            else:
+                off.append(room)
+        parts = [f"{dt_util.now():%a %H:%M}", f"lights on: {', '.join(lights) or 'none'}", f"off: {', '.join(off) or 'none'}"]
+        music = next((s for s in self.hass.states.async_all("media_player")
+                      if s.state == "playing" and s.attributes.get("media_title")), None)
+        if music:
+            artist = music.attributes.get("media_artist")
+            parts.append(f"playing {music.attributes['media_title']}" + (f" by {artist}" if artist else ""))
+        if (tv := self.tv()) is not None and tv.state not in ("off", "unknown", "unavailable"):
+            parts.append("TV on")
+        speaker = self.hass.states.get("sensor.voice_id_speaker")
+        if (speaker and speaker.state not in ("unknown", "unavailable")
+                and (dt_util.utcnow() - speaker.last_updated).total_seconds() < 60):
+            parts.append(f"speaking: {speaker.state.capitalize()}")
+        return f"(Now {'; '.join(parts)}. For information only.)\nThe person says: "
 
     def tv(self):
         """The TV's own remote integration, which knows whether it is on; None without one."""
@@ -131,10 +159,15 @@ class AllegraLocalAgent(ConversationEntity):
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
         self.used = time.monotonic()
+        if answered := await self.suggestions(user_input.text):
+            chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=answered))
+            response = intent.IntentResponse(language=user_input.language)
+            response.async_set_speech(answered)
+            return ConversationResult(response=response, conversation_id=chat_log.conversation_id)
         rooms = self.rooms()
         turn = {"role": "user", "content": self.now_line(rooms) + SPELLED_TV.sub("TV", user_input.text)}
         past = self.history.get(chat_log.conversation_id, [])
-        messages = [{"role": "system", "content": instructions(list(rooms))}, *past, turn]
+        messages = [{"role": "system", "content": self.instructions(rooms)}, *past, turn]
         say = Say()
         async for _ in chat_log.async_add_delta_content_stream(
                 self.entity_id, self.reply(user_input, messages, say, rooms, chat_log.conversation_id)):
@@ -149,6 +182,9 @@ class AllegraLocalAgent(ConversationEntity):
                 self.history.popitem(last=False)
         last = chat_log.content[-1]
         spoken = (last.content or "").strip() if isinstance(last, AssistantContent) else ""
+        record = {"at": dt_util.now().isoformat(timespec="seconds"), "talk": chat_log.conversation_id, "heard": user_input.text,
+                  "said": spoken, "actions": [a for a, _ in actions(say.raw)], "failed": not say.raw}
+        await self.hass.async_add_executor_job(learn.log_turn, learn.path(self.hass, "turns.jsonl"), record)
         response = intent.IntentResponse(language=user_input.language)
         response.async_set_speech(spoken)
         return ConversationResult(response=response, conversation_id=chat_log.conversation_id,
@@ -276,6 +312,106 @@ class AllegraLocalAgent(ConversationEntity):
         await self.remove(entity, match, user_input)
         return True
 
+    # ----- getting better: propose, test, wait for a yes -----
+
+    async def ask(self, system: str, text: str, schema: dict) -> dict:
+        body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "max_tokens": 200,
+                "temperature": 0, "cache_prompt": True,
+                "response_format": {"type": "json_schema", "json_schema": {"name": "r", "schema": schema}}}
+        async with async_get_clientsession(self.hass).post(f"{self.entry.data[CONF_URL]}/v1/chat/completions", json=body,
+                                                           timeout=aiohttp.ClientTimeout(total=600)) as r:
+            r.raise_for_status()
+            return json.loads((await r.json())["choices"][0]["message"]["content"], strict=False)
+
+    async def first_action(self, sentence: str, lesson: str) -> str:
+        """What she would do with a sentence, with one more note. Nothing is carried out."""
+        found = await self.ask(self.instructions(self.rooms(), lesson), self.now_line(self.rooms()) + sentence, SCHEMA)
+        return next((a["name"] for a in found.get("actions", [])), "none")
+
+    async def review(self) -> None:
+        """Look at the last day's failures and offer notes that are shown to help. Runs at night."""
+        if self.reviewing or time.monotonic() - self.used < 300:
+            return
+        self.reviewing = True
+        try:
+            await self.load_notes()
+            since = (dt_util.now() - timedelta(days=1)).isoformat(timespec="seconds")
+            records = await self.hass.async_add_executor_job(learn.turns, learn.path(self.hass, "turns.jsonl"), since)
+            # yesterday's sentences are all she needs: older talk is not kept
+            await self.hass.async_add_executor_job(learn.write, learn.path(self.hass, "turns.jsonl"),
+                                                   "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+            file = learn.path(self.hass, "proposals.json")
+            waiting = await self.hass.async_add_executor_job(learn.load_list, file)
+            if len(self.lessons.splitlines()) >= learn.MAX_LESSONS:
+                return
+            before = None
+            for turn in learn.failures(records)[:12]:
+                if len(waiting) >= learn.MAX_PER_NIGHT or time.monotonic() - self.used < 300:
+                    break
+                found = await self.ask(
+                    self.instructions(self.rooms()),
+                    "(Not a request to act on. This went wrong earlier. Heard: " + json.dumps(turn["heard"]) +
+                    ". You said: " + json.dumps(turn["said"]) + ". The person then said: " + json.dumps(turn.get("next", "")) +
+                    ". Write one short general note that would make you get it right next time, such as what a misheard "
+                    "word really means, and the action that should follow. Set worth_it false if it was noise or talk "
+                    "not meant for you, or if no note would help.)", learn.PROPOSAL)
+                lesson = " ".join(str(found.get("lesson", "")).split())
+                if not found.get("worth_it") or not lesson or found.get("action") == "none" or any(
+                        w["lesson"] == lesson for w in waiting):
+                    continue
+                if await self.first_action(turn["heard"], "") == found["action"]:
+                    continue   # she already gets it right: nothing to learn
+                if await self.first_action(turn["heard"], lesson) != found["action"]:
+                    continue   # the note does not do what it promises
+                if before is None:
+                    before = [await self.first_action(s, "") for s in learn.CONTROLS]
+                if [await self.first_action(s, lesson) for s in learn.CONTROLS] != before:
+                    continue   # the note upsets something that worked
+                waiting.append({"lesson": lesson, "heard": turn["heard"], "action": found["action"]})
+            await self.hass.async_add_executor_job(learn.write, file, json.dumps(waiting, ensure_ascii=False))
+            self.tell(waiting)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError) as e:
+            _LOGGER.warning("Review did not finish: %s", e or type(e).__name__)
+        finally:
+            self.reviewing = False
+            await self.warm()
+
+    def tell(self, waiting: list[dict]) -> None:
+        if not waiting:
+            persistent_notification.async_dismiss(self.hass, "allegra_local_suggestions")
+            return
+        lines = [f'{n}. {w["lesson"]} (from: "{w["heard"]}")' for n, w in enumerate(waiting, 1)]
+        persistent_notification.async_create(
+            self.hass, "\n".join(lines) + '\n\nTell Allegra "approve suggestion 1", "reject suggestion 1" or "approve all".',
+            title="Allegra has suggestions", notification_id="allegra_local_suggestions")
+
+    async def suggestions(self, sentence: str) -> str | None:
+        """Answer the few fixed sentences about suggestions, without the model."""
+        command, asked = learn.COMMAND.match(sentence), learn.ASK.match(sentence)
+        if not command and not asked:
+            return None
+        file = learn.path(self.hass, "proposals.json")
+        waiting = await self.hass.async_add_executor_job(learn.load_list, file)
+        if not waiting:
+            return "I have no suggestions waiting."
+        if asked:
+            return " ".join(f"{n}: {w['lesson']}" for n, w in enumerate(waiting, 1))
+        verb, which = command.group(1).lower(), command.group(2).lower()
+        number = None if which == "all" else int(which) if which.isdigit() else learn.NUMBERS.get("two" if which == "to" else which)
+        chosen = waiting if number is None else waiting[number - 1:number] if number else []
+        if not chosen:
+            return f"There is no suggestion {which}."
+        if verb == "approve":
+            await self.load_notes()
+            text = "".join(f"- {w['lesson']}\n" for w in chosen)
+            self.lessons = (self.lessons.rstrip("\n") + "\n" + text).lstrip("\n")
+            await self.hass.async_add_executor_job(learn.write, learn.path(self.hass, "learned.md"), self.lessons)
+        left = [w for w in waiting if w not in chosen]
+        await self.hass.async_add_executor_job(learn.write, file, json.dumps(left, ensure_ascii=False))
+        self.tell(left)
+        self.entry.async_create_background_task(self.hass, self.warm(), "allegra_local_warm")
+        return "Learned it." if verb == "approve" else "Dropped it."
+
     async def stream_brain(self, messages):
         body = {"messages": messages, "max_tokens": 300, "temperature": 0.3, "stream": True, "cache_prompt": True,
                 "response_format": {"type": "json_schema", "json_schema": {"name": "r", "schema": SCHEMA}}}
@@ -349,6 +485,13 @@ class AllegraLocalAgent(ConversationEntity):
             return await self.lists(name, text, user_input)
         if name == "timer_status":
             return await self.local("how much time is left on my timer", user_input, answer_wanted=True)
+        if name.startswith("purifier_"):
+            ids = [s.entity_id for s in self.hass.states.async_all("fan") if "purifier" in s.entity_id]
+            if not ids:
+                return False
+            await self.hass.services.async_call("fan", "turn_on" if name == "purifier_on" else "turn_off", {"entity_id": ids},
+                                                blocking=True, context=user_input.context)
+            return True
         if name == "volume":
             level = text.get("level", "").lower().rstrip("%")
             sentence = f"turn the volume {level}" if level in ("up", "down") else f"set the volume to {int(float(level))}"

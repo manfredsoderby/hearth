@@ -1,7 +1,25 @@
 {
   "config": {
-    "step": {"user": {"title": "Allegra Local", "data": {"fallback_agent": "Back-up agent (Claude)", "brain_url": "Local brain address"}}},
-    "error": {"needs_claude": "Choose your Claude agent, not Home Assistant's own."},
-    "abort": {"single_instance_allowed": "Already set up."}
+    "step": {
+      "user": {
+        "title": "Allegra Local",
+        "data": {
+          "fallback_agent": "Back-up agent (Claude)",
+          "brain_url": "Local brain address"
+        }
+      }
+    },
+    "error": {
+      "needs_claude": "Choose your Claude agent, not Home Assistant's own."
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  },
+  "services": {
+    "review": {
+      "name": "Review failures",
+      "description": "Propose and test notes from the last day's failures."
+    }
   }
 }

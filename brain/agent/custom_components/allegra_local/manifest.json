@@ -1,7 +1,7 @@
 {
   "domain": "allegra_local",
   "name": "Allegra Local",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "documentation": "https://github.com/manfredsoderby/hearth/tree/main/brain",
   "issue_tracker": "https://github.com/manfredsoderby/hearth/issues",
   "codeowners": ["@manfredsoderby"],

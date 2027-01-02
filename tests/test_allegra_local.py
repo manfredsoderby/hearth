@@ -4,7 +4,7 @@ Run:   pytest -o asyncio_mode=auto tests/test_allegra_local.py"""
 import json
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -75,7 +75,7 @@ async def test_speaks_and_switches_the_light(hass):
         res = await say(hass, "a bit much in here")
     assert speech(res) == "Dimming it now."
     assert calls[0].data == {"entity_id": ["light.lamp"], "brightness_pct": 30}
-    assert "living_room on 100%" in seen[0][-1]["content"] and "living_room" in seen[0][0]["content"]
+    assert "living_room 100%" in seen[0][-1]["content"] and "living_room" in seen[0][0]["content"]
 
 
 async def test_follow_up_carries_the_earlier_turn(hass):
@@ -178,7 +178,7 @@ async def test_spelled_out_tv_reaches_the_model_as_tv(hass):
         await say(hass, "Could you pause the T. V.?")
     sent = seen[0][-1]["content"]
     assert sent.endswith("Could you pause the TV?")
-    assert "TV: off" in sent
+    assert "TV on" not in sent
 
 
 def todo(hass, items):
@@ -245,3 +245,26 @@ async def test_a_long_talk_starts_over_instead_of_sliding(hass):
     assert sizes == [2, 4, 6, 8, 10, 12, 14, 4, 6]
     for before, after in zip(seen, seen[1:]):   # each request only adds to the one before, except at the reset
         assert after[:len(before)] == before or len(after) == 4
+
+
+async def test_suggests_tests_and_learns_only_after_a_yes(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    await setup(hass)
+    agent = hass.data["conversation"].get_entity("conversation.allegra_local")
+    with brain(answer("I didn't quite catch that.")):
+        await say(hass, "you play oja cat")
+    agent.used = float("-inf")
+
+    async def ask(system, text, schema):
+        if "worth_it" in schema["properties"]:
+            return {"lesson": "oja cat means Doja Cat.", "action": "music_play", "worth_it": True}
+        good = "oja cat means" in system and "oja" in text
+        return {"actions": [{"name": "music_play"}] if good else []}
+    agent.ask = ask
+    agent.warm = AsyncMock()
+    await hass.services.async_call("allegra_local", "review", {"entity_id": "conversation.allegra_local"}, blocking=True)
+    assert "oja cat means" not in agent.instructions(agent.rooms())
+    assert speech(await say(hass, "Approve suggestion one.")) == "Learned it."
+    assert "- oja cat means Doja Cat." in agent.instructions(agent.rooms())
+    assert (tmp_path / "allegra_local" / "learned.md").read_text() == "- oja cat means Doja Cat.\n"
+    assert speech(await say(hass, "approve all")) == "I have no suggestions waiting."
